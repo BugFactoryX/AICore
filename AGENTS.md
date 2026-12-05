@@ -1,0 +1,24 @@
+# IACore agent instructions
+
+These rules apply throughout the repository. Read the [Engineering Guidelines](docs/engineering-guidelines.md) before editing and use the [README](README.md) for the current build, run, and configuration references. Follow applicable directory instructions. Directory instructions may add local requirements and must preserve the repository-wide HARD rules.
+
+## HARD rules
+
+- Start with the source code, project references, configuration loaders, and relevant tests. Reuse the existing implementation and make the smallest change that satisfies the request. Keep changes in the owning layer and preserve existing behavior and public contracts unless the developer authorizes a change. See [Architecture and dependency injection](docs/engineering-guidelines.md#architecture-and-dependency-injection).
+- Before changing configuration, check the existing files, owning project, and loader. Create a configuration file only when the developer explicitly requests it and specifies its path, or explicitly approves the exact path proposed by the agent. Follow the [CONFIG rules](docs/engineering-guidelines.md#configuration-hard-rules) for ownership, approval details, and security.
+- Access repositories, data, and environments only within the authorized scope. Apply the [security rules](docs/engineering-guidelines.md#security-credentials--ai-data-governance) to credentials and private data.
+- Inspect the working tree and index before editing. Keep the diff focused on the task. Avoid unnecessary comments, unrelated formatting, and automatic repository-wide refactors. Preserve existing staged and unstaged work.
+- Stage or commit only with explicit permission. `git reset`, `git restore`, `git clean`, and `git revert` require explicit permission. Keep Git operations and review decisions under developer control.
+- Update the relevant canonical documentation when an authorized change affects it. Apply the [Engineering Guidelines](docs/engineering-guidelines.md#verification-and-review) to verification, review, and the final change report.
+
+## STOP_REQUIRED
+
+Pause the affected action and request a developer decision when:
+
+- The necessary change is unclear, including an instruction conflict that cannot be resolved from the task and source.
+- A required new configuration file lacks approval for its exact path.
+- Existing user work could be lost, or the task requires a Git action listed above without explicit permission.
+- The action would violate an architectural boundary or require an unauthorized critical contract change.
+- The action involves production credentials or an irreversible operation. Obtain explicit developer authorization before proceeding with such an action.
+
+State which action is blocked and why. Continue independent work within the approved scope.

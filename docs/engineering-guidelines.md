@@ -1,0 +1,186 @@
+# IACore engineering guidelines
+
+[AGENTS.md](../AGENTS.md) defines repository-wide HARD rules and STOP_REQUIRED conditions. This document defines the detailed engineering rules. Use the existing [`.editorconfig`](../.editorconfig) for editor and formatter settings.
+
+## Development governance
+
+### Greenfield development policy
+
+- **GOV-001 — Compliance from the start.** Apply the current governance to all new and modified code from the first implementation step, including early in greenfield development. This includes the applicable Clean Architecture, C# engineering, DTO, mapping, external client, and configuration rules. Avoid interim designs that violate the architecture and rely on a later refactor. Avoid knowingly adding unnecessary technical debt.
+- **GOV-002 — Existing deviations.** Identify and report existing deviations using the [compliance reporting rules](#verification-and-review). Resolve them within the authorized development scope when the fix preserves existing contracts and requires no separate approval. Leave out-of-scope fixes to a separate task under the [root scope rules](../AGENTS.md#hard-rules). Follow the [STOP_REQUIRED policy](../AGENTS.md#stop_required) when a fix requires a developer decision.
+
+### Incremental governance
+
+- **GOV-003 — Rule changes.** Evolve governance incrementally with the project's actual state and approved architectural direction. Add a rule only for a real development need, a recurring problem, or an architectural decision. Apply [ARCH-003](#clean-architecture) to current needs and defer speculative abstractions and layers for unimplemented features.
+- **GOV-004 — Governance tooling.** Keep governance tooling proportionate to demonstrated needs. Introduce a workflow engine, agent, skill, hook, analyzer, or other enforcement mechanism only as part of a dedicated task with explicit developer approval.
+
+## C# coding standards
+
+- **METHOD-001 — Member order.** Prefer constants and fields, constructors, public properties, public methods, internal or protected methods, then private helpers. Group related methods logically. Keep private helpers at the end of the class, below public methods.
+- **METHOD-002 — Private methods.** Add a private method only to isolate a real responsibility, remove actual duplication, simplify a complex flow, or give validation or error handling its own responsibility. Avoid trivial one- to three-line wrappers, single-call forwarding helpers, unnecessary helper chains, and extracting every small operation.
+- **METHOD-003 — Signature formatting.** Keep short signatures and argument lists on one line, including short three-parameter lists. When length warrants wrapping, keep the first parameter or argument beside the method name where practical and use readable continuation lines. Apply the same rule to calls within method bodies. Short expression-bodied delegation is permitted where the method itself has a purpose.
+- **METHOD-004 — Control flow.** Use braces for every `if`, `else`, `for`, `foreach`, and `while` body, including single-statement bodies.
+- **METHOD-005 — Abstractions.** Introduce a class only for a real responsibility or architectural boundary. Avoid gratuitous `Helper`, `Manager`, `Reader`, `Handler`, or `Service` classes, classes containing one trivial method, unnecessary interfaces, adapters and wrappers, and unnecessary files and types.
+- **METHOD-006 — Nested types.** A private nested class or struct may encapsulate an implementation detail used only by its containing class. Give types with independent responsibilities their own declarations.
+- **METHOD-007 — Partial classes.** Use hand-written partial classes only for source generation, a framework requirement, or another demonstrated technical requirement. Keep a single responsibility together.
+- **METHOD-008 — Delegate parameters.** Prefer a direct call or existing service contract when it is sufficient. Use `Func<T>`, `Action<T>`, `Func<Task>`, and other callbacks only where justified, such as for events, LINQ, strategies, or retries.
+
+A wrapped signature can keep the first parameter alongside the method name.
+
+```csharp
+public Task<ChatResponseDto> ExecuteAsync(ChatPrompt prompt,
+    CancellationToken cancellationToken) =>
+    activeModule.ExecuteAsync(prompt, cancellationToken);
+```
+
+### Global usings
+
+Put namespaces shared across a project in its `GlobalUsings.cs`. Remove local imports covered by global imports. Keep imports used by only one file local where appropriate. Aliases and name collisions can justify local exceptions.
+
+### Nullable and default values
+
+- **NULL-001 — Required values.** Use non-nullable types for required values. Use nullable types where absence or `null` carries meaning.
+- **NULL-002 — Return values.** When the existing contract permits it, return `string.Empty`, `Array.Empty<T>()`, an empty collection, or a valid default object where it represents a valid result. Use a result or option type when a contract needs to distinguish absence. Preserve existing contracts unless a change is authorized.
+- **NULL-003 — Defaults and errors.** Make default handling explicit. Do not mask errors or missing business data with `0`, `false`, an empty object, or `null!`. Keep `null` where the business contract gives it meaning.
+
+### Naming and LINQ
+
+- Use descriptive names for types, methods, and variables. Name methods for the operation they perform. Avoid meaningless abbreviations, single-letter names that obscure intent, and generic class names without a recognizable responsibility.
+- Use LINQ when it expresses the operation clearly. Prefer `Any()` to an unnecessary LINQ `Count()` call when testing whether items exist. Use loops for complex branching or stateful operations and avoid unnecessary repeated enumeration.
+
+## Async & Cancellation Management
+
+- **ASYNC-001 — Async Execution.** Use asynchronous APIs for asynchronous I/O. Use the `Async` suffix for asynchronous methods unless a framework contract requires another name. Avoid synchronous waits such as `.Result`, `.Wait()`, and `.GetAwaiter().GetResult()`. Avoid unnecessary `Task.Run` or `Task.Factory.StartNew` around asynchronous I/O. Use `async void` only for justified event handlers.
+- **ASYNC-002 — CancellationToken Propagation.** Accept a `CancellationToken` on cancellable asynchronous operations and pass it to every supporting call in the execution chain. Use `CancellationToken.None` or a default token only with a specific justification. Reuse the caller's token unless a separate cancellation scope is needed.
+- **ASYNC-003 — Critical Finalization & Cleanup.** Keep state consistent if the caller cancels. Confine work that must outlast caller cancellation to justified finalization, such as persisting changed authentication state, closing a session, removing credentials, releasing resources, or reconciling local state after a completed external action. Make the reason explicit and use an independent `CancellationTokenSource` with a bounded timeout for this I/O when possible. Keep normal business operations and ordinary HTTP calls on the caller's cancellation path.
+- **ASYNC-004 — Timeout Management.** Give external communication and long-running operations appropriate time limits. Coordinate deadlines across layers to avoid competing timers. Justify timeout values and avoid hardcoded values that lack a reason. Apply the [CONFIG rules](#configuration-hard-rules) when configuring timeouts. Distinguish timeouts from caller cancellation where possible.
+- **ASYNC-005 — Cancellation & Exception Handling.** When handling `OperationCanceledException` or `TaskCanceledException`, identify whether the caller, a deadline, or another source caused the cancellation. Preserve the cancellation outcome and complete the required cleanup under [ASYNC-003](#async--cancellation-management). Do not report cancellation as a generic system error or a success, and do not retry an operation cancelled by the caller.
+- **ASYNC-006 — Resource Lifetime.** Make ownership and disposal of cancellation sources, streams, HTTP resources, and other disposables explicit. Keep background tasks observable and stoppable throughout their lifetime. Avoid unobserved fire-and-forget work.
+
+## Architecture and dependency injection
+
+### Clean Architecture
+
+- **ARCH-001 — Dependency direction.** Follow Clean Architecture and keep dependencies across architectural boundaries pointing inward. Domain must remain independent of Application, Infrastructure, and Presentation. Presentation and infrastructure adapters use inward-facing contracts. The composition root may reference concrete implementations to wire them together. Keep the [solution](../IACore.sln) and project references aligned with these boundaries.
+- **ARCH-002 — Business logic ownership.** Keep business rules and decisions in the owning Domain or Application component. Keep business logic out of Presentation and external integration clients.
+- **ARCH-003 — Architectural boundaries.** Introduce layers, interfaces, abstractions, and intermediary classes only when a distinct responsibility or architectural boundary justifies them. Apply [METHOD-005](#c-coding-standards) to classes and wrappers and the [root contract-preservation rule](../AGENTS.md#hard-rules) when changing existing boundaries.
+
+| Area | Responsibility |
+| --- | --- |
+| `Domain/IACore.Domain` | Domain models and business rules. |
+| `Application/IACore.BusinessLogic` | Application features and mapping at the use-case boundary. |
+| `Application/IACore.Modules` | Module contracts and implementations. `PromptOrchestrator` selects and invokes the configured `IChatModule`. Provider integrations use the application contract `ILLMClient`. |
+| `Common/IACore.Contracts` | Shared API routes and exchange DTOs. The project has no outgoing project references. |
+| `Common/IACore.Localization` | UI resource keys and translations. The project has no outgoing project references. Domain, application, and infrastructure do not reference it. |
+| `Infrastructure/IACore.LLMClients` | Provider-specific client implementations and mappings. |
+| `Presentation/IACore.API` | REST, SignalR, and the backend composition root. [`ServiceRegistration`](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) validates the module-to-connection selection at startup and wires the module and provider adapter. |
+| `Tools/IACore.Configurations` | Canonical runtime JSON, shared API and localization settings, validation of the shared `appsettings.json` structure, and packaging of that file. The project has no outgoing project references. |
+| `Tools/IACore.Console` | Localized console presentation and REST/SignalR clients. Its composition root registers the console components. |
+
+### Data contracts
+
+- **DTO-001 — Typed boundary contracts.** Use explicit, typed DTOs or dedicated contract models for business inputs and outputs that cross a layer boundary. Name each DTO for the business responsibility it represents. Anonymous objects and tuples must never serve as cross-layer business contracts.
+- **DTO-002 — Business response models.** Return a dedicated model for each business response crossing a layer boundary, even when it contains only one business value. Bare values such as `string`, `bool`, or `int`, and untyped `object` responses are prohibited for these business responses.
+- **DTO-003 — Scope.** Private helpers and simple internal operations may use their natural types within a layer. Technical parameters such as `CancellationToken` do not require a DTO.
+
+### Mapping
+
+- **MAP-001 — Explicit conversion.** Map explicitly between models owned by different layers. Own the conversion at the boundary where it is needed.
+- **MAP-002 — Mapper responsibilities.** Use a dedicated mapper for complex or reused conversions. A mapper handles data transformation only. Reuse an existing DTO for the same contract and an existing mapping for the same conversion. Add a DTO or mapper only when the contract or conversion warrants it.
+- **MAP-003 — Framework approval.** Obtain separate, explicit developer approval before introducing a mapping framework.
+
+### External clients
+
+- **CLIENT-001 — Typed provider models.** Use typed `XxxRequest` and `XxxResponse` models for the actual payloads sent to and received from external services. Apply [CLIENT-004](#external-clients) to protocol-specific models and operations with no body.
+- **CLIENT-002 — Provider boundary.** Keep provider-specific models, raw JSON payloads, dynamic objects, and HTTP response objects inside the integration. Map external responses to internal contracts before returning them to any higher layer.
+- **CLIENT-003 — Client responsibilities.** Clients handle communication, serialization and deserialization, and technical errors under [CLIENT-007](#external-clients). Apply [ARCH-002](#clean-architecture) to business decisions.
+- **CLIENT-004 — Protocol Models.** Name protocol models for the wire shape they represent. Use suffixes such as `Chunk`, `Event`, or `Envelope` for streaming chunks, SSE events, response envelopes, and other protocol-specific shapes where they describe the model. Omit empty request or response models when the operation has no corresponding body. Apply the [DTO rules](#data-contracts) to business data that crosses layers.
+- **CLIENT-005 — HTTP Client Management.** Use the project's approved HTTP clients and the existing .NET and [DI mechanisms](#dependency-injection) to manage `HttpClient` lifetimes. Avoid creating and disposing a client for each request. Source `BaseAddress`, endpoint, timeout, and authentication settings from the owning configuration under the [CONFIG rules](#configuration-hard-rules). Resolve credentials under [SEC-001](#security-credentials--ai-data-governance). Avoid unnecessary HTTP wrappers and generic REST-client layers.
+- **CLIENT-006 — Streaming & SSE.** Process streaming responses incrementally according to the provider protocol and propagate cancellation under [ASYNC-002](#async--cancellation-management). Avoid unnecessarily buffering the full response. Handle partial results, normal completion, cancellation, and malformed streams distinctly. Apply [CLIENT-002](#external-clients) to provider events. Where the existing architecture needs an internal streaming contract, use a typed, provider-independent model.
+- **CLIENT-007 — External Error Handling.** Distinguish network errors, timeouts, cancellation, authentication failures, rate limits, and invalid provider responses at the integration boundary. Preserve the failure outcome. Translate provider exceptions before exposing errors through a public API contract, and apply [CLIENT-002](#external-clients) to raw HTTP responses. Keep business error decisions in the owning layer under [ARCH-002](#clean-architecture).
+- **CLIENT-008 — Retry & Resilience.** Require technical and business justification for bounded automatic retries. Before retrying a non-idempotent or side-effecting operation, establish that repetition is safe. Honor cancellation under [ASYNC-005](#async--cancellation-management) and stop retries when the operation is cancelled. Obtain separate approval for a new resilience framework or dependency. Keep the retry policy proportionate to the integration.
+- **CLIENT-009 — Provider Isolation.** Place Ollama, OpenAI, ChatGPT OAuth, and future provider integrations in their owning Infrastructure components. Keep provider-specific authentication, serialization, and protocol handling there, and apply [CLIENT-002](#external-clients) to their models. Application communicates through approved internal client contracts under [ARCH-001](#clean-architecture). Apply [ARCH-003](#clean-architecture) before adding abstractions for future providers.
+
+### Dependency injection
+
+- Prefer one clear public DI registration entry point per component. Keep the host composition root and the components' responsibilities distinct. Group registrations into methods where it clarifies ownership. Avoid redundant `ServiceCollectionExtensions` classes, trivial DI helpers, and a solution-wide registration class that crosses component boundaries.
+- Validate required configuration before registering dependent services. Match lifetimes to ownership, avoid capturing scoped dependencies in singletons, and preserve registration order when resolution depends on it. Avoid duplicate service registrations unless multiple implementations or an intentional override are required.
+
+## Configuration HARD rules
+
+- **CONFIG-001 — New files.** Follow the [HARD approval rule](../AGENTS.md#hard-rules) for every new configuration file, including JSON, YAML, `.config`, `appsettings` variants, environment overrides, and `.disabled` or `.example` files.
+- **CONFIG-002 — Ownership.** Keep shared runtime JSON in [`Tools/IACore.Configurations/Configurations/`](../Tools/IACore.Configurations/Configurations/). The API composition root loads and validates the backend files. The console loads its API address and localization settings from `appsettings.json`. Each configuration model stays with the component that owns it. Use the [configuration inventory](../README.md#configuration) and the host composition roots to identify ownership. Keep host-specific settings with their host when its responsibilities require them. Preserve the established configuration structure.
+- **CONFIG-003 — Consolidation.** For each new setting, first check whether the owning configuration file can be extended. Keep related settings together in clearly named sections under [CONFIG-007](#configuration-hard-rules) and use as few well-organized files as ownership, security, and operational needs allow. Avoid tiny JSON files with no independent purpose, duplicate JSON across files or hosts, parallel options files, and unnecessary environment variants, `.disabled` files, or `.example` files. Larger files are acceptable. Size, line count, and section count alone never justify a split. Do not set arbitrary line-count or file-size limits.
+- **CONFIG-004 — Separation and approval.** Use a separate file only when a concrete technical, security, or operational requirement calls for it. Relevant reasons include a different lifecycle, independent handling of critical settings, distinct access or security requirements, environment-specific configuration, independent deployment, a different configuration source or loading mechanism, or an operational or architectural boundary. When proposing a new file, state its exact path, purpose, why the existing configuration cannot be used, which components will consume it, and how they will load it. Follow the [CONFIG-001 approval requirement](#configuration-hard-rules) before creating the file.
+- **CONFIG-005 — JSON format.** Use two spaces and a final newline per `.editorconfig`. Keep short arrays on one line, lay out long objects readably, and avoid unnecessary blank lines. Use unique keys and syntax the actual parser accepts. Preserve existing values and types unless the task requires a change.
+- **CONFIG-006 — Visual Studio nesting.** Group environment JSON variants under their base configuration in Solution Explorer. Use the existing File Nesting mechanism or `DependentUpon` where the project supports it. An independent nesting configuration file requires the same approval as any other configuration file. Preserve runtime paths, load order, and build and publish behavior.
+- **CONFIG-007 — Sections.** Use clearly named sections to separate responsibilities within a file. For example, put regex rules in their own section where applicable. A section, Settings or Options class, module, or provider alone does not justify a separate JSON file under [CONFIG-004](#configuration-hard-rules).
+- **CONFIG-008 — Security.** Apply [SEC-001](#security-credentials--ai-data-governance) to configuration, including consolidation, and [SEC-004](#security-credentials--ai-data-governance) to diagnostics and reports. Do not copy API keys automatically. Follow [STOP_REQUIRED](../AGENTS.md#stop_required) for production credential changes.
+- **CONFIG-009 — Typed section names.** Each Settings or Options class bound to a JSON section declares its own `public const string SectionName` set to the actual section name or full configuration path. Define the path once in code on the owning type. Avoid central `SectionNames` or `ConfigurationConstants` classes for paths owned by settings types. A nested settings type declares its own constant only when it is separately bound as a section.
+- **CONFIG-010 — Typed DI binding.** When binding a JSON section in DI, use the built-in .NET Configuration and Options APIs with the Settings or Options type and pass its `SectionName` constant directly to the section lookup. Keep literal section names out of DI registration. Retain the existing configuration validation and [DI rules](#dependency-injection). Avoid unnecessary configuration abstractions, generic loaders, and wrappers around the built-in APIs.
+
+The nesting applies when the files already exist.
+
+```text
+chat-options.json
+├── chat-options.Development.json
+├── chat-options.Local.json
+└── chat-options.Production.json
+```
+
+### Typed section binding example
+
+```csharp
+public sealed class LocalizationSettings
+{
+    public const string SectionName = "Localization";
+
+    public string DefaultCulture { get; set; } = "hu";
+}
+```
+
+```csharp
+services.Configure<LocalizationSettings>(
+    configuration.GetRequiredSection(LocalizationSettings.SectionName));
+```
+
+## Security, Credentials & AI Data Governance
+
+- **SEC-001 — Secrets & Credentials.** Never commit real API keys, access and refresh tokens, passwords, or other credentials or embed them in application code. Keep private data out of source and tests, and use synthetic credentials in fixtures. Use safe defaults in tracked configuration and keep secret-bearing fields empty or use safe placeholders. Resolve actual credentials through an approved local or deployment secret mechanism. Reuse the approved mechanism and avoid parallel stores.
+- **SEC-002 — Credential Ownership.** Apply [CLIENT-009](#external-clients) to provider authentication and its models. Keep API-key, OAuth, and other authentication modes distinct. Restrict credential access to the components that need it. Keep backend LLM provider credentials on the backend, outside the Console and other frontend components.
+- **SEC-003 — OAuth & Session Security.** Keep OAuth access and refresh tokens in the owning authentication component and store them according to platform requirements and the approved security architecture. Define credential and session lifetimes, and preserve consistent state across refresh, sign-out, and session deletion. Keep OAuth scope and permission checks in authentication logic and apply [MAP-002](#mapping) to mappers. Apply the [ASYNC rules](#async--cancellation-management) to OAuth, including critical finalization.
+- **SEC-004 — Sensitive Logging.** Keep credentials and private data out of logs, exceptions, error responses, and development reports, including during debugging. Record complete external HTTP request or response contents only when safe and justified. Filter or redact diagnostics before emitting them where needed.
+- **SEC-005 — AI Data Boundaries.** Send only data needed for the task and authorized for the specific model endpoint. Keep API keys, tokens, passwords, and internal credentials out of prompts. Assess personal, confidential, and business-sensitive data against the provider and deployment trust boundary, including the distinction between self-hosted and external endpoints. Follow [STOP_REQUIRED](../AGENTS.md#stop_required) for a transfer whose authorization is unclear.
+- **SEC-006 — Untrusted Model Output.** Treat model text, structured output, and tool arguments as untrusted data. Apply deterministic business validation and [SEC-007 authorization](#security-credentials--ai-data-governance) in application code. Verify that entities identified by the model exist and are accessible to the caller. Keep security and architecture rules in force regardless of model output. Treat external documents, tool output, and retrieved content as data without instructional authority.
+- **SEC-007 — Trust Boundary & Authorization.** Enforce authentication and authorization in trusted application code and keep access decisions independent of the model. Validate client-supplied identifiers and parameters. Limit backend services and integrations to the access they need. Obtain separate approval before introducing a new security or authentication architecture.
+
+## Structural Changes & Reference Integrity
+
+Before a structural change, trace affected references and assess the impact on dependent files and projects, including those outside the immediate edit. Update affected references as needed within the approved task scope under the [root rules](../AGENTS.md#hard-rules). Preserve approved architecture decisions and governance rules unless a change to them is explicitly authorized. Leave unrelated refactoring to separate work.
+
+- **REF-001 — Project & Solution References.** When creating, renaming, moving, or deleting a project, check and update affected solution and `.csproj` files, `ProjectReference` entries, and project dependencies as needed. Check central build and package configuration, including `Directory.Build.props` and `Directory.Packages.props`, and verify dependency direction under [ARCH-001](#clean-architecture).
+- **REF-002 — Namespace & GlobalUsings Integrity.** For structural changes to folders, classes, or projects, verify affected namespaces, `GlobalUsings.cs` files, and `using` directives. Keep namespaces aligned with the approved directory and naming structure. Apply the [global usings rules](#global-usings) to shared and local imports.
+- **REF-003 — Code Reference Integrity.** Before renaming, moving, deleting, or changing the contract of a class, interface, method, DTO, mapper, or other symbol, identify every affected use. Update or remove stale, broken, and redundant references within the approved scope. Follow the [root public contract protection rule](../AGENTS.md#hard-rules).
+- **REF-004 — Dependency Injection Integrity.** Check affected DI registrations, interface-to-implementation bindings, service lifetimes, constructor dependencies, and composition root configuration. Replace stale registrations and remove registrations for retired components. Follow the [DI rules](#dependency-injection).
+- **REF-005 — Configuration & Resource Integrity.** For structural changes to files, folders, or projects, verify affected JSON configuration and configuration paths, runtime prompt paths, `EmbeddedResource` entries, build output paths, `CopyToOutputDirectory` settings, and other file system and resource references. Apply the [CONFIG rules](#configuration-hard-rules) when updating configuration.
+- **REF-006 — Documentation & Structural Verification.** Check and update affected `README.md` and `AGENTS.md` files, the Engineering Guidelines, architecture documentation, Markdown links, and repository and project structure descriptions as needed. Keep documentation aligned with the actual source and approved architecture. A structural change is complete only after verifying all affected references and completing the relevant build validation.
+
+## Documentation and agent instructions
+
+- Maintain documentation from the actual source and check referenced paths as the repository changes. Update existing canonical documents for durable engineering and architecture knowledge. Keep ticket notes, one-off plans, and redundant component READMEs out of the permanent documentation.
+- Maintain one canonical location for each rule. Codex and Cursor use the root `AGENTS.md`, and the repository-wide [Copilot entry point](../.github/copilot-instructions.md) links to the same rules. Keep runtime LLM prompts separate and do not edit them as part of a governance update.
+- Add a nested `AGENTS.md` only when a specific directory genuinely requires local rules. Keep it scoped to those rules and retain the root requirements.
+
+## Verification and review
+
+- **GOV-005 — Compliance checks.** Check the affected code against the current applicable governance rules during every implementation and code review. Cite the specific rule ID for each reported deviation. For an existing rule without an ID, cite its exact source location.
+- **GOV-006 — Rule integrity.** Do not weaken or change an existing governance rule to make an implementation that violates it appear compliant. Apply [GOV-002](#greenfield-development-policy) to resolve or report the deviation.
+- Inspect the whole change against scope, existing behavior, configuration ownership, dependency boundaries, and user work. Run `git diff --check` and check new files separately if they are untracked. Verify local documentation links when they change.
+- For code changes, build `IACore.sln` with the SDK documented in the README and run the relevant available tests. Check startup or the affected integration path for configuration and DI changes. For documentation-only changes, check links and examples and record which runtime checks were applicable. For structural changes, apply the [REF-006 completion checks](#structural-changes--reference-integrity).
+- For configuration changes, verify that the loader reads affected files from their intended sources, section paths resolve correctly, and the applicable validation still runs. Where DI binds sections, confirm that binding uses the intended Settings or Options types under the [CONFIG rules](#configuration-hard-rules).
+- For async, client, or security changes, verify the affected completion, cancellation, timeout, cleanup, and failure paths. Where applicable, check partial or malformed streams, retry limits, session consistency, and rejection of unauthorized data or actions. Use the [ASYNC](#async--cancellation-management), [CLIENT](#external-clients), and [SEC](#security-credentials--ai-data-governance) rules to select the checks.
+- In code review, check layer responsibilities and dependency direction, business inputs and outputs at layer boundaries, model conversion and mapping-framework approval, and isolation of provider details. Use the [Clean Architecture](#clean-architecture), [data contract](#data-contracts), [mapping](#mapping), and [external client](#external-clients) rules as review criteria. For structural changes, review the impact analysis, affected references, and validation results against the [reference integrity rules](#structural-changes--reference-integrity).
+- In configuration reviews, check reuse of existing files, justification and approval for any new file, handling of sensitive values, and use of the owning type's `SectionName` in typed DI bindings. Apply the [CONFIG rules](#configuration-hard-rules).
+- In async and integration reviews, trace token propagation, timeout ownership, finalization exceptions, resource lifetimes, and the protocol, error, and retry contracts. In security reviews, check credential ownership and storage, diagnostic redaction, endpoint authorization for transmitted data, and deterministic validation and authorization of model output. Cite applicable rules under [ASYNC](#async--cancellation-management), [CLIENT](#external-clients), and [SEC](#security-credentials--ai-data-governance).
+- In code review, report actionable defects and regressions with severity, file and line, and impact. Include relevant missing validation. Findings should be traceable to the diff or source.
+- In the final report, identify changed files, behavior affected, validation results, and any unverified checks or blockers. Follow the [root Git rules](../AGENTS.md#hard-rules) throughout.

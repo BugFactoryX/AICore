@@ -1,0 +1,10 @@
+{
+  "ActiveModules": {
+    "Chat": [
+      {
+        "Id": "ClothingSearch",
+        "ConnectionId": "OllamaConnectionQwen3"
+      }
+    ]
+  }
+}

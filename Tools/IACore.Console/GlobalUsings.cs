@@ -1,0 +1,17 @@
+global using System;
+global using System.Globalization;
+global using System.IO;
+global using System.Net.Http;
+global using System.Text;
+global using System.Text.Json;
+global using System.Threading;
+global using System.Threading.Tasks;
+global using IACore.Configurations;
+global using IACore.Contracts;
+global using IACore.Contracts.Models;
+global using IACore.Localization.Constants;
+global using IACore.Localization.Resources;
+global using Microsoft.AspNetCore.SignalR.Client;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Options;
+global using Spectre.Console;

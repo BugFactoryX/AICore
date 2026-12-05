@@ -1,0 +1,10 @@
+global using System;
+global using System.Collections.Generic;
+global using System.IO;
+global using System.Linq;
+global using System.Threading;
+global using System.Threading.Tasks;
+global using IACore.Contracts.Models;
+global using IACore.Domain.Models;
+global using IACore.Modules.Abstractions;
+global using IACore.Modules.Models;
