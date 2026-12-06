@@ -1,115 +1,207 @@
-# IACore
-A modular AI platform built with .NET and Clean Architecture, designed for LLM orchestration, extensible AI modules, plugin based execution, and configurable multi model integration.
+<h1 align="center">IACore</h1>
 
-## Development guidelines
+<p align="center"><strong>Modular AI Orchestration Platform</strong></p>
+<p align="center">A .NET platform that connects task-specific AI modules to configured language models through a shared chat API.</p>
 
-See [AGENTS.md](AGENTS.md) for repository-wide developer and agent rules and
-the [Engineering Guidelines](docs/engineering-guidelines.md) for C#,
-architecture, configuration, and verification standards.
+<p align="center">
+  <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4?style=flat-square">
+  <img alt="C#" src="https://img.shields.io/badge/C%23-512BD4?style=flat-square">
+  <img alt="Clean Architecture" src="https://img.shields.io/badge/Clean%20Architecture-1D4ED8?style=flat-square">
+  <img alt="ASP.NET Core" src="https://img.shields.io/badge/ASP.NET%20Core-1D4ED8?style=flat-square">
+  <img alt="SignalR" src="https://img.shields.io/badge/SignalR-1D4ED8?style=flat-square">
+  <img alt="Ollama" src="https://img.shields.io/badge/Ollama-146B57?style=flat-square">
+</p>
 
-## Chat flow
+<p align="center">
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#llm-providers">LLM Providers</a> ·
+  <a href="docs/api-reference.md">API Reference</a> ·
+  <a href="#documentation">Documentation</a>
+</p>
 
-The console reads active module metadata over REST and sends a `ChatRequestDto`
-to the `Chat` method on the SignalR hub at `/hubs/chat`. `IACore.Contracts` owns
-the shared routes, DTOs and chat error codes. `ChatFeature` maps the request to
-`ChatPrompt`, then `PromptOrchestrator` calls the injected `IChatModule`.
-`ClothingSearchModule` reads its packaged Markdown system prompt and adds the
-fictional catalogue before calling `ILLMClient`. The registered Ollama adapter
-maps the internal LLM DTOs to and from the provider's [chat API](https://docs.ollama.com/api/chat).
+## Overview
 
-## Build and run
+IACore gives AI workflows a shared entry point. Clients submit a prompt over SignalR, and the API routes it to the configured chat module. The module supplies task context and calls a model through a provider interface. This lets module code own prompt composition while infrastructure handles the provider's HTTP protocol.
 
-Use the .NET 10 SDK or newer. For a live response, make the configured model
-available on a running Ollama server. The default configuration uses
-`qwen3:8b` at `http://localhost:11434`.
+The current API runs one active chat module against one model connection. The included Clothing Search demo shows how a module can answer questions using its own prompt and data.
 
-Build the solution with `dotnet build IACore.sln -c Release`. To run from the
-repository root, start the API first.
+## Key Features
 
-```sh
-dotnet run --project Presentation/IACore.API
-```
-
-In another terminal, run the console.
-
-```sh
-dotnet run --project Tools/IACore.Console
-```
-
-In an interactive terminal, select **Beszélgetés** and enter
-`Fekete férfi Nike pólót keresek XL méretben.` The matching fictional item is
-`DEMO-01`.
-
-Publish both hosts with `dotnet publish Presentation/IACore.API -c Release`
-and `dotnet publish Tools/IACore.Console -c Release`. The default output for
-each host is its `bin/Release/net10.0/publish/` directory. Run `dotnet IACore.API.dll`
-in the API's publish directory and `dotnet IACore.Console.dll` in the console's.
-
-The API listens on the loopback address configured by `Api.BaseUrl`. The default
-address is `http://127.0.0.1:5000`. Keep the API on loopback while application
-authentication is absent.
-
-| Endpoint | Response |
+| Capability | What ships today |
 | --- | --- |
-| `GET /api/health` | HTTP 200 when the API is listening. |
-| `GET /api/modules/active` | An array containing one `ActiveModuleDto` with the module ID, provider and model ID. |
-| `GET /openapi/v1.json` | OpenAPI document for the REST endpoints. |
-| `/hubs/chat` | SignalR `Chat(ChatRequestDto)` returns one `ChatResponseDto` with text or a typed error code. |
+| Modular AI workflows | Chat modules implement a shared contract and register with the API. Configuration selects one active module. |
+| Prompt orchestration | The application validates incoming prompts and dispatches them to the active module. |
+| Provider abstraction | Modules use `ILLMClient`. The Ollama adapter translates requests and responses at the provider boundary. |
+| Typed configuration | Shared JSON controls the local API address and culture. Backend JSON selects the module and its model connection. |
+| Client communication | SignalR handles chat, REST exposes health and active-module metadata, and OpenAPI describes the REST endpoints. |
+| Localization | English, Hungarian, and Russian resources cover the console UI and selected API startup errors. |
+| Benchmarking | A CLI and a local stdio MCP server run a versioned workload through the same chat API and report timing and scoring. |
 
-The console stops its SignalR connection when a chat is cancelled. The API
-passes the hub's connection-abort token through the module to the outgoing
-provider request.
+## Architecture
+
+The ASP.NET Core API wires together application logic, runtime settings, and provider adapters. Common contains shared contracts and localization resources.
+
+```mermaid
+flowchart TB
+    accTitle: IACore architecture
+    accDescr: The console uses the API over REST and SignalR. The API composes the application and Ollama adapter. The application uses Domain and Common, and the hosts load runtime JSON.
+    Console["Console client"] -->|REST and SignalR| API["Presentation · ASP.NET Core API"]
+    Config["Configuration · Runtime JSON"] -.->|loaded by| Console
+    Config -.->|loaded by| API
+    Console -.->|uses| Common["Common · Contracts and localization"]
+    API --> App["Application · Chat and modules"]
+    API -->|registers| Infra["Infrastructure · LLM adapters"]
+    App --> Domain["Domain · ChatPrompt"]
+    App -.->|uses chat contracts| Common
+    Infra -->|implements ILLMClient| App
+    Infra -->|HTTP chat| Provider["LLM provider · Ollama"]
+```
+
+See the [project dependencies and component responsibilities](docs/architecture.md).
+
+## Chat Execution Flow
+
+The console reads active-module metadata over REST at startup. Each chat invocation then follows this path and returns a single response.
+
+```mermaid
+%%{init: {"sequence": {"diagramMarginX": 12, "width": 82, "height": 42, "actorMargin": 15, "messageMargin": 24, "mirrorActors": false}}}%%
+sequenceDiagram
+    accTitle: Chat request and response
+    accDescr: A user prompt travels from the console through SignalR and the configured module to Ollama. The generated text returns through the same layers to the console.
+    participant User
+    participant Console
+    participant Hub as SignalR<br/>ChatHub
+    participant Feature as ChatFeature
+    participant Orch as Prompt<br/>Orchestrator
+    participant Module as Clothing<br/>SearchModule
+    participant Client as ILLMClient<br/>OllamaClient
+    participant Ollama
+    User->>Console: Prompt
+    Console->>Hub: Chat
+    Hub->>Feature: ExecuteAsync
+    Feature->>Orch: ChatPrompt
+    Orch->>Module: IChatModule<br/>ExecuteAsync
+    Note over Orch,Module: System prompt<br/>+ demo catalogue
+    Module->>Client: ChatAsync
+    Client->>Ollama: POST /api/chat
+    Ollama-->>Client: Model text
+    Client-->>Module: LLM result
+    Module-->>Orch: Response
+    Orch-->>Feature: Response
+    Feature-->>Hub: Response
+    Hub-->>Console: ChatResponseDto
+    Console-->>User: Display reply
+```
+
+See the [API reference](docs/api-reference.md) for request fields, error codes, and cancellation behavior.
+
+## LLM Providers
+
+| Provider | Integration | Availability in the API |
+| --- | --- | --- |
+| Ollama | Native HTTP chat adapter | **Active.** The default connection uses `qwen3:8b`. |
+| OpenAI / ChatGPT | Responses adapter and ChatGPT OAuth components in Infrastructure | **Inactive.** The supplied connection is disabled and the API registers only Ollama. |
+
+The [provider guide](docs/ai/llm-providers.md) details the active Ollama path and the limits of the OpenAI implementation.
+
+## AI Modules
+
+[Clothing Search](docs/ai/modules.md#clothing-search) is the included demo. It adds a small fictional clothing catalogue to a packaged system prompt, then asks the model to answer the user's query. Additional workflows can implement `IChatModule` and register in the API. The [module guide](docs/ai/modules.md) describes the extension points.
+
+## Technology Stack
+
+| Area | Technology |
+| --- | --- |
+| Runtime and language | .NET 10 and C# |
+| Architecture | Clean Architecture with ASP.NET Core dependency injection |
+| API and contracts | ASP.NET Core controllers, SignalR, and OpenAPI |
+| Terminal UI | Spectre.Console |
+| LLM integration | Ollama HTTP API through a typed `HttpClient` |
+| Runtime settings | JSON and typed .NET Options |
+| Localization | RESX resources |
+| Benchmark integration | SignalR over WebSockets and the .NET MCP SDK over stdio |
+
+## Repository Structure
+
+```text
+IACore/
+├── Application/      Chat feature, prompt orchestration, and AI modules
+├── Common/           Shared API contracts and localization resources
+├── Domain/           Chat prompt model
+├── Infrastructure/   LLM provider adapters and provider authentication
+├── Presentation/     ASP.NET Core API and chat hub
+├── Tools/            Console, runtime configuration, Benchmark CLI, and MCP host
+├── docs/             Technical documentation and engineering guidelines
+└── IACore.sln        .NET solution
+```
+
+## Quick Start
+
+1. Install Git, the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0), and [Ollama](https://ollama.com/download). Use an interactive terminal for the console.
+2. Clone the repository.
+
+   ```sh
+   git clone https://github.com/BugFactoryX/IACore.git
+   cd IACore
+   ```
+
+3. Start Ollama at `http://localhost:11434`. If it is not already running, launch it in a separate terminal, then pull the default model from your working terminal.
+
+   ```sh
+   ollama serve
+   ```
+
+   ```sh
+   ollama pull qwen3:8b
+   ```
+
+4. Build the solution from the repository root.
+
+   ```sh
+   dotnet build IACore.sln -c Release
+   ```
+
+5. Start the API. The supplied configuration binds to `http://127.0.0.1:5000`.
+
+   ```sh
+   dotnet run --project Presentation/IACore.API -c Release --no-build
+   ```
+
+6. From a second terminal at the repository root, start the console.
+
+   ```sh
+   dotnet run --project Tools/IACore.Console -c Release --no-build
+   ```
+
+7. Select **Beszélgetés** (Chat) and enter the example below. The matching fictional catalogue item is `DEMO-01`.
+
+   ```text
+   Fekete férfi Nike pólót keresek XL méretben.
+   ```
+
+See [Getting Started](docs/getting-started.md) for publishing, endpoint checks, and troubleshooting.
 
 ## Configuration
 
-| File | Settings | Host |
-| --- | --- | --- |
-| [`appsettings.json`](Tools/IACore.Configurations/Configurations/appsettings.json) | `Api.BaseUrl` sets the loopback address, and `Localization.DefaultCulture` sets the display language. | API, console |
-| [`active-modules.json`](Tools/IACore.Configurations/Configurations/active-modules.json) | `ActiveModules.Chat` selects one registered module by `Id` and assigns its `ConnectionId`. | API |
-| [`llm-connections.json`](Tools/IACore.Configurations/Configurations/llm-connections.json) | `LLMConnections` defines one model per connection, with its provider, endpoint, authentication mode and applicable model settings. | API |
+| File | Responsibility |
+| --- | --- |
+| [`appsettings.json`](Tools/IACore.Configurations/Configurations/appsettings.json) | Shared local API address and culture. |
+| [`active-modules.json`](Tools/IACore.Configurations/Configurations/active-modules.json) | The API's active chat module and its connection ID. |
+| [`llm-connections.json`](Tools/IACore.Configurations/Configurations/llm-connections.json) | Backend provider endpoints, model IDs, and connection options. |
 
-The [Configurations project](Tools/IACore.Configurations/IACore.Configurations.csproj)
-owns the runtime JSON files. Both hosts load `Configurations/appsettings.json`
-relative to their executable using `AppSettings.Load()`. The loaders check the
-JSON shape before the hosts bind typed .NET options. Each backend file may
-contain only its owning `SectionName` at the root.
+See the [configuration guide](docs/configuration.md) for file locations, validation, and selecting a different Ollama model.
 
-The API validates module and connection IDs without regard to case before
-listening. An enabled Ollama connection requires `AuthenticationType: "None"`,
-a non-empty `ModelId`, finite non-negative `Temperature`, and positive integers
-for `MaxTokens` and `TimeoutSeconds`. The supplied Ollama timeout is 300 seconds.
-Add another Ollama model as a separate entry in `LLMConnections`, then reference
-its ID from `ActiveModules.Chat`. The OpenAI adapter and ChatGPT OAuth session
-code are present in Infrastructure. The session store uses per-user application
-data with user-scoped DPAPI on Windows and private file permissions on Unix.
-The API registers Ollama and accepts only Ollama as an enabled provider. The
-supplied OpenAI connection is disabled.
+## Documentation
 
-Build and publish copy the shared `appsettings.json` to `Configurations/` for
-both hosts. Only the API package also includes the two backend JSON files and
-`Modules/ClothingSearch/Prompts/clothing-search.system-prompt.md`. When running
-from separate output directories, apply changes to the common API address to
-both copies of `appsettings.json`.
-
-## Console languages
-
-Set `Localization.DefaultCulture` to `hu` for Hungarian, `en` for English, or
-`ru` for Russian. Both hosts use the configured culture. The shipped settings
-use `hu`, and the default when `Localization` is omitted is `en`. The
-[Localization project](Common/IACore.Localization/IACore.Localization.csproj)
-contains the neutral English RESX resources and the Hungarian and Russian
-translations. The API uses them for active-module and culture startup errors. The console
-uses them for labels, chat error codes and connection feedback.
-
-## NuGet restore
-
-IACore uses Central Package Management. The repository [NuGet configuration](NuGet.Config)
-maps the Microsoft, System and Spectre packages to nuget.org.
-
-## Verification
-
-Start the API and console from their Release or published directories. Verify
-the REST endpoints, the OpenAPI document and a chat request. To check console
-localization, edit `Localization.DefaultCulture` in the console output copy of
-`Configurations/appsettings.json`. A live response requires the configured Ollama
-server and model.
+| Guide | Covers |
+| --- | --- |
+| [Architecture](docs/architecture.md) | Component responsibilities and project references |
+| [Getting Started](docs/getting-started.md) | Local development, publishing, and smoke checks |
+| [Configuration](docs/configuration.md) | Runtime files, typed options, and localization |
+| [LLM Providers](docs/ai/llm-providers.md) | Provider availability and adapter behavior |
+| [AI Modules](docs/ai/modules.md) | Module execution, the Clothing Search demo, and extension points |
+| [API Reference](docs/api-reference.md) | REST endpoints, SignalR methods, and shared contracts |
+| [Benchmarking and MCP](docs/benchmarking.md) | Benchmark CLI, MCP tools, result storage, and metrics |
+| [Engineering Guidelines](docs/engineering-guidelines.md) | Architecture, security, and engineering standards |
+| [Agent Governance](AGENTS.md) | Repository-wide agent instructions |

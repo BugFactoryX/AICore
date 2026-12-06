@@ -1,0 +1,35 @@
+{
+  "Version": 1,
+  "Cases": [
+    {
+      "Id": "black-nike-xl",
+      "Prompt": "Fekete férfi Nike pólót keresek XL méretben. Egy külön TALÁLAT: sorban add meg a pontos találatok azonosítóit, vesszővel elválasztva.",
+      "ExpectedIds": ["DEMO-01"]
+    },
+    {
+      "Id": "black-nike-l",
+      "Prompt": "Fekete férfi Nike pólót keresek L méretben. Egy külön TALÁLAT: sorban add meg a pontos találatok azonosítóit, vesszővel elválasztva.",
+      "ExpectedIds": ["DEMO-02"]
+    },
+    {
+      "Id": "black-adidas-xl",
+      "Prompt": "Fekete férfi Adidas pólót keresek XL méretben. Egy külön TALÁLAT: sorban add meg a pontos találatok azonosítóit, vesszővel elválasztva.",
+      "ExpectedIds": ["DEMO-03"]
+    },
+    {
+      "Id": "nike-hoodie-xl",
+      "Prompt": "Fekete férfi Nike kapucnis pulóvert keresek XL méretben. Egy külön TALÁLAT: sorban add meg a pontos találatok azonosítóit, vesszővel elválasztva.",
+      "ExpectedIds": ["DEMO-04"]
+    },
+    {
+      "Id": "nike-xl-any-color",
+      "Prompt": "Sorold fel az összes XL méretű férfi Nike pólót, színtől függetlenül. Egy külön TALÁLAT: sorban add meg a pontos találatok azonosítóit, vesszővel elválasztva.",
+      "ExpectedIds": ["DEMO-01", "DEMO-05"]
+    },
+    {
+      "Id": "no-orange-xl",
+      "Prompt": "Narancssárga férfi Nike pólót keresek XL méretben, hasonló terméket ne ajánlj. Ha nincs pontos találat, írj egy külön TALÁLAT: NINCS sort.",
+      "ExpectedIds": []
+    }
+  ]
+}

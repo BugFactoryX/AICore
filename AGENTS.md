@@ -2,6 +2,10 @@
 
 These rules apply throughout the repository. Read the [Engineering Guidelines](docs/engineering-guidelines.md) before editing and use the [README](README.md) for the current build, run, and configuration references. Follow applicable directory instructions. Directory instructions may add local requirements and must preserve the repository-wide HARD rules.
 
+For changes to the MCP host, benchmark runners, or their public contracts and fixtures, apply the [MCP and Benchmark rules](docs/engineering-guidelines.md#mcp-and-benchmark).
+
+For project layout and folder decisions, apply the [Project Structure & Folder Organization rules](docs/engineering-guidelines.md#project-structure--folder-organization).
+
 ## HARD rules
 
 - Start with the source code, project references, configuration loaders, and relevant tests. Reuse the existing implementation and make the smallest change that satisfies the request. Keep changes in the owning layer and preserve existing behavior and public contracts unless the developer authorizes a change. See [Architecture and dependency injection](docs/engineering-guidelines.md#architecture-and-dependency-injection).

@@ -1,0 +1,13 @@
+{
+  "BenchmarkProfile": {
+    "Id": "clothing-smoke",
+    "ModuleId": "ClothingSearch",
+    "DatasetId": "clothing-search.hu.v1",
+    "MaxParallelism": 2,
+    "WarmupRequests": 1,
+    "Repetitions": 2,
+    "ConnectionTimeoutSeconds": 5,
+    "CaseTimeoutSeconds": 60,
+    "RunTimeoutSeconds": 600
+  }
+}

@@ -1,0 +1,8 @@
+namespace IACore.Benchmark.Results.Models;
+
+internal sealed record BenchmarkCaseCheckpoint(int Sequence, string CaseId, int Repetition, bool Warmup,
+    BenchmarkOutcome Outcome = BenchmarkOutcome.Started, double? DurationMs = null, BenchmarkScore Score = BenchmarkScore.Unscored)
+{
+    public bool MatchesCase(BenchmarkCaseCheckpoint other) =>
+        Sequence == other.Sequence && CaseId == other.CaseId && Repetition == other.Repetition && Warmup == other.Warmup;
+}

@@ -1,0 +1,55 @@
+# Getting Started
+
+Use the [Quick Start](../README.md#quick-start) to build the solution and run the first chat from a checkout. This guide covers Release publishing and local verification.
+
+## Publish and run
+
+From the repository root, publish the API and console.
+
+```sh
+dotnet publish Presentation/IACore.API -c Release
+dotnet publish Tools/IACore.Console -c Release
+```
+
+From the repository root in one terminal, enter the API publish directory and start the host.
+
+```sh
+cd Presentation/IACore.API/bin/Release/net10.0/publish
+dotnet IACore.API.dll
+```
+
+From the repository root in another terminal, enter the console publish directory and start the client.
+
+```sh
+cd Tools/IACore.Console/bin/Release/net10.0/publish
+dotnet IACore.Console.dll
+```
+
+Each package reads its own `Configurations/` directory. Keep the API and client copies of `Api.BaseUrl` aligned. See [runtime configuration](configuration.md#file-locations) for the other packaged files and their owners.
+
+## Verify the local setup
+
+With the API running, use these requests to check the default address. On Windows PowerShell, use `curl.exe` if `curl` resolves to an alias.
+
+```sh
+curl -i http://127.0.0.1:5000/api/health
+curl -fsS http://127.0.0.1:5000/api/modules/active
+curl -fsS http://127.0.0.1:5000/openapi/v1.json
+```
+
+- Health should return HTTP 200. This confirms the API is listening.
+- Active modules should return one entry for `ClothingSearch`, `Ollama`, and `qwen3:8b` when using the supplied configuration.
+- OpenAPI should describe the REST endpoints. Use the [example console prompt](../README.md#quick-start) to check the SignalR and model path.
+
+To check localization, set `Localization.DefaultCulture` in the console output copy of `Configurations/appsettings.json` to `en` or `ru` and restart the console. The sample catalogue and system prompt are independent of this setting.
+
+| Symptom | Check |
+| --- | --- |
+| Build cannot restore packages | Check access to nuget.org. [NuGet.Config](../NuGet.Config) maps the required package families, and [Directory.Packages.props](../Directory.Packages.props) pins their versions through Central Package Management. |
+| API stops during startup | Check the packaged JSON files and startup output. The API validates its loopback address, the active module, and the selected connection before listening. |
+| Console cannot reach the API | Check the health endpoint and confirm both hosts use the same `Api.BaseUrl`. |
+| Metadata works but chat fails | Confirm Ollama is running at the selected connection's endpoint and that its `ModelId` appears in `ollama list`. Check the [chat error codes](api-reference.md#errors-and-cancellation). |
+
+## Benchmark the chat path
+
+The [Benchmark CLI and MCP guide](benchmarking.md) covers profile discovery, running the smoke workload, and interpreting results.

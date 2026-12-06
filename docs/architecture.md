@@ -1,0 +1,36 @@
+# Architecture
+
+IACore uses an ASP.NET Core API as its composition root. The console and benchmark runner reach it through the shared network contracts. Chat execution stays in the application, and provider-specific requests stay in Infrastructure.
+
+## Project dependencies
+
+The last column lists direct solution project references. Each name is prefixed with `IACore.` in the solution.
+
+| Project | Responsibility | References |
+| --- | --- | --- |
+| [`API`](../Presentation/IACore.API/) | REST controllers, SignalR hub, and dependency injection | BusinessLogic, Modules, Contracts, Localization, LLMClients, Configurations |
+| [`BusinessLogic`](../Application/IACore.BusinessLogic/) | Maps chat requests into the domain and invokes the orchestrator | Modules, Contracts, Domain |
+| [`Modules`](../Application/IACore.Modules/) | Owns module and LLM interfaces, orchestration, and the Clothing Search implementation | Contracts, Domain |
+| [`Domain`](../Domain/IACore.Domain/) | Owns `ChatPrompt` and rejects blank prompt text | None |
+| [`LLMClients`](../Infrastructure/IACore.LLMClients/) | Implements provider adapters and contains the ChatGPT authentication components | Modules |
+| [`Contracts`](../Common/IACore.Contracts/) | Shares REST and hub routes, DTOs, and chat error codes | None |
+| [`Localization`](../Common/IACore.Localization/) | Provides neutral English and translated RESX resources | None |
+| [`Configurations`](../Tools/IACore.Configurations/) | Owns runtime JSON, its shared loader, and API and culture settings | None |
+| [`Console`](../Tools/IACore.Console/) | Interactive client that discovers the active module and invokes chat | Contracts, Localization, Configurations |
+| [`Benchmark`](../Tools/IACore.Benchmark/) | Benchmark CLI, workload runner, scoring, and reporting | Contracts, Configurations |
+| [`MCP`](../Tools/IACore.MCP/) | stdio tool adapter for the benchmark service | Benchmark |
+
+Infrastructure implements `ILLMClient` from Application. The API references both projects so its [composition root](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) can bind that interface to `OllamaClient`. Console and Benchmark share DTOs with the API and use HTTP and SignalR to communicate across the process boundary.
+
+## Startup and request execution
+
+1. The API loads the shared settings, validates the module and connection files, and resolves the active module and its connection. The same selection supplies the metadata endpoint and the chat execution path.
+2. The console reads the selected module, provider, and model from the API when it opens its menu. The chat request carries prompt text. The API's startup selection controls where it is routed.
+3. `ChatFeature` maps the request to `ChatPrompt`. `PromptOrchestrator` resolves the configured implementation by ID and delegates to it through `IChatModule`.
+4. The module supplies task context to `ILLMClient`. The provider adapter maps to the external request format, obtains the model text, and returns it for mapping to the shared chat response.
+
+The API handles transport-level failures and supplies the connection-abort token. See the [API reference](api-reference.md) for wire contracts, the [module guide](ai/modules.md) for prompt composition, and the [provider guide](ai/llm-providers.md) for adapter behavior.
+
+## Tooling boundaries
+
+The benchmark uses the public API from a separate process. It owns scheduling, evaluation, and local result storage. The MCP host exposes this service to a local MCP client over stdio. Both entry points use the same [benchmark profiles and run lifecycle](benchmarking.md).
