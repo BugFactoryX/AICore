@@ -1,5 +1,3 @@
-using IACore.Modules.Configurations;
-
 namespace IACore.Modules.Orchestration;
 
 public sealed class PromptOrchestrator(IEnumerable<IChatModule> modules, ActiveModulesConfiguration configuration)

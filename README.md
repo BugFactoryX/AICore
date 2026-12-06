@@ -36,7 +36,7 @@ The current API runs one active chat module against one model connection. The in
 | Typed configuration | Shared JSON controls the local API address and culture. Backend JSON selects the module and its model connection. |
 | Client communication | SignalR handles chat, REST exposes health and active-module metadata, and OpenAPI describes the REST endpoints. |
 | Localization | English, Hungarian, and Russian resources cover the console UI and selected API startup errors. |
-| Benchmarking | A CLI and a local stdio MCP server run a versioned workload through the same chat API and report timing and scoring. |
+| Benchmarking | A CLI and a local stdio MCP server run versioned chat and extraction workloads through the same chat API. MCP also exposes saved-case inspection and run comparison. |
 
 ## Architecture
 
@@ -107,7 +107,7 @@ The [provider guide](docs/ai/llm-providers.md) details the active Ollama path an
 
 ## AI Modules
 
-[Clothing Search](docs/ai/modules.md#clothing-search) is the included demo. It adds a small fictional clothing catalogue to a packaged system prompt, then asks the model to answer the user's query. Additional workflows can implement `IChatModule` and register in the API. The [module guide](docs/ai/modules.md) describes the extension points.
+[Clothing Search](docs/ai/modules.md#clothing-search) is the included demo. Ordinary chat uses a small fictional clothing catalogue and a packaged system prompt. The `/extract <request>` command returns a versioned extraction result and computes matching catalog IDs in the application. The [module guide](docs/ai/modules.md) describes the two modes and extension points.
 
 ## Technology Stack
 

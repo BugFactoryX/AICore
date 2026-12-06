@@ -26,24 +26,19 @@ The [`clothing-smoke` profile](../Tools/IACore.Benchmark/Benchmarks/Profiles/clo
 
 The [Clothing Search evaluator](../Tools/IACore.Benchmark/Execution/Evaluation/ClothingSearchEvaluator.cs) scores one `TALÁLAT:` line containing a comma-separated set of catalogue IDs or `NINCS` for no match. Missing or ambiguous result lines leave the response unscored and reduce evaluation coverage. A module without a registered evaluator still produces operational metrics.
 
+The [structured profile](../Tools/IACore.Benchmark/Benchmarks/Profiles/clothing-extraction.json) uses the [fixed extraction dataset](../Tools/IACore.Benchmark/Benchmarks/Datasets/clothing-extraction.hu.v1.json). Each request uses the ClothingSearch application command `/extract <request>` through the same SignalR chat contract. The module supplies the model with the extraction schema, grounds proposed conditions in the user's wording and the catalog vocabulary, and returns a versioned JSON result in the chat text. Ordinary chat uses its existing textual response.
+
+The extraction result separates `conditions`, `matchedIds`, and `issues`. A condition has a kind (`required`, `preferred`, or `excluded`), a field, and a canonical value. The catalog supports product type, brand, audience, color, and size. Category, material, fit, style, and price can be added when catalog data supports them. The model classifies excerpts as conditions, context, or uncertain text. The application requires excerpts to cover the request and checks each proposed condition against its excerpt and the catalog. A validation issue suppresses matching. The catalog applies the accepted conditions and ranks results using preferences.
+
 ## MCP server
 
-The MCP host exposes six tools over local stdio. Protocol messages go to stdout and diagnostics go to stderr. Publish the host from the repository root.
+The MCP host exposes nine tools over local stdio. Protocol messages go to stdout and diagnostics go to stderr. Publish to the path used by the trusted project's [Codex configuration](../.codex/config.toml).
 
 ```sh
-dotnet publish Tools/IACore.MCP -c Release
+dotnet publish Tools/IACore.MCP -c Release -o .artifacts/IACore.MCP
 ```
 
-For example, point a local Codex MCP server entry at the published executable on Windows.
-
-```toml
-[mcp_servers.iacore_benchmark]
-command = 'C:\path\to\IACore.MCP.exe'
-enabled_tools = [
-  "list_benchmarks", "start_benchmark", "get_benchmark_status",
-  "get_benchmark_results", "cancel_benchmark", "resume_benchmark"
-]
-```
+Open a new Codex session in the trusted project. Use `list_benchmarks` to verify discovery. The project configuration requests approval before start and resume.
 
 | Tool | Purpose and inputs |
 | --- | --- |
@@ -53,6 +48,9 @@ enabled_tools = [
 | `get_benchmark_results` | Reads the report by `runId`, including partial results while active. |
 | `cancel_benchmark` | Requests cancellation of a run owned by this host using `runId`. |
 | `resume_benchmark` | Resumes an eligible run by `runId`, skipping recorded attempts. |
+| `get_test_case` | Reads an approved fixture by `datasetId` and `caseId`, optionally pinned to a dataset fingerprint. |
+| `get_failed_cases` | Reads a page of failed or unscored attempts and extraction metrics by `runId`, with an optional case filter. |
+| `compare_benchmarks` | Compares saved baseline and candidate runs, including field accuracy and case changes. |
 
 Use the returned `runId` to poll status and fetch results. Starting or resuming a run can send dataset prompts to an external provider through the API and incur costs. The open-world tool annotation describes that effect. The API's configured active connection controls the provider, and the benchmark limits requests to the packaged profile and dataset. On shutdown the host requests cancellation and waits for run finalization.
 
@@ -72,6 +70,8 @@ The journal records each attempt before dispatch. Resume skips recorded attempts
 | Throughput | After a run stops and measured time is known, successful, failed, and timed-out measured calls divided by that time. The interval includes worker setup and checkpoint overhead. |
 | Accuracy | Correct answers divided by scored responses. |
 | Evaluation coverage | Scored responses divided by planned measured calls. |
+
+Structured evaluation compares required, preferred, and excluded fields separately. Field accuracy uses evaluated field slots present in the expectation or response. An invalid extraction with expected fields contributes failed field slots and counts as a failed full structured response. Full structured accuracy and catalog-match accuracy use evaluated attempts as their denominator and are reported separately. Evaluation coverage uses planned attempts, so transport failures are visible even when no response could be evaluated. Structured checkpoint details accompany results from the new profile. Older checkpoints retain their previous scores and have no field details.
 
 The run records a fingerprint of the profile and dataset, the evaluator revision for new runs, and the module, provider, and model IDs reported by the API. Resume checks these recorded conditions and validates the journal against the selected cases and repetitions. Each new WebSocket is followed by a fresh REST target check before dispatch. Advance the evaluator revision when scoring behavior changes. Earlier checkpoints may have an unknown evaluator revision.
 

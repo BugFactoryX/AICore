@@ -4,7 +4,13 @@ These rules apply throughout the repository. Read the [Engineering Guidelines](d
 
 For changes to the MCP host, benchmark runners, or their public contracts and fixtures, apply the [MCP and Benchmark rules](docs/engineering-guidelines.md#mcp-and-benchmark).
 
+For prompt optimization and extraction regressions, use the available IACore MCP benchmark tools and follow [MCP usage](docs/engineering-guidelines.md#mcp-usage). Reuse saved evidence for read-only work and obtain approval before live runs.
+
 For project layout and folder decisions, apply the [Project Structure & Folder Organization rules](docs/engineering-guidelines.md#project-structure--folder-organization).
+
+For C# implementation and review, apply the [Async & Cancellation rules](docs/engineering-guidelines.md#async--cancellation-management) and [GlobalUsings rules](docs/engineering-guidelines.md#global-usings), including their approval and verification requirements.
+
+For collection changes and reviews anywhere in the repository, apply the [Collection Management & Code Simplicity rules](docs/engineering-guidelines.md#collection-management--code-simplicity), including the `COLL-007` review checklist.
 
 ## HARD rules
 

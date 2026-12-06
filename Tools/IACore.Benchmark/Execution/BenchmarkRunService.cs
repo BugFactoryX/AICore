@@ -28,6 +28,29 @@ public sealed class BenchmarkRunService : IHostedService
 
     public Task<BenchmarkProfile[]> ListBenchmarksAsync(CancellationToken cancellationToken) => _scenarios.ListAsync(cancellationToken);
 
+    public Task<BenchmarkTestCaseDto> GetTestCaseAsync(string datasetId, string caseId, string? datasetFingerprint,
+        CancellationToken cancellationToken) => _scenarios.GetTestCaseAsync(datasetId, caseId, datasetFingerprint, cancellationToken);
+
+    public async Task<BenchmarkFailedCasesDto> GetFailedCasesAsync(Guid runId, string? caseId, int offset, int limit,
+        CancellationToken cancellationToken)
+    {
+        if (offset < 0 || limit is < 1 or > BenchmarkLimits.MaxResultPageSize)
+        {
+            throw new BenchmarkRunException(BenchmarkError.InvalidRequest);
+        }
+
+        var (run, cases) = await ObserveAsync(runId, cancellationToken);
+        return BenchmarkReport.FailedCases(run, cases, caseId, offset, limit);
+    }
+
+    public async Task<BenchmarkComparisonDto> CompareBenchmarksAsync(Guid baselineRunId, Guid candidateRunId,
+        CancellationToken cancellationToken)
+    {
+        var (baseline, baselineCases) = await ObserveAsync(baselineRunId, cancellationToken);
+        var (candidate, candidateCases) = await ObserveAsync(candidateRunId, cancellationToken);
+        return BenchmarkReport.Compare(baseline, baselineCases, candidate, candidateCases);
+    }
+
     public async Task<BenchmarkRunStatusDto> StartBenchmarkAsync(BenchmarkRunRequestDto request, CancellationToken cancellationToken)
     {
         if (request.RequestId == Guid.Empty || string.IsNullOrWhiteSpace(request.ProfileId)
@@ -49,7 +72,7 @@ public sealed class BenchmarkRunService : IHostedService
     public async Task<BenchmarkResultDto> GetResultsAsync(Guid runId, CancellationToken cancellationToken)
     {
         var (run, cases) = await ObserveAsync(runId, cancellationToken);
-        return BenchmarkReport.Create(run, cases.Values);
+        return BenchmarkReport.Create(run, cases);
     }
 
     public async Task<BenchmarkRunStatusDto> CancelBenchmarkAsync(Guid runId, CancellationToken cancellationToken)
@@ -150,7 +173,8 @@ public sealed class BenchmarkRunService : IHostedService
                 var work = CreateWork(runRequest, scenario);
                 var plannedCases = work.Length - scenario.Profile.WarmupRequests;
                 var evaluator = _runner.FindEvaluator(scenario.Profile.ModuleId);
-                var evaluatorRevision = evaluator?.Revision ?? UnscoredRevision;
+                var evaluatorRevision = scenario.Cases[0].ExpectedExtraction is not null
+                    ? StructuredExtractionEvaluator.Revision : evaluator?.Revision ?? UnscoredRevision;
                 if (existing is not null && (existing.Fingerprint != scenario.Fingerprint || existing.PlannedCases != plannedCases
                     || (existing.EvaluatorRevision is { } recordedRevision && recordedRevision != evaluatorRevision)))
                 {
@@ -382,10 +406,10 @@ public sealed class BenchmarkRunService : IHostedService
         BenchmarkRunSnapshot? knownRun = null)
     {
         var (run, cases) = await ObserveAsync(runId, cancellationToken, knownRun);
-        return run.ToDto(BenchmarkReport.Count(run, cases.Values));
+        return run.ToDto(BenchmarkReport.Count(run, cases));
     }
 
-    private async Task<(BenchmarkRunSnapshot Run, Dictionary<int, BenchmarkCaseCheckpoint> Cases)> ObserveAsync(Guid runId,
+    private async Task<(BenchmarkRunSnapshot Run, IReadOnlyCollection<BenchmarkCaseCheckpoint> Cases)> ObserveAsync(Guid runId,
         CancellationToken cancellationToken, BenchmarkRunSnapshot? knownRun = null)
     {
         try
@@ -409,7 +433,7 @@ public sealed class BenchmarkRunService : IHostedService
                 }
             }
 
-            return (run, cases);
+            return (run, cases.Values);
         }
         catch (Exception exception) when (IsStorageException(exception))
         {

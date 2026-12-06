@@ -10,10 +10,10 @@ The last column lists direct solution project references. Each name is prefixed 
 | --- | --- | --- |
 | [`API`](../Presentation/IACore.API/) | REST controllers, SignalR hub, and dependency injection | BusinessLogic, Modules, Contracts, Localization, LLMClients, Configurations |
 | [`BusinessLogic`](../Application/IACore.BusinessLogic/) | Maps chat requests into the domain and invokes the orchestrator | Modules, Contracts, Domain |
-| [`Modules`](../Application/IACore.Modules/) | Owns module and LLM interfaces, orchestration, and the Clothing Search implementation | Contracts, Domain |
+| [`Modules`](../Application/IACore.Modules/) | Owns module and LLM interfaces, orchestration, and the Clothing Search catalog and extraction logic | Contracts, Domain |
 | [`Domain`](../Domain/IACore.Domain/) | Owns `ChatPrompt` and rejects blank prompt text | None |
 | [`LLMClients`](../Infrastructure/IACore.LLMClients/) | Implements provider adapters and contains the ChatGPT authentication components | Modules |
-| [`Contracts`](../Common/IACore.Contracts/) | Shares REST and hub routes, DTOs, and chat error codes | None |
+| [`Contracts`](../Common/IACore.Contracts/) | Shares REST and hub routes, DTOs, chat error codes, and the versioned extraction result | None |
 | [`Localization`](../Common/IACore.Localization/) | Provides neutral English and translated RESX resources | None |
 | [`Configurations`](../Tools/IACore.Configurations/) | Owns runtime JSON, its shared loader, and API and culture settings | None |
 | [`Console`](../Tools/IACore.Console/) | Interactive client that discovers the active module and invokes chat | Contracts, Localization, Configurations |
@@ -33,4 +33,4 @@ The API handles transport-level failures and supplies the connection-abort token
 
 ## Tooling boundaries
 
-The benchmark uses the public API from a separate process. It owns scheduling, evaluation, and local result storage. The MCP host exposes this service to a local MCP client over stdio. Both entry points use the same [benchmark profiles and run lifecycle](benchmarking.md).
+The benchmark uses the public API from a separate process. Its hosted run service owns scheduling, evaluation, local result storage, and shutdown. It evaluates ordinary chat and structured extraction. The MCP host exposes the same service over stdio, including tools for fixture lookup, failed-case inspection, and run comparison. Both entry points use the same [benchmark profiles and run lifecycle](benchmarking.md).

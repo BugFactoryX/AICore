@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 namespace IACore.Benchmark.Benchmarks;
 
 internal sealed class BenchmarkScenarioLoader
@@ -36,38 +34,74 @@ internal sealed class BenchmarkScenarioLoader
     public async Task<BenchmarkScenario> LoadAsync(string profileId, CancellationToken cancellationToken)
     {
         var (profile, profileBytes) = await ReadProfileAsync(profileId, cancellationToken);
-        var datasetBytes = await ReadAssetAsync(Datasets, profile.DatasetId, cancellationToken);
+        var (dataset, datasetBytes) = await ReadDatasetAsync(profile.DatasetId, cancellationToken);
+        if (dataset.Cases.Length * profile.Repetitions + profile.WarmupRequests > MaxRequests)
+        {
+            throw new BenchmarkRunException(BenchmarkError.InvalidProfile);
+        }
+
+        return new BenchmarkScenario(profile, dataset.Cases, $"{Fingerprint(profileBytes)}:{Fingerprint(datasetBytes)}");
+    }
+
+    public async Task<BenchmarkTestCaseDto> GetTestCaseAsync(string datasetId, string caseId, string? datasetFingerprint,
+        CancellationToken cancellationToken)
+    {
+        var (dataset, bytes) = await ReadDatasetAsync(datasetId, cancellationToken);
+        var fingerprint = Fingerprint(bytes);
+        if (datasetFingerprint is not null && datasetFingerprint != fingerprint)
+        {
+            throw new BenchmarkRunException(BenchmarkError.IncompatibleRun);
+        }
+
+        var testCase = dataset.Cases.FirstOrDefault(item => item.Id == caseId)
+            ?? throw new BenchmarkRunException(BenchmarkError.InvalidRequest);
+        return new BenchmarkTestCaseDto(datasetId, dataset.Version, fingerprint, caseId, testCase.Prompt,
+            testCase.ExpectedIds, testCase.ExpectedExtraction);
+    }
+
+    private static async Task<(BenchmarkDataset Dataset, byte[] Bytes)> ReadDatasetAsync(string datasetId,
+        CancellationToken cancellationToken)
+    {
+        var bytes = await ReadAssetAsync(Datasets, datasetId, cancellationToken);
         try
         {
-            var dataset = JsonSerializer.Deserialize<BenchmarkDataset>(datasetBytes, JsonSerializerOptions.Strict);
-            if (dataset is not { Version: DatasetVersion, Cases.Length: > 0 and <= MaxCases }
-                || dataset.Cases.Length * profile.Repetitions + profile.WarmupRequests > MaxRequests)
+            var dataset = JsonSerializer.Deserialize<BenchmarkDataset>(bytes, JsonSerializerOptions.Strict);
+            if (dataset is not { Version: DatasetVersion, Cases.Length: > 0 and <= MaxCases })
             {
                 throw new JsonException();
             }
 
             var caseIds = new HashSet<string>(StringComparer.Ordinal);
+            var structured = dataset.Cases[0]?.ExpectedExtraction is not null;
             foreach (var testCase in dataset.Cases)
             {
                 if (testCase is null || string.IsNullOrWhiteSpace(testCase.Id) || testCase.Id.Length > BenchmarkLimits.MaxCaseIdLength
                     || !testCase.Id.All(character => char.IsAsciiLetterOrDigit(character) || character == '-')
                     || !caseIds.Add(testCase.Id) || string.IsNullOrWhiteSpace(testCase.Prompt) || testCase.Prompt.Length > MaxPromptLength
-                    || testCase.ExpectedIds is null || testCase.ExpectedIds.Length > MaxExpectedIds
-                    || testCase.ExpectedIds.Any(string.IsNullOrWhiteSpace)
-                    || testCase.ExpectedIds.ToHashSet(StringComparer.OrdinalIgnoreCase).Count != testCase.ExpectedIds.Length)
+                    || !HasExpectedResult(testCase, structured))
                 {
                     throw new JsonException();
                 }
             }
 
-            var fingerprint = $"{Convert.ToHexString(SHA256.HashData(profileBytes))}:{Convert.ToHexString(SHA256.HashData(datasetBytes))}";
-            return new BenchmarkScenario(profile, dataset.Cases, fingerprint);
+            return (dataset, bytes);
         }
         catch (JsonException)
         {
             throw new BenchmarkRunException(BenchmarkError.InvalidProfile);
         }
     }
+
+    private static bool HasExpectedResult(BenchmarkCase testCase, bool structured) => testCase switch
+    {
+        { ExpectedIds: null, ExpectedExtraction: { } extraction } when structured =>
+            StructuredExtractionEvaluator.IsValidExpectation(extraction),
+        { ExpectedIds: { Length: <= MaxExpectedIds } ids, ExpectedExtraction: null } when !structured =>
+            ids.All(id => !string.IsNullOrWhiteSpace(id)) && ids.Distinct(StringComparer.OrdinalIgnoreCase).Count() == ids.Length,
+        _ => false
+    };
+
+    private static string Fingerprint(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
     private static async Task<(BenchmarkProfile Profile, byte[] Bytes)> ReadProfileAsync(string profileId, CancellationToken cancellationToken)
     {

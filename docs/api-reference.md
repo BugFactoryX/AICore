@@ -32,7 +32,9 @@ Connect a SignalR client to `/hubs/chat` and invoke `Chat` with one `ChatRequest
 }
 ```
 
-The invocation returns one `ChatResponseDto` with `text` and a nullable `errorCode`. On success, `text` contains the model's reply and `errorCode` is `null`. The caller handles the result of its invocation. A chat request carries one prompt, with no conversation history in the contract.
+The invocation returns one `ChatResponseDto` with `text` and a nullable `errorCode`. On success, ordinary chat puts the model's reply in `text` and sets `errorCode` to `null`. A chat request carries one prompt, with no conversation history in the contract.
+
+When Clothing Search is active, a prompt beginning with `/extract ` uses the same invocation and response envelope. The `text` field then contains a JSON-encoded [`ExtractionResponseDto`](../Common/IACore.Contracts/Models/Extraction/ExtractionResponseDto.cs) with `version`, `conditions`, `matchedIds`, and `issues`. Extraction validation issues are reported inside that payload. See [Clothing Search](ai/modules.md#clothing-search) for the application behavior.
 
 The [console client](../Tools/IACore.Console/Clients/ChatHubClient.cs) shows a .NET invocation. The [benchmark client](../Tools/IACore.Benchmark/Clients/BenchmarkApiClient.cs) uses the same invocation with SignalR over WebSockets.
 

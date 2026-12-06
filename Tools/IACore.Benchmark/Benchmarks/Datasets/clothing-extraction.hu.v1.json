@@ -1,0 +1,71 @@
+{
+  "Version": 1,
+  "Cases": [
+    {
+      "Id": "exact-shirt",
+      "Prompt": "/extract Fekete férfi Nike pólót keresek XL méretben.",
+      "ExpectedExtraction": {
+        "Conditions": [
+          { "Kind": "required", "Field": "brand", "Value": "Nike" },
+          { "Kind": "required", "Field": "productType", "Value": "póló" },
+          { "Kind": "required", "Field": "audience", "Value": "férfi" },
+          { "Kind": "required", "Field": "color", "Value": "fekete" },
+          { "Kind": "required", "Field": "size", "Value": "XL" }
+        ],
+        "MatchedIds": ["DEMO-01"]
+      }
+    },
+    {
+      "Id": "preference-color",
+      "Prompt": "/extract XL-es Nike pólót keresek. A fehér előny.",
+      "ExpectedExtraction": {
+        "Conditions": [
+          { "Kind": "required", "Field": "brand", "Value": "Nike" },
+          { "Kind": "required", "Field": "productType", "Value": "póló" },
+          { "Kind": "required", "Field": "size", "Value": "XL" },
+          { "Kind": "preferred", "Field": "color", "Value": "fehér" }
+        ],
+        "MatchedIds": ["DEMO-05", "DEMO-01"]
+      }
+    },
+    {
+      "Id": "exclude-adidas",
+      "Prompt": "/extract XL-es pólót keresek. Adidas ne legyen.",
+      "ExpectedExtraction": {
+        "Conditions": [
+          { "Kind": "required", "Field": "productType", "Value": "póló" },
+          { "Kind": "required", "Field": "size", "Value": "XL" },
+          { "Kind": "excluded", "Field": "brand", "Value": "Adidas" }
+        ],
+        "MatchedIds": ["DEMO-01", "DEMO-05"]
+      }
+    },
+    {
+      "Id": "no-matches",
+      "Prompt": "/extract Adidas kapucnis pulóvert keresek.",
+      "ExpectedExtraction": {
+        "Conditions": [
+          { "Kind": "required", "Field": "brand", "Value": "Adidas" },
+          { "Kind": "required", "Field": "productType", "Value": "kapucnis pulóver" }
+        ],
+        "MatchedIds": []
+      }
+    },
+    {
+      "Id": "only-size",
+      "Prompt": "/extract L-es méretű ruhát keresek.",
+      "ExpectedExtraction": {
+        "Conditions": [{ "Kind": "required", "Field": "size", "Value": "L" }],
+        "MatchedIds": ["DEMO-02"]
+      }
+    },
+    {
+      "Id": "catalog-all",
+      "Prompt": "/extract A teljes katalógust kérem.",
+      "ExpectedExtraction": {
+        "Conditions": [],
+        "MatchedIds": ["DEMO-01", "DEMO-02", "DEMO-03", "DEMO-04", "DEMO-05"]
+      }
+    }
+  ]
+}

@@ -1,8 +1,3 @@
-using System.Net.Http;
-using System.Threading.Tasks;
-using IACore.BusinessLogic.Features.Chat;
-using Microsoft.AspNetCore.SignalR;
-
 namespace IACore.API.Hubs;
 
 public sealed class ChatHub(ChatFeature chatFeature) : Hub

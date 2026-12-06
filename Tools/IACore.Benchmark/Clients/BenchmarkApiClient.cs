@@ -1,10 +1,3 @@
-using System.Net.Http.Json;
-using System.Net.WebSockets;
-using IACore.Contracts;
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.Http.Connections.Client;
-using Microsoft.AspNetCore.SignalR;
-
 namespace IACore.Benchmark.Clients;
 
 internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<ApiSettings> settings, ILogger<BenchmarkApiClient> logger)

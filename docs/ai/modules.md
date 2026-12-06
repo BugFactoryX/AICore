@@ -4,9 +4,9 @@ Chat modules encapsulate task-specific prompt composition. [`IChatModule`](../..
 
 ## Clothing Search
 
-[`ClothingSearchModule`](../../Application/IACore.Modules/Modules/ClothingSearch/ClothingSearchModule.cs) is the supplied demonstration module. It reads a [packaged Markdown system prompt](../../Application/IACore.Modules/Modules/ClothingSearch/Prompts/clothing-search.system-prompt.md) and appends the five fictional products from [`ClothingSearchPlugin`](../../Application/IACore.Modules/Modules/ClothingSearch/Plugins/ClothingSearchPlugin.cs). The plug-in supplies static context before the model call. The module sends that context and the user prompt through `ILLMClient` and returns the model text.
+[`ClothingSearchModule`](../../Application/IACore.Modules/Modules/ClothingSearch/ClothingSearchModule.cs) is the supplied demonstration module. For ordinary chat it reads a [packaged Markdown system prompt](../../Application/IACore.Modules/Modules/ClothingSearch/Prompts/clothing-search.system-prompt.md), adds the five fictional products from [`ClothingCatalog`](../../Application/IACore.Modules/Modules/ClothingSearch/Catalog/ClothingCatalog.cs), and returns the model text from `ILLMClient`.
 
-The demo shows a module with its own task instructions and data. Its catalogue is embedded in code, and its system prompt asks the model to answer in the user's language. The [benchmark evaluator](../benchmarking.md#profile-and-dataset) separately scores replies to the benchmark cases that request a structured result line.
+The [structured extraction path](../../Application/IACore.Modules/Modules/ClothingSearch/Extraction/ClothingExtraction.cs) handles `/extract <request>`. The model returns ordered excerpts covering the request and distinguishes conditions from context such as examples. The module checks coverage, catalog values, and contradictions with directly attached cues such as `Adidas ne legyen`. It suppresses matches for incomplete or uncertain interpretations. The catalog applies validated conditions to the same products used by ordinary chat. The module serializes its versioned [extraction result](../api-reference.md#signalr-chat) into the chat response. The [benchmark profiles](../benchmarking.md#profile-and-dataset) evaluate the two paths separately.
 
 ## Add a chat module
 

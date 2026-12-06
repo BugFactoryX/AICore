@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Configuration;
-
 namespace IACore.Benchmark.DependencyInjection;
 
 public static class BenchmarkRegistration

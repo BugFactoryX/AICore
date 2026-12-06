@@ -1,11 +1,3 @@
-using System.ComponentModel;
-using System.Linq;
-using IACore.Benchmark.Contracts.DTOs;
-using IACore.Benchmark.Execution;
-using IACore.MCP.Contracts;
-using ModelContextProtocol;
-using ModelContextProtocol.Server;
-
 namespace IACore.MCP.Tools;
 
 [McpServerToolType]
@@ -52,6 +44,24 @@ public sealed class BenchmarkTools(BenchmarkRunService benchmark)
     [Description("Resume an eligible benchmark and skip recorded attempts. It may send prompts to the configured external LLM and incur costs.")]
     public Task<BenchmarkRunStatusDto> ResumeAsync(Guid runId, CancellationToken cancellationToken) =>
         ToToolResponseAsync(benchmark.ResumeBenchmarkAsync(runId, cancellationToken));
+
+    [McpServerTool(Name = "get_test_case", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Read one approved, packaged synthetic test case and its fixed expected results without starting a benchmark.")]
+    public Task<BenchmarkTestCaseDto> GetTestCaseAsync(string datasetId, string caseId, CancellationToken cancellationToken,
+        string? datasetFingerprint = null) =>
+        ToToolResponseAsync(benchmark.GetTestCaseAsync(datasetId, caseId, datasetFingerprint, cancellationToken));
+
+    [McpServerTool(Name = "get_failed_cases", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Read a page of failed or unscored measured attempts and the run's extraction metrics. Use caseId to focus on one test case.")]
+    public Task<BenchmarkFailedCasesDto> GetFailedCasesAsync(Guid runId, CancellationToken cancellationToken, string? caseId = null,
+        int offset = 0, int limit = 5) =>
+        ToToolResponseAsync(benchmark.GetFailedCasesAsync(runId, caseId, offset, limit, cancellationToken));
+
+    [McpServerTool(Name = "compare_benchmarks", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Compare saved baseline and candidate runs, including changed cases, field metrics, and limits on comparability.")]
+    public Task<BenchmarkComparisonDto> CompareBenchmarksAsync(Guid baselineRunId, Guid candidateRunId,
+        CancellationToken cancellationToken) =>
+        ToToolResponseAsync(benchmark.CompareBenchmarksAsync(baselineRunId, candidateRunId, cancellationToken));
 
     private static async Task<T> ToToolResponseAsync<T>(Task<T> operation)
     {

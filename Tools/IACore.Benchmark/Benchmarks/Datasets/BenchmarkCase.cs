@@ -1,3 +1,4 @@
 namespace IACore.Benchmark.Benchmarks.Datasets;
 
-internal sealed record BenchmarkCase(string Id, string Prompt, string[] ExpectedIds);
+internal sealed record BenchmarkCase(string Id, string Prompt, string[]? ExpectedIds = null,
+    BenchmarkExtractionExpectationDto? ExpectedExtraction = null);

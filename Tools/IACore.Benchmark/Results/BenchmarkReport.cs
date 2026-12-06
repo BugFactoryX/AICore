@@ -1,19 +1,20 @@
-using System.Globalization;
-using System.Text;
-
 namespace IACore.Benchmark.Results;
 
 internal static class BenchmarkReport
 {
     public static BenchmarkCountsDto Count(BenchmarkRunSnapshot run, IEnumerable<BenchmarkCaseCheckpoint> checkpoints)
     {
-        var outcomes = checkpoints.Where(item => !item.Warmup).ToLookup(item => item.Outcome);
-        var scores = outcomes[BenchmarkOutcome.Succeeded].ToLookup(item => item.Score);
-        return new BenchmarkCountsDto(run.PlannedCases,
-            outcomes[BenchmarkOutcome.Succeeded].Count(), outcomes[BenchmarkOutcome.Failed].Count(),
-            outcomes[BenchmarkOutcome.ProviderTimeout].Count(), outcomes[BenchmarkOutcome.ClientTimeout].Count(),
-            outcomes[BenchmarkOutcome.Cancelled].Count(), run.IsActive() ? 0 : outcomes[BenchmarkOutcome.Started].Count(),
-            scores[BenchmarkScore.Correct].Count(), scores[BenchmarkScore.Incorrect].Count(), scores[BenchmarkScore.Unscored].Count());
+        var measured = checkpoints.Where(item => !item.Warmup).ToArray();
+        var succeeded = measured.Where(item => item.Outcome == BenchmarkOutcome.Succeeded).ToArray();
+        return new BenchmarkCountsDto(run.PlannedCases, succeeded.Length,
+            measured.Count(item => item.Outcome == BenchmarkOutcome.Failed),
+            measured.Count(item => item.Outcome == BenchmarkOutcome.ProviderTimeout),
+            measured.Count(item => item.Outcome == BenchmarkOutcome.ClientTimeout),
+            measured.Count(item => item.Outcome == BenchmarkOutcome.Cancelled),
+            run.IsActive() ? 0 : measured.Count(item => item.Outcome == BenchmarkOutcome.Started),
+            succeeded.Count(item => item.Score == BenchmarkScore.Correct),
+            succeeded.Count(item => item.Score == BenchmarkScore.Incorrect),
+            succeeded.Count(item => item.Score == BenchmarkScore.Unscored));
     }
 
     public static BenchmarkResultDto Create(BenchmarkRunSnapshot run, IEnumerable<BenchmarkCaseCheckpoint> checkpoints)
@@ -34,6 +35,84 @@ internal static class BenchmarkReport
             scored > 0 ? (double)counts.Correct / scored : null,
             counts.Planned > 0 ? (double)scored / counts.Planned : null);
         return new BenchmarkResultDto(run.ToDto(counts), metrics);
+    }
+
+    public static BenchmarkFailedCasesDto FailedCases(BenchmarkRunSnapshot run, IEnumerable<BenchmarkCaseCheckpoint> checkpoints,
+        string? caseId, int offset, int limit)
+    {
+        var measured = checkpoints.Where(item => !item.Warmup).ToArray();
+        var active = run.IsActive();
+        var failures = measured.Where(item => (caseId is null || item.CaseId == caseId)
+                && (item.Outcome != BenchmarkOutcome.Started || !active)
+                && (item.Outcome != BenchmarkOutcome.Succeeded || item.Score != BenchmarkScore.Correct))
+            .OrderBy(item => item.Sequence).ToArray();
+        return new BenchmarkFailedCasesDto(run.Request.RequestId, failures.Length,
+            failures.Skip(offset).Take(limit).Select(item => item.ToFailedCaseDto()).ToArray(), ExtractionMetrics(run, measured));
+    }
+
+    public static BenchmarkComparisonDto Compare(BenchmarkRunSnapshot baseline, IEnumerable<BenchmarkCaseCheckpoint> baselineCases,
+        BenchmarkRunSnapshot candidate, IEnumerable<BenchmarkCaseCheckpoint> candidateCases)
+    {
+        var baseSamples = baselineCases.Where(item => !item.Warmup).OrderBy(item => item.Sequence).ToArray();
+        var candidateSamples = candidateCases.Where(item => !item.Warmup).OrderBy(item => item.Sequence).ToArray();
+        var conditions = new List<string>();
+        if (baseline.Fingerprint != candidate.Fingerprint || baseline.Request.CaseId != candidate.Request.CaseId
+            || baseline.Request.Parallelism != candidate.Request.Parallelism)
+        {
+            conditions.Add("scenarioMismatch");
+        }
+
+        if (baseline.EvaluatorRevision != candidate.EvaluatorRevision)
+        {
+            conditions.Add("evaluatorMismatch");
+        }
+
+        if (baseline.Target is { } baseTarget && candidate.Target is { } candidateTarget
+            && !BenchmarkRunSnapshot.SameTarget(baseTarget, candidateTarget))
+        {
+            conditions.Add("targetMismatch");
+        }
+
+        var comparable = conditions.Count == 0;
+        var complete = HasCompleteSamples(baseline, baseSamples) && HasCompleteSamples(candidate, candidateSamples)
+            && baseSamples.Select(item => (item.CaseId, item.Repetition))
+                .SequenceEqual(candidateSamples.Select(item => (item.CaseId, item.Repetition)));
+
+        if (!complete)
+        {
+            conditions.Add("incompleteSamples");
+        }
+
+        if (baseline.Target is null || candidate.Target is null || baseline.EvaluatorRevision is null || candidate.EvaluatorRevision is null)
+        {
+            conditions.Add("recordedIdentityUnavailable");
+        }
+
+        conditions.Add("effectiveSettingsAndPromptRevisionUnverified");
+        var improved = new List<string>();
+        var regressed = new List<string>();
+        if (comparable && complete)
+        {
+            foreach (var baselineCase in baseSamples.GroupBy(item => item.CaseId, StringComparer.Ordinal))
+            {
+                var previous = baselineCase.Count(item => item.Score == BenchmarkScore.Correct);
+                var current = candidateSamples.Count(item => item.CaseId == baselineCase.Key && item.Score == BenchmarkScore.Correct);
+                if (current > previous)
+                {
+                    improved.Add(baselineCase.Key);
+                }
+                else if (current < previous)
+                {
+                    regressed.Add(baselineCase.Key);
+                }
+            }
+        }
+
+        return new BenchmarkComparisonDto(baseline.Request.RequestId, candidate.Request.RequestId,
+            !comparable ? "incompatible" : !complete ? "incomplete" : "qualified", conditions.ToArray(),
+            Create(baseline, baseSamples).Metrics, Create(candidate, candidateSamples).Metrics,
+            ExtractionMetrics(baseline, baseSamples), ExtractionMetrics(candidate, candidateSamples),
+            improved.ToArray(), regressed.ToArray());
     }
 
     public static string ToMarkdown(BenchmarkResultDto result)
@@ -69,6 +148,26 @@ internal static class BenchmarkReport
         text.AppendLine($"- P50 / P95 / P99 (ms): {Format(metrics.P50Ms)} / {Format(metrics.P95Ms)} / {Format(metrics.P99Ms)}");
         text.AppendLine($"- Completed calls per active measurement second: {Format(metrics.ThroughputPerSecond)}");
         return text.ToString();
+    }
+
+    private static bool HasCompleteSamples(BenchmarkRunSnapshot run, BenchmarkCaseCheckpoint[] measured) =>
+        run.State == BenchmarkRunState.Completed && measured.Length == run.PlannedCases
+        && measured.All(item => item.Outcome is not (BenchmarkOutcome.Started or BenchmarkOutcome.Cancelled));
+
+    private static BenchmarkExtractionMetricsDto? ExtractionMetrics(BenchmarkRunSnapshot run, BenchmarkCaseCheckpoint[] measured)
+    {
+        var evaluated = measured.Select(item => item.Extraction).OfType<BenchmarkExtractionResultDto>().ToArray();
+        if (evaluated.Length == 0 && run.EvaluatorRevision != StructuredExtractionEvaluator.Revision)
+        {
+            return null;
+        }
+
+        var fields = evaluated.SelectMany(result => result.Fields).GroupBy(field => (field.Kind, field.Field))
+            .OrderBy(group => group.Key.Kind).ThenBy(group => group.Key.Field, StringComparer.Ordinal)
+            .Select(group => new BenchmarkFieldMetricsDto(group.Key.Kind, group.Key.Field,
+                group.Count(field => field.Matches), group.Count())).ToArray();
+        return new BenchmarkExtractionMetricsDto(run.PlannedCases, evaluated.Length, evaluated.Count(item => item.StructuredExact),
+            evaluated.Count(item => item.MatchesCorrect), fields);
     }
 
     private static double? Percentile(double[] sorted, double fraction) =>

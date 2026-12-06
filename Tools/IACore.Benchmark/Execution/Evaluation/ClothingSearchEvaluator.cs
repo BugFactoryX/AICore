@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace IACore.Benchmark.Execution.Evaluation;
 
 internal sealed class ClothingSearchEvaluator : IBenchmarkEvaluator
@@ -36,7 +34,7 @@ internal sealed class ClothingSearchEvaluator : IBenchmarkEvaluator
             }
         }
 
-        if (value is null || !testCase.ExpectedIds.All(IsCatalogId))
+        if (value is null || testCase.ExpectedIds is not { } expectedIds || !expectedIds.All(IsCatalogId))
         {
             return BenchmarkScore.Unscored;
         }
@@ -67,7 +65,7 @@ internal sealed class ClothingSearchEvaluator : IBenchmarkEvaluator
             }
         }
 
-        return actual.SetEquals(testCase.ExpectedIds) ? BenchmarkScore.Correct : BenchmarkScore.Incorrect;
+        return actual.SetEquals(expectedIds) ? BenchmarkScore.Correct : BenchmarkScore.Incorrect;
     }
 
     private static bool IsCatalogId(string id) => id.Length == CatalogIdLength && CatalogId.IsMatch(id);

@@ -1,0 +1,16 @@
+[mcp_servers.iacore_benchmark]
+command = "dotnet"
+args = [".artifacts/IACore.MCP/IACore.MCP.dll"]
+startup_timeout_sec = 20
+required = false
+enabled_tools = [
+  "list_benchmarks", "start_benchmark", "get_benchmark_status",
+  "get_benchmark_results", "cancel_benchmark", "resume_benchmark",
+  "get_test_case", "get_failed_cases", "compare_benchmarks"
+]
+
+[mcp_servers.iacore_benchmark.tools.start_benchmark]
+approval_mode = "prompt"
+
+[mcp_servers.iacore_benchmark.tools.resume_benchmark]
+approval_mode = "prompt"

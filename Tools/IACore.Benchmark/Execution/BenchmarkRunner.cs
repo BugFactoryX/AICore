@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-
 namespace IACore.Benchmark.Execution;
 
 internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResultStore store,
@@ -10,8 +8,7 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
 
     public static void EnsureTargetMatches(ActiveModuleDto expected, ActiveModuleDto actual)
     {
-        if (!string.Equals(expected.ModuleId, actual.ModuleId, StringComparison.OrdinalIgnoreCase)
-            || expected.Provider != actual.Provider || expected.ModelId != actual.ModelId)
+        if (!BenchmarkRunSnapshot.SameTarget(expected, actual))
         {
             throw new BenchmarkRunException(BenchmarkError.TargetChanged);
         }
@@ -125,14 +122,29 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
             response = null;
         }
 
-        var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        if (response is { ErrorCode: null } && !string.IsNullOrWhiteSpace(response.Text))
+        var sample = work.Checkpoint with { DurationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds };
+        if (response is not { ErrorCode: null } || string.IsNullOrWhiteSpace(response.Text))
         {
-            var score = work.Checkpoint.Warmup ? BenchmarkScore.Unscored : evaluator?.Evaluate(work.Case, response.Text) ?? BenchmarkScore.Unscored;
-            return work.Checkpoint with { Outcome = BenchmarkOutcome.Succeeded, DurationMs = elapsed, Score = score };
+            return sample with { Outcome = response?.ErrorCode == ChatErrorCode.ProviderTimeout
+                ? BenchmarkOutcome.ProviderTimeout : BenchmarkOutcome.Failed };
         }
 
-        var outcome = response?.ErrorCode == ChatErrorCode.ProviderTimeout ? BenchmarkOutcome.ProviderTimeout : BenchmarkOutcome.Failed;
-        return work.Checkpoint with { Outcome = outcome, DurationMs = elapsed };
+        sample = sample with { Outcome = BenchmarkOutcome.Succeeded };
+        if (sample.Warmup)
+        {
+            return sample;
+        }
+
+        if (work.Case.ExpectedExtraction is not { } expected)
+        {
+            return sample with { Score = evaluator?.Evaluate(work.Case, response.Text) ?? BenchmarkScore.Unscored };
+        }
+
+        var extraction = StructuredExtractionEvaluator.Evaluate(expected, response.Text);
+        return sample with
+        {
+            Score = extraction.StructuredExact && extraction.MatchesCorrect ? BenchmarkScore.Correct : BenchmarkScore.Incorrect,
+            Extraction = extraction
+        };
     }
 }

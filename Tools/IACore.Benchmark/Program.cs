@@ -1,5 +1,3 @@
-using IACore.Benchmark.DependencyInjection;
-
 if (args.Length == 0 || args is ["--help"] or ["-h"])
 {
     Console.WriteLine("IACore.Benchmark list | run <profileId> [--case <caseId>] [--parallelism <1|2>] | status <runId> | results <runId> | resume <runId>");

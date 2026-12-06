@@ -1,16 +1,3 @@
-using System.Collections.Generic;
-using System.Net;
-using IACore.BusinessLogic.Features.Chat;
-using IACore.LLMClients.Clients.Ollama;
-using IACore.LLMClients.Configurations;
-using IACore.Modules.Abstractions;
-using IACore.Modules.Modules.ClothingSearch;
-using IACore.Modules.Modules.ClothingSearch.Plugins;
-using Microsoft.AspNetCore.HostFiltering;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.Extensions.Configuration;
-
 namespace IACore.API.DependencyInjection;
 
 internal static class ServiceRegistration
@@ -91,7 +78,7 @@ internal static class ServiceRegistration
             client.BaseAddress = endpoint.AbsoluteUri.EndsWith('/') ? endpoint : new Uri($"{endpoint.AbsoluteUri}/");
             client.Timeout = TimeSpan.FromSeconds(connection.TimeoutSeconds!.Value);
         }).RemoveAllLoggers();
-        services.AddTransient<ClothingSearchPlugin>();
+        services.AddTransient<ClothingCatalog>();
         services.AddKeyedTransient<IChatModule, ClothingSearchModule>(ClothingSearchModule.ModuleId.ToUpperInvariant());
         services.AddTransient(provider => new PromptOrchestrator(provider.GetKeyedServices<IChatModule>(KeyedService.AnyKey),
             provider.GetRequiredService<IOptionsMonitor<ActiveModulesConfiguration>>().CurrentValue));

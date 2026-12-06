@@ -1,9 +1,6 @@
-using IACore.Modules.Mappers;
-using IACore.Modules.Modules.ClothingSearch.Plugins;
-
 namespace IACore.Modules.Modules.ClothingSearch;
 
-public sealed class ClothingSearchModule(ILLMClient llmClient, ClothingSearchPlugin plugin) : IChatModule
+public sealed class ClothingSearchModule(ILLMClient llmClient, ClothingCatalog catalog) : IChatModule
 {
     public const string ModuleId = "ClothingSearch";
 
@@ -14,13 +11,19 @@ public sealed class ClothingSearchModule(ILLMClient llmClient, ClothingSearchPlu
 
     public async Task<ChatResponseDto> ExecuteAsync(ChatPrompt prompt, CancellationToken cancellationToken)
     {
-        var systemPrompt = await File.ReadAllTextAsync(PromptPath, cancellationToken);
+        var systemPrompt = (await File.ReadAllTextAsync(PromptPath, cancellationToken)).TrimEnd();
         if (string.IsNullOrWhiteSpace(systemPrompt))
         {
             throw new InvalidOperationException("A ClothingSearch rendszerpromptja üres.");
         }
 
-        var catalogContext = $"{systemPrompt.TrimEnd()}\n\n## Fiktív katalógus\n{plugin.GetCatalog()}";
+        if (prompt.Text.StartsWith(ClothingExtraction.Command, StringComparison.Ordinal))
+        {
+            return await ClothingExtraction.ExecuteAsync(llmClient, catalog, prompt.Text[ClothingExtraction.Command.Length..],
+                systemPrompt, cancellationToken);
+        }
+
+        var catalogContext = $"{systemPrompt}\n\n## Fiktív katalógus\n{catalog.GetCatalog()}";
         var response = await llmClient.ChatAsync(prompt.ToDto(catalogContext), cancellationToken);
         return response.ToDto();
     }

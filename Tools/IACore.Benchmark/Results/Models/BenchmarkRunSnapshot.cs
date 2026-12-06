@@ -5,4 +5,8 @@ internal sealed record BenchmarkRunSnapshot(BenchmarkRunRequestDto Request, stri
     BenchmarkError? Error = null, string? EvaluatorRevision = null)
 {
     public bool IsActive() => State is BenchmarkRunState.Starting or BenchmarkRunState.Running or BenchmarkRunState.Cancelling;
+
+    public static bool SameTarget(ActiveModuleDto baseline, ActiveModuleDto candidate) =>
+        string.Equals(baseline.ModuleId, candidate.ModuleId, StringComparison.OrdinalIgnoreCase)
+        && baseline.Provider == candidate.Provider && baseline.ModelId == candidate.ModelId;
 }
