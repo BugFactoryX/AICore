@@ -1,5 +1,3 @@
-using System.Net.Http.Json;
-
 namespace IACore.Console.Clients;
 
 internal sealed class ModulesApiClient(HttpClient httpClient)

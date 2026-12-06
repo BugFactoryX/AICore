@@ -88,4 +88,22 @@
   <data name="ActiveModules.ConnectionDisabled" xml:space="preserve">
     <value>A kiválasztott chatmodul az llm-connections.json fájlban kikapcsolt kapcsolatra hivatkozik.</value>
   </data>
+  <data name="ChatGptContinueInBrowser" xml:space="preserve">
+    <value>Folytasd a ChatGPT-bejelentkezést a böngésződben.</value>
+  </data>
+  <data name="ChatGptSignedIn" xml:space="preserve">
+    <value>A ChatGPT-bejelentkezés sikerült.</value>
+  </data>
+  <data name="ChatGptSignedOut" xml:space="preserve">
+    <value>Kijelentkeztél a ChatGPT-ből.</value>
+  </data>
+  <data name="ChatGptRevocationUnconfirmed" xml:space="preserve">
+    <value>A helyi kijelentkezés megtörtént. A kapcsolat teljes bontásához ellenőrizd az IACore hozzáférését a ChatGPT beállításaiban.</value>
+  </data>
+  <data name="ChatGptConnectionRequired" xml:space="preserve">
+    <value>A ChatGPT-modellek listázásához válassz olyan OpenAI-kapcsolatot, amelynél a UseChatGPT értéke true.</value>
+  </data>
+  <data name="ClothingSearchClarifyIntent" xml:space="preserve">
+    <value>A keresési feltételek nem egyértelműek. Pontosítsd, milyen terméket keresel.</value>
+  </data>
 </root>

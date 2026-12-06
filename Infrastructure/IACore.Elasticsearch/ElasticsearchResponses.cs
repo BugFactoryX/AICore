@@ -2,6 +2,8 @@ namespace IACore.Elasticsearch;
 
 internal static class ElasticsearchResponses
 {
+    public const string UnsupportedProductMessage = "The configured search endpoint did not identify itself as Elasticsearch.";
+
     public static void EnsureSuccess(this ElasticsearchResponse response, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

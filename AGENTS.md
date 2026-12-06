@@ -1,6 +1,6 @@
 # IACore agent instructions
 
-These rules apply throughout the repository. Read the [Engineering Guidelines](docs/engineering-guidelines.md) before editing and use the [README](README.md) for the current build, run, and configuration references. Follow applicable directory instructions. Directory instructions may add local requirements and must preserve the repository-wide HARD rules.
+These rules apply throughout the repository. Read the [Engineering Guidelines](docs/engineering-guidelines.md) before editing. Use the [project map](docs/architecture.md#project-dependencies) and [configuration inventory](docs/configuration.md#file-locations) to locate owners, and the [README](README.md) for build and run commands. Follow applicable directory instructions. They may add local requirements and must preserve the repository-wide HARD rules.
 
 For changes to the MCP host, benchmark runners, or their public contracts and fixtures, apply the [MCP and Benchmark rules](docs/engineering-guidelines.md#mcp-and-benchmark).
 
@@ -11,6 +11,10 @@ For project layout and folder decisions, apply the [Project Structure & Folder O
 For C# implementation and review, apply the [Async & Cancellation rules](docs/engineering-guidelines.md#async--cancellation-management) and [GlobalUsings rules](docs/engineering-guidelines.md#global-usings), including their approval and verification requirements.
 
 For collection changes and reviews anywhere in the repository, apply the [Collection Management & Code Simplicity rules](docs/engineering-guidelines.md#collection-management--code-simplicity), including the `COLL-007` review checklist.
+
+For C# implementation and review, apply the [Strong Typing & Magic Values rules](docs/engineering-guidelines.md#strong-typing--magic-values), including the `TYPE-008` review checklist.
+
+Apply the [Options rules](docs/engineering-guidelines.md#configuration-hard-rules) to JSON configuration models and [ELASTIC-001](docs/engineering-guidelines.md#elasticsearch) to catalog and index changes.
 
 ## HARD rules
 

@@ -1,6 +1,3 @@
-using IACore.Console.DependencyInjection;
-using IACore.Console.Menus;
-
 System.Console.OutputEncoding = Encoding.UTF8;
 using var shutdown = new CancellationTokenSource();
 System.Console.CancelKeyPress += Cancel;
@@ -8,7 +5,7 @@ System.Console.CancelKeyPress += Cancel;
 try
 {
     await using var services = ServiceRegistration.BuildServiceProvider();
-    var culture = services.GetRequiredService<IOptions<LocalizationSettings>>().Value.GetCulture();
+    var culture = services.GetRequiredService<IOptions<LocalizationOptions>>().Value.GetCulture();
     CultureInfo.CurrentCulture = culture;
     CultureInfo.CurrentUICulture = culture;
 

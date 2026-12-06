@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace IACore.LLMClients.Clients.OpenAI.Models;
 
 internal sealed record ChatGptModelCatalog(ChatGptModel[]? Models);

@@ -32,9 +32,9 @@ Connect a SignalR client to `/hubs/chat` and invoke `Chat` with one `ChatRequest
 }
 ```
 
-The invocation returns one `ChatResponseDto` with `text` and a nullable `errorCode`. On success, ordinary chat puts the model's reply in `text` and sets `errorCode` to `null`. A chat request carries one prompt, with no conversation history in the contract.
+The invocation returns one `ChatResponseDto` with `text` and a nullable `errorCode`. On success, ordinary Clothing Search chat puts the formatted catalog result or clarification message in `text` and sets `errorCode` to `null`. A chat request carries one prompt, with no conversation history in the contract.
 
-When Clothing Search is active, a prompt beginning with `/extract ` uses the same invocation and response envelope. The `text` field then contains a JSON-encoded [`ExtractionResponseDto`](../Common/IACore.Contracts/Models/Extraction/ExtractionResponseDto.cs) with `version`, `conditions`, `matchedIds`, and `issues`. Extraction validation issues are reported inside that payload. See [Clothing Search](ai/modules.md#clothing-search) for the application behavior.
+When Clothing Search is active, a prompt beginning with `/extract ` uses the same invocation and response envelope. The `text` field then contains a JSON-encoded [`ExtractionResponseDto`](../Common/IACore.Contracts/Models/Extraction/ExtractionResponseDto.cs) with `version`, `conditions`, `matchedIds`, and `issues`. Each issue has a string `code` on the wire and a typed [`ExtractionIssueCode`](../Common/IACore.Contracts/Models/Extraction/ExtractionIssueCode.cs) representation in C#. See [Clothing Search](ai/modules.md#clothing-search) for the application behavior.
 
 The [console client](../Tools/IACore.Console/Clients/ChatHubClient.cs) shows a .NET invocation. The [benchmark client](../Tools/IACore.Benchmark/Clients/BenchmarkApiClient.cs) uses the same invocation with SignalR over WebSockets.
 
@@ -44,8 +44,8 @@ The hub returns an empty `text` and one of the following numeric `errorCode` val
 
 | Value | Code | When returned |
 | --- | --- | --- |
-| `1` | `InvalidPrompt` | The request is null or its prompt is blank. |
-| `2` | `ProviderTimeout` | A provider operation is cancelled while the hub connection remains open. |
+| `1` | `InvalidPrompt` | The request is null, its prompt is blank, or Clothing Search receives blank input or input over 2,048 characters after removing any `/extract ` prefix. |
+| `2` | `ProviderTimeout` | An upstream operation such as model inference or Elasticsearch search times out while the hub connection remains open. |
 | `3` | `RequestFailed` | The hub catches an HTTP, JSON, I/O, access, or invalid operation error. |
 
 When a console invocation is cancelled, the client stops its SignalR connection. The hub propagates `Context.ConnectionAborted` through the application and module to the provider request. A disconnect can prevent a reply from reaching the caller.

@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace IACore.LLMClients.Clients.Ollama.Models;
 
 internal sealed record OllamaChatRequest(string Model, OllamaChatMessage[] Messages, bool Stream, bool Think,

@@ -3,33 +3,43 @@ namespace IACore.API.DependencyInjection;
 internal static class ServiceRegistration
 {
     private const string OllamaProvider = "Ollama";
+    private const string OpenAiProvider = "OpenAI";
     private const string NoAuthentication = "None";
     private const string ClothingIndexPrefix = "iacore-";
+    private static readonly TimeSpan ChatGptHttpTimeout = TimeSpan.FromSeconds(30);
 
     public static void Register(WebApplicationBuilder builder, IConfiguration appConfiguration)
     {
         var services = builder.Services;
-        services.AddOptions<ApiSettings>()
-            .Bind(appConfiguration.GetRequiredSection(ApiSettings.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+        services.AddOptions<ApiOptions>()
+            .Bind(appConfiguration.GetRequiredSection(ApiOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .Validate(settings => settings.HasLoopbackHttpAddress(), "Api:BaseUrl must be an absolute loopback HTTP address.")
             .ValidateOnStart();
-        services.AddOptions<LocalizationSettings>()
-            .Bind(appConfiguration.GetSection(LocalizationSettings.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+        services.AddOptions<LocalizationOptions>()
+            .Bind(appConfiguration.GetSection(LocalizationOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
         RegisterElasticsearch(services, appConfiguration);
-        services.AddOptions<List<LlmConnectionConfiguration>>()
-            .Configure(connections => ReadConfiguration("llm-connections.json", LlmConnectionConfiguration.SectionName, HasConnectionsShape)
-                .GetRequiredSection(LlmConnectionConfiguration.SectionName)
-                .Bind(connections, options => options.ErrorOnUnknownConfiguration = true))
+        services.AddOptions<List<LlmConnectionOptions>>()
+            .Configure(connections =>
+            {
+                var configuration = ReadConfiguration("llm-connections.json", LlmConnectionOptions.SectionName, HasConnectionsShape);
+                configuration.GetRequiredSection(LlmConnectionOptions.SectionName)
+                    .Bind(connections, options => options.ErrorOnUnknownConfiguration = true);
+                foreach (var connection in connections)
+                {
+                    var keyPath = ConfigurationPath.Combine(LlmConnectionOptions.SectionName, connection.Id, nameof(LlmConnectionOptions.ApiKey));
+                    connection.ApiKey = builder.Configuration[keyPath] ?? string.Empty;
+                }
+            })
             .Validate(ValidateConnections)
             .ValidateOnStart();
-        services.AddOptions<ActiveModulesConfiguration>()
+        services.AddOptions<ActiveModulesOptions>()
             .Configure(configuration =>
             {
                 try
                 {
-                    ReadConfiguration("active-modules.json", ActiveModulesConfiguration.SectionName, HasActiveModulesShape)
-                        .GetRequiredSection(ActiveModulesConfiguration.SectionName)
+                    ReadConfiguration("active-modules.json", ActiveModulesOptions.SectionName, HasActiveModulesShape)
+                        .GetRequiredSection(ActiveModulesOptions.SectionName)
                         .Bind(configuration, options => options.ErrorOnUnknownConfiguration = true);
                 }
                 catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -37,18 +47,18 @@ internal static class ServiceRegistration
                     throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesInvalid);
                 }
             })
-            .Validate<IServiceProviderIsKeyedService, IOptionsMonitor<List<LlmConnectionConfiguration>>>(ValidateActiveModules)
+            .Validate<IServiceProviderIsKeyedService, IOptionsMonitor<List<LlmConnectionOptions>>>(ValidateActiveModules)
             .ValidateOnStart();
 
         services.AddSingleton(provider =>
         {
-            var active = provider.GetRequiredService<IOptionsMonitor<ActiveModulesConfiguration>>().CurrentValue.Chat[0];
-            return provider.GetRequiredService<IOptionsMonitor<List<LlmConnectionConfiguration>>>().CurrentValue.Single(connection =>
+            var active = provider.GetRequiredService<IOptionsMonitor<ActiveModulesOptions>>().CurrentValue.Chat[0];
+            return provider.GetRequiredService<IOptionsMonitor<List<LlmConnectionOptions>>>().CurrentValue.Single(connection =>
                 string.Equals(connection.Id, active.ConnectionId, StringComparison.OrdinalIgnoreCase));
         });
 
         builder.WebHost.PreferHostingUrls(false);
-        services.AddOptions<KestrelServerOptions>().Configure<IOptionsMonitor<ApiSettings>>((server, settings) =>
+        services.AddOptions<KestrelServerOptions>().Configure<IOptionsMonitor<ApiOptions>>((server, settings) =>
         {
             var address = settings.CurrentValue.BaseUrl;
             server.Configure(new ConfigurationBuilder().Build(), reloadOnChange: false);
@@ -61,7 +71,7 @@ internal static class ServiceRegistration
                 server.Listen(IPAddress.Parse(address.IdnHost), address.Port);
             }
         });
-        services.AddOptions<HostFilteringOptions>().Configure<IOptionsMonitor<ApiSettings>>((hosts, settings) =>
+        services.AddOptions<HostFilteringOptions>().Configure<IOptionsMonitor<ApiOptions>>((hosts, settings) =>
         {
             hosts.AllowedHosts = [settings.CurrentValue.BaseUrl.Host];
             hosts.AllowEmptyHosts = false;
@@ -69,30 +79,60 @@ internal static class ServiceRegistration
 
         services.AddSingleton(provider =>
         {
-            var connection = provider.GetRequiredService<LlmConnectionConfiguration>();
+            var connection = provider.GetRequiredService<LlmConnectionOptions>();
             var moduleId = provider.GetRequiredService<PromptOrchestrator>().ActiveModuleId;
             return new ActiveModuleDto(moduleId, connection.Provider, connection.ModelId);
         });
-        services.AddHttpClient<ILLMClient, OllamaClient>((provider, client) =>
+        RegisterLlmClients(services);
+        services.AddKeyedTransient<IChatModule>(ClothingSearchModule.ModuleId.ToUpperInvariant(), (provider, _) =>
         {
-            var connection = provider.GetRequiredService<LlmConnectionConfiguration>();
-            var endpoint = connection.Endpoint;
-            client.BaseAddress = endpoint.AbsoluteUri.EndsWith('/') ? endpoint : new Uri($"{endpoint.AbsoluteUri}/");
-            client.Timeout = TimeSpan.FromSeconds(connection.TimeoutSeconds!.Value);
-        }).RemoveAllLoggers();
-        services.AddKeyedTransient<IChatModule, ClothingSearchModule>(ClothingSearchModule.ModuleId.ToUpperInvariant());
+            var culture = provider.GetRequiredService<IOptions<LocalizationOptions>>().Value.GetCulture();
+            return new ClothingSearchModule(provider.GetRequiredService<ILLMClient>(),
+                provider.GetRequiredService<IClothingProductSearch>(), Messages.GetForCulture(LocalizationKeys.ClothingSearchClarifyIntent, culture));
+        });
         services.AddTransient(provider => new PromptOrchestrator(provider.GetKeyedServices<IChatModule>(KeyedService.AnyKey),
-            provider.GetRequiredService<IOptionsMonitor<ActiveModulesConfiguration>>().CurrentValue));
+            provider.GetRequiredService<IOptionsMonitor<ActiveModulesOptions>>().CurrentValue));
         services.AddTransient<ChatFeature>();
         services.AddControllers();
         services.AddSignalR(options => options.EnableDetailedErrors = false);
         services.AddOpenApi();
     }
 
+    private static void RegisterLlmClients(IServiceCollection services)
+    {
+        services.AddHttpClient<ChatGptAuthentication>(client => client.Timeout = ChatGptHttpTimeout)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+            .RemoveAllLoggers();
+        services.AddHttpClient(nameof(ILLMClient), (provider, client) =>
+        {
+            var connection = provider.GetRequiredService<LlmConnectionOptions>();
+            var endpoint = connection.Endpoint;
+            client.BaseAddress = endpoint.AbsoluteUri.EndsWith('/') ? endpoint : new Uri($"{endpoint.AbsoluteUri}/");
+            // The OpenAI adapter owns a deadline that also covers reading the response stream.
+            client.Timeout = string.Equals(connection.Provider, OpenAiProvider, StringComparison.OrdinalIgnoreCase)
+                ? Timeout.InfiniteTimeSpan
+                : TimeSpan.FromSeconds(connection.TimeoutSeconds
+                    ?? throw new InvalidOperationException("The active LLM connection requires a timeout."));
+        })
+            .ConfigurePrimaryHttpMessageHandler(provider => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                UseProxy = !provider.GetRequiredService<LlmConnectionOptions>().Endpoint.IsLoopback
+            })
+            .RemoveAllLoggers()
+            .AddTypedClient<OllamaClient>()
+            .AddTypedClient<OpenAiClient>();
+        services.AddTransient<ILLMClient>(provider =>
+            string.Equals(provider.GetRequiredService<LlmConnectionOptions>().Provider, OpenAiProvider, StringComparison.OrdinalIgnoreCase)
+                ? provider.GetRequiredService<OpenAiClient>()
+                : provider.GetRequiredService<OllamaClient>());
+    }
+
     private static void RegisterElasticsearch(IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<ElasticsearchSettings>()
-            .Bind(configuration.GetRequiredSection(ElasticsearchSettings.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+        services.AddOptions<ElasticsearchOptions>()
+            .Bind(configuration.GetRequiredSection(ElasticsearchOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .Validate(settings => settings.Endpoint is { IsAbsoluteUri: true } endpoint && endpoint is
                 { IsLoopback: true, Scheme: "http" or "https", Port: > 0, AbsolutePath: "/", UserInfo: "", Query: "", Fragment: "" },
                 "Elasticsearch:Endpoint must be an absolute loopback HTTP(S) address without credentials or a path.")
@@ -107,7 +147,7 @@ internal static class ServiceRegistration
             .ValidateOnStart();
         services.AddSingleton(provider =>
         {
-            var settings = provider.GetRequiredService<IOptions<ElasticsearchSettings>>().Value;
+            var settings = provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value;
             var endpoint = settings.Endpoint ?? throw new InvalidOperationException("The Elasticsearch endpoint is missing.");
             return new ElasticsearchClient(new ElasticsearchClientSettings(endpoint)
                 .DisableAutomaticProxyDetection(true)
@@ -116,23 +156,23 @@ internal static class ServiceRegistration
         });
         services.AddSingleton<IClothingProductSearch>(provider =>
         {
-            var settings = provider.GetRequiredService<IOptions<ElasticsearchSettings>>().Value;
+            var settings = provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value;
             return new ClothingProductSearch(provider.GetRequiredService<ElasticsearchClient>(),
                 settings.Indices.ClothingProducts, settings.Enabled);
         });
         services.AddSingleton(provider => new ClothingCatalogImporter(provider.GetRequiredService<ElasticsearchClient>(),
-            provider.GetRequiredService<IOptions<ElasticsearchSettings>>().Value.Indices.ClothingProducts));
+            provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value.Indices.ClothingProducts));
     }
 
-    private static bool ValidateActiveModules(ActiveModulesConfiguration configuration, IServiceProviderIsKeyedService modules,
-        IOptionsMonitor<List<LlmConnectionConfiguration>> connections)
+    private static bool ValidateActiveModules(ActiveModulesOptions configuration, IServiceProviderIsKeyedService modules,
+        IOptionsMonitor<List<LlmConnectionOptions>> connections)
     {
-        if (configuration.Chat.Length == 0)
+        if (configuration.Chat.Count == 0)
         {
             throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesEmpty);
         }
 
-        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ids = new List<string>(configuration.Chat.Count);
         foreach (var module in configuration.Chat)
         {
             if (string.IsNullOrWhiteSpace(module.Id))
@@ -145,13 +185,15 @@ internal static class ServiceRegistration
                 throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMissingConnectionId);
             }
 
-            if (!ids.Add(module.Id))
+            if (ids.Contains(module.Id, StringComparer.OrdinalIgnoreCase))
             {
                 throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesDuplicateId);
             }
+
+            ids.Add(module.Id);
         }
 
-        if (configuration.Chat.Length > 1)
+        if (configuration.Chat.Count > 1)
         {
             throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMultiple);
         }
@@ -177,8 +219,9 @@ internal static class ServiceRegistration
         return true;
     }
 
-    private static bool ValidateConnections(List<LlmConnectionConfiguration> connections)
+    private static bool ValidateConnections(List<LlmConnectionOptions> connections)
     {
+        // Connection lists are not bounded. Detect duplicate IDs in one pass.
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var connection in connections)
         {
@@ -187,9 +230,16 @@ internal static class ServiceRegistration
                 throw new InvalidOperationException("llm-connections.json requires unique, non-empty connection IDs.");
             }
 
-            if (string.IsNullOrWhiteSpace(connection.Provider) || string.IsNullOrWhiteSpace(connection.AuthenticationType))
+            var isOpenAi = string.Equals(connection.Provider, OpenAiProvider, StringComparison.OrdinalIgnoreCase);
+            var isOllama = string.Equals(connection.Provider, OllamaProvider, StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(connection.Provider) || (connection.Enabled && !isOpenAi && !isOllama))
             {
-                throw new InvalidOperationException("llm-connections.json requires a provider and authentication type for each connection.");
+                throw new InvalidOperationException("Enabled LLM connections must use the Ollama or OpenAI provider.");
+            }
+
+            if (string.IsNullOrWhiteSpace(connection.ModelId))
+            {
+                throw new InvalidOperationException("llm-connections.json requires a ModelId for each connection.");
             }
 
             if (connection.Endpoint is not
@@ -203,28 +253,41 @@ internal static class ServiceRegistration
                 throw new InvalidOperationException("TimeoutSeconds must be positive, within the HTTP client limit, and present for enabled connections.");
             }
 
-            if (!connection.Enabled)
+            if (connection.ApiKey.Length > 0)
             {
-                continue;
+                if (connection.UseChatGPT)
+                {
+                    throw new InvalidOperationException("ApiKey and UseChatGPT are mutually exclusive.");
+                }
+
+                if (connection.ApiKey.Any(character => !char.IsAscii(character) || char.IsControl(character) || char.IsWhiteSpace(character)))
+                {
+                    throw new InvalidOperationException("The configured LLM API key contains invalid characters.");
+                }
+
+                if (connection.Endpoint.Scheme != Uri.UriSchemeHttps && !connection.Endpoint.IsLoopback)
+                {
+                    throw new InvalidOperationException("LLM API keys require HTTPS for non-loopback endpoints.");
+                }
             }
 
-            if (!string.Equals(connection.Provider, OllamaProvider, StringComparison.OrdinalIgnoreCase))
+            if (connection.UseChatGPT && (!isOpenAi || !OpenAiClient.IsPlanEndpoint(connection.Endpoint)))
             {
-                throw new InvalidOperationException("Only Ollama connections can be enabled in llm-connections.json.");
+                throw new InvalidOperationException("UseChatGPT requires the official OpenAI Responses endpoint.");
             }
 
-            if (!string.Equals(connection.AuthenticationType, NoAuthentication, StringComparison.OrdinalIgnoreCase))
+            if (connection.UseChatGPT && (connection.Temperature is not null || connection.MaxTokens is not null))
             {
-                throw new InvalidOperationException("llm-connections.json requires AuthenticationType 'None' for Ollama.");
+                throw new InvalidOperationException("The ChatGPT plan does not support Temperature or MaxTokens.");
             }
 
-            if (string.IsNullOrWhiteSpace(connection.ModelId))
+            if ((connection.Temperature is double temperature && (!double.IsFinite(temperature) || temperature < 0))
+                || connection.MaxTokens is <= 0)
             {
-                throw new InvalidOperationException("llm-connections.json requires a ModelId for each enabled connection.");
+                throw new InvalidOperationException("Temperature must be finite and non-negative, and MaxTokens must be positive.");
             }
 
-            if (connection.Temperature is not double temperature || !double.IsFinite(temperature)
-                || temperature < 0 || connection.MaxTokens is not > 0)
+            if (connection.Enabled && isOllama && (connection.Temperature is null || connection.MaxTokens is null))
             {
                 throw new InvalidOperationException("An enabled Ollama connection requires finite, non-negative Temperature and positive MaxTokens.");
             }
@@ -257,10 +320,10 @@ internal static class ServiceRegistration
     private static bool HasActiveModulesShape(JsonElement section)
     {
         return section.ValueKind == JsonValueKind.Object && section.GetPropertyCount() == 1
-            && section.TryGetProperty(nameof(ActiveModulesConfiguration.Chat), out var chat) && chat.ValueKind == JsonValueKind.Array
+            && section.TryGetProperty(ActiveModuleOptions.SectionName, out var chat) && chat.ValueKind == JsonValueKind.Array
             && chat.EnumerateArray().All(module => module.ValueKind == JsonValueKind.Object && module.GetPropertyCount() == 2
-                && module.TryGetProperty(nameof(ActiveModuleConfiguration.Id), out var id) && id.ValueKind == JsonValueKind.String
-                && module.TryGetProperty(nameof(ActiveModuleConfiguration.ConnectionId), out var connectionId) && connectionId.ValueKind == JsonValueKind.String);
+                && module.TryGetProperty(nameof(ActiveModuleOptions.Id), out var id) && id.ValueKind == JsonValueKind.String
+                && module.TryGetProperty(nameof(ActiveModuleOptions.ConnectionId), out var connectionId) && connectionId.ValueKind == JsonValueKind.String);
     }
 
     private static bool HasConnectionsShape(JsonElement section)
@@ -272,16 +335,17 @@ internal static class ServiceRegistration
 
         string[] requiredTextFields =
         [
-            nameof(LlmConnectionConfiguration.Id),
-            nameof(LlmConnectionConfiguration.Provider),
-            nameof(LlmConnectionConfiguration.Endpoint),
-            nameof(LlmConnectionConfiguration.ModelId),
-            nameof(LlmConnectionConfiguration.AuthenticationType)
+            nameof(LlmConnectionOptions.Id),
+            nameof(LlmConnectionOptions.Provider),
+            nameof(LlmConnectionOptions.Endpoint),
+            nameof(LlmConnectionOptions.ModelId)
         ];
         foreach (var connection in section.EnumerateArray())
         {
             if (connection.ValueKind != JsonValueKind.Object
-                || !connection.TryGetProperty(nameof(LlmConnectionConfiguration.Enabled), out _)
+                || !connection.TryGetProperty(nameof(LlmConnectionOptions.Enabled), out _)
+                || !connection.TryGetProperty(nameof(LlmConnectionOptions.ApiKey), out _)
+                || !connection.TryGetProperty(nameof(LlmConnectionOptions.UseChatGPT), out _)
                 || requiredTextFields.Any(field => !connection.TryGetProperty(field, out _)))
             {
                 return false;
@@ -291,11 +355,14 @@ internal static class ServiceRegistration
             {
                 var valid = property.Name switch
                 {
-                    nameof(LlmConnectionConfiguration.Enabled) => property.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
-                    nameof(LlmConnectionConfiguration.Endpoint) => property.Value.ValueKind == JsonValueKind.String
+                    nameof(LlmConnectionOptions.Enabled) or nameof(LlmConnectionOptions.UseChatGPT) =>
+                        property.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+                    nameof(LlmConnectionOptions.ApiKey) => property.Value.ValueKind == JsonValueKind.String
+                        && property.Value.GetString() == string.Empty,
+                    nameof(LlmConnectionOptions.Endpoint) => property.Value.ValueKind == JsonValueKind.String
                         && Uri.TryCreate(property.Value.GetString(), UriKind.RelativeOrAbsolute, out _),
-                    nameof(LlmConnectionConfiguration.Temperature) => property.Value.ValueKind == JsonValueKind.Number,
-                    nameof(LlmConnectionConfiguration.MaxTokens) or nameof(LlmConnectionConfiguration.TimeoutSeconds) =>
+                    nameof(LlmConnectionOptions.Temperature) => property.Value.ValueKind == JsonValueKind.Number,
+                    nameof(LlmConnectionOptions.MaxTokens) or nameof(LlmConnectionOptions.TimeoutSeconds) =>
                         property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetInt32(out _),
                     _ => requiredTextFields.Contains(property.Name, StringComparer.Ordinal) && property.Value.ValueKind == JsonValueKind.String
                 };

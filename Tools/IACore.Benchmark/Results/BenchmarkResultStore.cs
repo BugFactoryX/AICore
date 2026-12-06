@@ -111,7 +111,7 @@ internal sealed class BenchmarkResultStore
             }
         }
 
-        if (expectedWork is not null && validLength < bytes.Length)
+        if (expectedWork is not null && checkpoints.Count == 0 && validLength < bytes.Length)
         {
             cancellationToken.ThrowIfCancellationRequested();
             EnsureRegularFile(path);

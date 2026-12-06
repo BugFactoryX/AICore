@@ -10,9 +10,9 @@ public static class AppSettings
             using var json = JsonDocument.Parse(file, new JsonDocumentOptions { AllowDuplicateProperties = false });
             var root = json.RootElement;
             if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty(ApiSettings.SectionName, out var api) || api.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty(ApiOptions.SectionName, out var api) || api.ValueKind != JsonValueKind.Object
                 || api.GetPropertyCount() != 1
-                || !api.TryGetProperty(nameof(ApiSettings.BaseUrl), out var url) || url.ValueKind != JsonValueKind.String
+                || !api.TryGetProperty(nameof(ApiOptions.BaseUrl), out var url) || url.ValueKind != JsonValueKind.String
                 || !Uri.TryCreate(url.GetString(), UriKind.RelativeOrAbsolute, out _))
             {
                 throw new JsonException();
@@ -20,24 +20,24 @@ public static class AppSettings
 
             foreach (var section in root.EnumerateObject())
             {
-                if (section.Name == ApiSettings.SectionName)
+                if (section.Name == ApiOptions.SectionName)
                 {
                     continue;
                 }
 
-                if (section.Name == ElasticsearchSettings.SectionName && section.Value.ValueKind == JsonValueKind.Object)
+                if (section.Name == ElasticsearchOptions.SectionName && section.Value.ValueKind == JsonValueKind.Object)
                 {
                     continue;
                 }
 
-                if (section.Name != LocalizationSettings.SectionName || section.Value.ValueKind != JsonValueKind.Object)
+                if (section.Name != LocalizationOptions.SectionName || section.Value.ValueKind != JsonValueKind.Object)
                 {
                     throw new JsonException();
                 }
 
                 foreach (var property in section.Value.EnumerateObject())
                 {
-                    if (property.Name != nameof(LocalizationSettings.DefaultCulture) || property.Value.ValueKind != JsonValueKind.String)
+                    if (property.Name != nameof(LocalizationOptions.DefaultCulture) || property.Value.ValueKind != JsonValueKind.String)
                     {
                         throw new JsonException();
                     }

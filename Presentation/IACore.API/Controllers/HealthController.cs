@@ -1,5 +1,3 @@
-using Microsoft.AspNetCore.Http;
-
 namespace IACore.API.Controllers;
 
 [ApiController]

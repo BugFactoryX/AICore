@@ -6,7 +6,7 @@ internal static class ClothingExtraction
     private const int MaxConditions = 20;
     private const int MaxSegments = 64;
     private const int MaxResponseLength = 8192;
-    private const string UncertainIntent = "uncertainIntent";
+    private const string ContextKind = "context";
     private const string Instructions = """
         ## Strukturált adatkinyerés
         Csak JSON objektumot adj vissza. A segments lista sorrendben fedje le a teljes kérést.
@@ -36,7 +36,7 @@ internal static class ClothingExtraction
     {
         if (response.Length > MaxResponseLength)
         {
-            return Invalid("responseLimit");
+            return Invalid(ExtractionIssueCode.ResponseLimit);
         }
 
         try
@@ -45,31 +45,31 @@ internal static class ClothingExtraction
             var root = json.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                return Invalid("invalidType", "segments");
+                return Invalid(ExtractionIssueCode.InvalidType, "segments");
             }
 
             if (!root.TryGetProperty("segments", out var segments))
             {
-                return Invalid(UncertainIntent);
+                return Invalid(ExtractionIssueCode.UncertainIntent);
             }
 
             if (segments.ValueKind != JsonValueKind.Array)
             {
-                return Invalid("invalidType", "segments");
+                return Invalid(ExtractionIssueCode.InvalidType, "segments");
             }
 
             if (root.GetPropertyCount() != 1)
             {
-                return Invalid("unexpectedField");
+                return Invalid(ExtractionIssueCode.UnexpectedField);
             }
 
             return segments.GetArrayLength() > MaxSegments
-                ? Invalid("responseLimit")
+                ? Invalid(ExtractionIssueCode.ResponseLimit)
                 : ValidateSegments(segments, input, facets);
         }
         catch (JsonException)
         {
-            return Invalid("invalidJson");
+            return Invalid(ExtractionIssueCode.InvalidJson);
         }
     }
 
@@ -77,14 +77,16 @@ internal static class ClothingExtraction
     {
         var conditions = new List<ExtractionConditionDto>();
         var issues = new List<ExtractionIssueDto>();
-        var remaining = input.AsSpan().Trim();
+        var source = input.AsSpan().Trim();
+        var remaining = source;
+        int? contextStart = null;
         var fullCatalog = false;
 
         foreach (var segment in segments.EnumerateArray())
         {
             if (segment.ValueKind != JsonValueKind.Object)
             {
-                return Invalid("invalidType", "segment");
+                return Invalid(ExtractionIssueCode.InvalidType, "segment");
             }
 
             var text = ReadText(segment, "text", issues);
@@ -96,30 +98,45 @@ internal static class ClothingExtraction
 
             if (!remaining.StartsWith(text, StringComparison.Ordinal))
             {
-                return Invalid(UncertainIntent);
+                return Invalid(ExtractionIssueCode.UncertainIntent);
             }
 
+            var segmentStart = source.Length - remaining.Length;
             remaining = remaining[text.Length..];
             if (!remaining.IsEmpty && char.IsLetterOrDigit(text[^1]) && (char.IsLetterOrDigit(remaining[0]) || remaining[0] == '-'))
             {
-                return Invalid(UncertainIntent);
+                return Invalid(ExtractionIssueCode.UncertainIntent);
             }
 
             remaining = remaining.TrimStart();
-            if (kind is "context" or "uncertain" or "catalog")
+            if (kind == ContextKind)
+            {
+                contextStart ??= segmentStart;
+            }
+            else if (contextStart is { } start)
+            {
+                if (ContainsCatalogReference(source[start..segmentStart], facets))
+                {
+                    issues.Add(new(ExtractionIssueCode.UncertainIntent));
+                }
+
+                contextStart = null;
+            }
+
+            if (kind is ContextKind or "uncertain" or "catalog")
             {
                 if (segment.GetPropertyCount() != 2)
                 {
-                    issues.Add(new("unexpectedField"));
+                    issues.Add(new(ExtractionIssueCode.UnexpectedField));
                 }
 
                 if (kind == "catalog" && segments.GetArrayLength() == 1 && IsExplicitCatalogRequest(text))
                 {
                     fullCatalog = true;
                 }
-                else if (kind != "context")
+                else if (kind != ContextKind)
                 {
-                    issues.Add(new(UncertainIntent));
+                    issues.Add(new(ExtractionIssueCode.UncertainIntent));
                 }
 
                 continue;
@@ -131,29 +148,26 @@ internal static class ClothingExtraction
                 continue;
             }
 
-            var canonical = facets.FirstOrDefault(facet => facet.Field == condition.Field)?.Values.FirstOrDefault(value =>
-                string.Equals(value, condition.Value, StringComparison.OrdinalIgnoreCase));
+            var canonical = FindCanonicalValue(facets, condition);
             if (!IsGrounded(text, canonical ?? condition.Value) || HasConflictingCue(remaining, condition.Kind))
             {
-                issues.Add(new("ungroundedCondition", condition.Field, condition.Kind, canonical));
+                issues.Add(new(ExtractionIssueCode.UngroundedCondition, condition.Field, condition.Kind, canonical));
                 continue;
             }
 
             if (canonical is null)
             {
-                issues.Add(new("unsupportedCondition", condition.Field, condition.Kind));
+                issues.Add(new(ExtractionIssueCode.UnsupportedCondition, condition.Field, condition.Kind));
                 continue;
             }
 
             condition = condition with { Value = canonical };
-            if (conditions.Contains(condition))
+            var existing = conditions.Find(item => item.Field == condition.Field && (item.Value == condition.Value
+                || (item.Kind == ExtractionConditionKind.Required && condition.Kind == ExtractionConditionKind.Required)));
+            if (existing is not null)
             {
-                issues.Add(new("duplicateCondition", condition.Field, condition.Kind, condition.Value));
-            }
-            else if (conditions.Any(item => item.Field == condition.Field && (item.Value == condition.Value
-                || (item.Kind == ExtractionConditionKind.Required && condition.Kind == ExtractionConditionKind.Required))))
-            {
-                issues.Add(new("conflictingCondition", condition.Field, condition.Kind, condition.Value));
+                var code = existing == condition ? ExtractionIssueCode.DuplicateCondition : ExtractionIssueCode.ConflictingCondition;
+                issues.Add(new(code, condition.Field, condition.Kind, condition.Value));
             }
             else
             {
@@ -161,14 +175,15 @@ internal static class ClothingExtraction
             }
         }
 
-        if (!remaining.IsEmpty || (conditions.Count == 0 && !fullCatalog && issues.Count == 0))
+        if (!remaining.IsEmpty || (conditions.Count == 0 && !fullCatalog && issues.Count == 0)
+            || (contextStart is { } startOfFinalContext && ContainsCatalogReference(source[startOfFinalContext..], facets)))
         {
-            issues.Add(new(UncertainIntent));
+            issues.Add(new(ExtractionIssueCode.UncertainIntent));
         }
 
         if (conditions.Count > MaxConditions)
         {
-            return Invalid("responseLimit");
+            return Invalid(ExtractionIssueCode.ResponseLimit);
         }
 
         return new ExtractionResponseDto(ExtractionResponseDto.CurrentVersion, conditions.OrderBy(item => item.Kind)
@@ -187,7 +202,7 @@ internal static class ClothingExtraction
 
         if (segment.GetPropertyCount() != 4)
         {
-            issues.Add(new("unexpectedField"));
+            issues.Add(new(ExtractionIssueCode.UnexpectedField));
         }
 
         var kind = kindText switch
@@ -199,7 +214,7 @@ internal static class ClothingExtraction
         };
         if (kind is null || !ClothingFields.Filterable.Contains(field, StringComparer.Ordinal))
         {
-            issues.Add(new("unsupportedCondition", Kind: kind));
+            issues.Add(new(ExtractionIssueCode.UnsupportedCondition, kind: kind));
             return null;
         }
 
@@ -210,7 +225,7 @@ internal static class ClothingExtraction
     {
         if (!item.TryGetProperty(property, out var value))
         {
-            issues.Add(new("missingField", property));
+            issues.Add(new(ExtractionIssueCode.MissingField, property));
             return null;
         }
 
@@ -219,9 +234,55 @@ internal static class ClothingExtraction
             return text;
         }
 
-        issues.Add(new("invalidType", property));
+        issues.Add(new(ExtractionIssueCode.InvalidType, property));
         return null;
     }
+
+    private static string? FindCanonicalValue(IReadOnlyList<ClothingFacet> facets, ExtractionConditionDto condition)
+    {
+        foreach (var facet in facets)
+        {
+            if (facet.Field == condition.Field)
+            {
+                return facet.Values.FirstOrDefault(value => string.Equals(value, condition.Value, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        return null;
+    }
+
+    private static bool ContainsCatalogReference(ReadOnlySpan<char> context, IReadOnlyList<ClothingFacet> facets)
+    {
+        var text = NormalizeCatalogReference(context.ToString()).AsSpan();
+        foreach (var facet in facets)
+        {
+            foreach (var value in facet.Values)
+            {
+                var canonical = NormalizeCatalogReference(value);
+                if (canonical.Length == 0)
+                {
+                    continue;
+                }
+
+                var needsWholeWord = facet.Field == ClothingFields.Size || canonical.Length == 1;
+                for (var start = 0; start <= text.Length - canonical.Length; start++)
+                {
+                    var end = start + canonical.Length;
+                    if ((start == 0 || !char.IsLetterOrDigit(text[start - 1]))
+                        && (!needsWholeWord || end == text.Length || !char.IsLetterOrDigit(text[end]))
+                        && text[start..].StartsWith(canonical, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static string NormalizeCatalogReference(string value) =>
+        string.Join(' ', Normalize(value).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static bool IsGrounded(string text, string value)
     {
@@ -250,6 +311,6 @@ internal static class ClothingExtraction
     private static string Normalize(string value) => string.Concat(value.Normalize(NormalizationForm.FormD)
         .Where(character => CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark)).ToLowerInvariant();
 
-    private static ExtractionResponseDto Invalid(string code, string? field = null) =>
+    private static ExtractionResponseDto Invalid(ExtractionIssueCode code, string? field = null) =>
         new(ExtractionResponseDto.CurrentVersion, [], [], [new(code, field)]);
 }

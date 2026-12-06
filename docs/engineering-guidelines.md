@@ -22,6 +22,8 @@ For planned asynchronous work, identify the native APIs, token and timeout owner
 
 When planning collection changes, identify the existing model, collection contract, and required behavior. Evaluate a typed list first and record the reason for any specialized collection under the [collection rules](#collection-management--code-simplicity).
 
+For configuration changes, trace the existing JSON keys to their owning `Options` types and `SectionName` constants before changing bindings or references. For Elasticsearch changes, identify the affected index, document schema, and any operation that writes to the catalog. See the [CONFIG rules](#configuration-hard-rules) and [Elasticsearch rules](#elasticsearch).
+
 ## C# coding standards
 
 - **METHOD-001 — Member order.** Prefer constants and fields, constructors, public properties, public methods, internal or protected methods, then private helpers. Group related methods logically. Keep private helpers at the end of the class, below public methods.
@@ -72,6 +74,17 @@ These rules apply to collection code throughout the repository.
 - **COLL-006 — Proportional Complexity.** Match collections and algorithms to actual data volume, lookup frequency, concurrency, and performance requirements. Use simple operations for small inputs and substantiate performance-driven choices with the workload or measurements. Keep justified performance-critical keyed structures when repeated linear searches would materially increase processing cost.
 - **COLL-007 — Collection Code Review.** During implementation and review, check collection choice, type reuse, structure, readability, and performance assumptions against `COLL-001` through `COLL-006`. Verify that collection changes preserve applicable equality, uniqueness, ordering, and concurrency guarantees. Cite the applicable rule ID under [GOV-005](#verification-and-review).
 
+## Strong Typing & Magic Values
+
+- **TYPE-001 — Strongly typed business values.** Use enums or suitable typed models for closed sets of business categories, states, error codes, and operations.
+- **TYPE-002 — Magic strings.** Declare business values and repeated technical identifiers once in the owning component. Use the typed values from [TYPE-001](#strong-typing--magic-values) at business decision points.
+- **TYPE-003 — Constants.** Name fixed technical values whose natural representation is text or a number. Follow [CONFIG-009](#configuration-hard-rules) for section names and [TYPE-001](#strong-typing--magic-values) for closed business sets.
+- **TYPE-004 — External contracts.** Handle string representations of closed sets at the serialization or mapping boundary. Preserve their wire values when internal code changes. Apply the [contract and mapping rules](#data-contracts) and [CLIENT-002](#external-clients) at provider boundaries.
+- **TYPE-005 — Error handling.** Keep machine-readable error codes typed and separate from user-facing messages. Resolve user-facing messages through the existing localization layer. Handle technical diagnostics under [SEC-004](#security-credentials--ai-data-governance).
+- **TYPE-006 — Magic numbers.** Give business bounds and fixed technical limits meaningful names. Put configurable limits in the owning options and manage timeouts under [ASYNC-004](#async--cancellation-management). Keep self-explanatory algorithmic values inline.
+- **TYPE-007 — Proportional typing.** Reuse existing types and add an enum, DTO, wrapper, or converter only when it represents a distinct responsibility or contract. Keep user text and externally sourced values such as brands and catalog categories open. Apply [COLL-004](#collection-management--code-simplicity) and [METHOD-005](#c-coding-standards).
+- **TYPE-008 — Review checklist.** Check literals, typed states and error codes, named constants, localization, and protocol isolation under `TYPE-001` through `TYPE-007`. Cite the specific rule under [GOV-005](#verification-and-review).
+
 ## Async & Cancellation Management
 
 - **ASYNC-001 — Async Execution.** Use native asynchronous APIs for asynchronous I/O and compose them with `async` and `await`. Use the `Async` suffix unless a framework contract requires another name. Use `async void` only for justified event handlers.
@@ -96,12 +109,13 @@ These rules apply to collection code throughout the repository.
 | --- | --- |
 | `Domain/IACore.Domain` | Domain models and business rules. |
 | `Application/IACore.BusinessLogic` | Application features and mapping at the use-case boundary. |
-| `Application/IACore.Modules` | Module contracts and implementations. `PromptOrchestrator` selects and invokes the configured `IChatModule`. Clothing Search owns catalog matching and structured extraction validation. Provider integrations use the application contract `ILLMClient`. |
+| `Application/IACore.Modules` | Module contracts and implementations. `PromptOrchestrator` selects and invokes the configured `IChatModule`. Clothing Search validates extraction and owns the provider-independent `IClothingProductSearch` contract. Provider integrations use the application contract `ILLMClient`. |
+| `Common/IACore.Configurations` | Runtime JSON, `AppSettings.Load`, API, localization, and Elasticsearch options, and the sample import catalog. The project packages `appsettings.json` and has no outgoing solution project references. |
 | `Common/IACore.Contracts` | Shared API routes and exchange DTOs, including the versioned Clothing Search extraction result. The project has no outgoing project references. |
 | `Common/IACore.Localization` | UI resource keys and translations. The project has no outgoing project references. Domain, application, and infrastructure do not reference it. |
 | `Infrastructure/IACore.LLMClients` | Provider-specific client implementations and mappings. |
+| `Infrastructure/IACore.Elasticsearch` | Translates clothing search conditions into Elastic SDK requests, reads facets and products, and owns the explicit catalog import and index mapping. |
 | `Presentation/IACore.API` | REST, SignalR, and the backend composition root. [`ServiceRegistration`](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) validates the module-to-connection selection at startup and wires the module and provider adapter. |
-| `Tools/IACore.Configurations` | Canonical runtime JSON, shared API and localization settings, validation of the shared `appsettings.json` structure, and packaging of that file. The project has no outgoing project references. |
 | `Tools/IACore.Console` | Localized console presentation and REST/SignalR clients. Its composition root registers the console components. |
 | `Tools/IACore.Benchmark` | Benchmark CLI and shared run service. The harness uses the public API through REST and SignalR and owns fixtures, evaluation, checkpoints, and reports. The project references Contracts and Configurations. |
 | `Tools/IACore.MCP` | Local MCP stdio server exposing the nine [benchmark and evidence tools](benchmarking.md#mcp-server). It references Benchmark and delegates to `BenchmarkRunService`. |
@@ -138,15 +152,16 @@ These rules apply to collection code throughout the repository.
 ## Configuration HARD rules
 
 - **CONFIG-001 — New files.** Follow the [HARD approval rule](../AGENTS.md#hard-rules) for every new configuration file, including JSON, YAML, `.config`, `appsettings` variants, environment overrides, and `.disabled` or `.example` files.
-- **CONFIG-002 — Ownership.** Keep shared runtime JSON in [`Tools/IACore.Configurations/Configurations/`](../Tools/IACore.Configurations/Configurations/). The API composition root loads and validates the backend files. The console loads its API address and localization settings from `appsettings.json`. Each configuration model stays with the component that owns it. Use the [configuration inventory](../README.md#configuration) and the host composition roots to identify ownership. Keep host-specific settings with their host when its responsibilities require them. Preserve the established configuration structure.
+- **CONFIG-002 — Ownership.** Keep canonical runtime JSON in [`Common/IACore.Configurations/Configurations/`](../Common/IACore.Configurations/Configurations/). `IACore.Configurations` owns the shared loader and packages `appsettings.json`. The API owns validation and packaging of the two backend JSON files. The Console reads address and culture from its packaged `appsettings.json`. Benchmark and MCP read the API address through the Benchmark registration. Keep configuration models with their owning components and keep host-specific settings with their host when required. Preserve both the source layout and the published `Configurations/` paths. See the [configuration inventory](configuration.md#file-locations) for the files and their owners.
 - **CONFIG-003 — Consolidation.** For each new setting, first check whether the owning configuration file can be extended. Keep related settings together in clearly named sections under [CONFIG-007](#configuration-hard-rules) and use as few well-organized files as ownership, security, and operational needs allow. Avoid tiny JSON files with no independent purpose, duplicate JSON across files or hosts, parallel options files, and unnecessary environment variants, `.disabled` files, or `.example` files. Larger files are acceptable. Size, line count, and section count alone never justify a split. Do not set arbitrary line-count or file-size limits.
 - **CONFIG-004 — Separation and approval.** Use a separate file only when a concrete technical, security, or operational requirement calls for it. Relevant reasons include a different lifecycle, independent handling of critical settings, distinct access or security requirements, environment-specific configuration, independent deployment, a different configuration source or loading mechanism, or an operational or architectural boundary. When proposing a new file, state its exact path, purpose, why the existing configuration cannot be used, which components will consume it, and how they will load it. Follow the [CONFIG-001 approval requirement](#configuration-hard-rules) before creating the file.
 - **CONFIG-005 — JSON format.** Use two spaces and a final newline per `.editorconfig`. Keep short arrays on one line, lay out long objects readably, and avoid unnecessary blank lines. Use unique keys and syntax the actual parser accepts. Preserve existing values and types unless the task requires a change.
 - **CONFIG-006 — Visual Studio nesting.** Group environment JSON variants under their base configuration in Solution Explorer. Use the existing File Nesting mechanism or `DependentUpon` where the project supports it. An independent nesting configuration file requires the same approval as any other configuration file. Preserve runtime paths, load order, and build and publish behavior.
 - **CONFIG-007 — Sections.** Use clearly named sections to separate responsibilities within a file. For example, put regex rules in their own section where applicable. A section, Settings or Options class, module, or provider alone does not justify a separate JSON file under [CONFIG-004](#configuration-hard-rules).
 - **CONFIG-008 — Security.** Apply [SEC-001](#security-credentials--ai-data-governance) to configuration, including consolidation, and [SEC-004](#security-credentials--ai-data-governance) to diagnostics and reports. Do not copy API keys automatically. Follow [STOP_REQUIRED](../AGENTS.md#stop_required) for production credential changes.
-- **CONFIG-009 — Typed section names.** Each Settings or Options class bound to a JSON section declares its own `public const string SectionName` set to the actual section name or full configuration path. Define the path once in code on the owning type. Avoid central `SectionNames` or `ConfigurationConstants` classes for paths owned by settings types. A nested settings type declares its own constant only when it is separately bound as a section.
-- **CONFIG-010 — Typed DI binding.** When binding a JSON section in DI, use the built-in .NET Configuration and Options APIs with the Settings or Options type and pass its `SectionName` constant directly to the section lookup. Keep literal section names out of DI registration. Retain the existing configuration validation and [DI rules](#dependency-injection). Avoid unnecessary configuration abstractions, generic loaders, and wrappers around the built-in APIs.
+- **CONFIG-009 — Typed section names.** Every repository-owned JSON `Options` class declares `public const string SectionName` before its properties, including nested objects and collection items. Use the actual section name or the logical name of the slot within its owning JSON structure. For direct binding, use the actual section path supplied to that lookup. Keep one owning constant per path or slot and reuse it in code that resolves that section. Avoid invented sections, duplicated section literals, and central section-name classes.
+- **CONFIG-010 — Typed DI binding.** Use the built-in .NET Configuration and Options APIs for DI bindings. Pass the owning `Options` type's `SectionName` directly to the section lookup. Let nested options bind through their parent unless they have an independent consumer and binding. Retain startup validation and follow the [DI rules](#dependency-injection). Avoid generic loaders and wrappers around the built-in APIs.
+- **CONFIG-011 — Options model convention.** Name repository-owned JSON configuration models `{Responsibility}Options` and match the class and filename. Use a `public sealed class` with public, clearly named properties, explicit defaults or required values, typed nested models, and typed lists for collections. Keep configuration models free of business logic. Use property binding or deserialization and avoid positional records, primary constructors, anonymous objects, dictionary-backed models, and unnecessary generic wrappers. Apply the [REF rules](#structural-changes--reference-integrity) to renames and preserve JSON compatibility. This convention covers configuration data models. Loaders, framework-owned options, DTOs, and records representing other responsibilities retain their own conventions.
 
 The nesting applies when the files already exist.
 
@@ -160,7 +175,7 @@ chat-options.json
 ### Typed section binding example
 
 ```csharp
-public sealed class LocalizationSettings
+public sealed class LocalizationOptions
 {
     public const string SectionName = "Localization";
 
@@ -169,9 +184,13 @@ public sealed class LocalizationSettings
 ```
 
 ```csharp
-services.Configure<LocalizationSettings>(
-    configuration.GetRequiredSection(LocalizationSettings.SectionName));
+services.Configure<LocalizationOptions>(
+    configuration.GetRequiredSection(LocalizationOptions.SectionName));
 ```
+
+## Elasticsearch
+
+- **ELASTIC-001 — Index and document compatibility.** Bind the configured concrete index in the composition root. Keep the document ID, field names, mappings, and query semantics compatible with existing data. Verify the configured mapping before an explicit import, and keep search and normal host startup read-only with respect to the catalog. Obtain separate authorization before writing to a real index or changing, deleting, or emptying an existing one. Use the [configuration](#configuration-hard-rules), [provider](#external-clients), and [security](#security-credentials--ai-data-governance) rules for shared integration requirements.
 
 ## Security, Credentials & AI Data Governance
 
@@ -240,14 +259,17 @@ Before a structural change, trace affected references and assess the impact on d
 - Inspect the whole change against scope, existing behavior, configuration ownership, dependency boundaries, and user work. Run `git diff --check` and check new files separately if they are untracked. Verify local documentation links when they change.
 - For code changes, build `IACore.sln` with the SDK documented in the README and run the relevant available tests. Check startup or the affected integration path for configuration and DI changes. For documentation-only changes, check links and examples and record which runtime checks were applicable. For structural changes, apply the [REF-006 completion checks](#structural-changes--reference-integrity).
 - For project and folder layout changes, verify the affected paths, component placement, and namespaces against the approved layout and the [STRUCT rules](#project-structure--folder-organization).
-- For configuration changes, verify that the loader reads affected files from their intended sources, section paths resolve correctly, and the applicable validation still runs. Where DI binds sections, confirm that binding uses the intended Settings or Options types under the [CONFIG rules](#configuration-hard-rules).
+- For configuration changes, verify source selection, unchanged JSON compatibility, `Options` names and structure, all `SectionName` values, direct DI bindings, and startup rejection of invalid input under the [CONFIG rules](#configuration-hard-rules).
+- For Elasticsearch changes, validate the index target, typed request and document mappings, query semantics, cancellation, and failure handling without writes to a real catalog. Apply [ELASTIC-001](#elasticsearch) to import and index compatibility checks.
 - For async, client, or security changes, verify the affected completion, cancellation, timeout, cleanup, and failure paths. Where applicable, check partial or malformed streams, retry limits, session consistency, and rejection of unauthorized data or actions. Use the [ASYNC](#async--cancellation-management), [CLIENT](#external-clients), and [SEC](#security-credentials--ai-data-governance) rules to select the checks.
 - For C# changes, perform the project-level import checks in [USING-005](#global-usings).
 - For collection changes and code reviews, verify the collection's contract and behavior using the [COLL-007 review checklist](#collection-management--code-simplicity).
+- For C# implementation reviews, apply the [TYPE-008 review checklist](#strong-typing--magic-values) and verify existing wire values and localized error messages where affected.
 - For MCP or Benchmark changes, verify discovery and structured results, input rejection, read-only effects, and the affected admission, cancellation, resume, and shutdown paths. Check the treatment of failed or uncertain samples and whether reports can be traced to the same run and measurement conditions under the [MCP and Benchmark rules](#mcp-and-benchmark).
 - In code review, check layer responsibilities and dependency direction, business inputs and outputs at layer boundaries, model conversion and mapping-framework approval, and isolation of provider details. Use the [Clean Architecture](#clean-architecture), [data contract](#data-contracts), [mapping](#mapping), and [external client](#external-clients) rules as review criteria. For structural changes, review the impact analysis, affected references, and validation results against the [reference integrity rules](#structural-changes--reference-integrity).
 - For project and folder layout changes, apply the [STRUCT-008 review criteria](#project-structure--folder-organization).
-- In configuration reviews, check reuse of existing files, justification and approval for any new file, handling of sensitive values, and use of the owning type's `SectionName` in typed DI bindings. Apply the [CONFIG rules](#configuration-hard-rules).
+- In configuration reviews, check file reuse and approval, sensitive values, the `Options` naming and class convention, `SectionName` on root and nested models, and its use in direct bindings. Apply the [CONFIG rules](#configuration-hard-rules).
+- In Elasticsearch reviews, check index and document compatibility, the read and import boundary, and authorization for real data changes under [ELASTIC-001](#elasticsearch).
 - In async and integration reviews, check execution and task ownership under [ASYNC-001 and ASYNC-006](#async--cancellation-management). Trace token propagation, timeout ownership, finalization exceptions, resource lifetimes, and the protocol, error, and retry contracts. In security reviews, check credential ownership and storage, diagnostic redaction, endpoint authorization for transmitted data, and deterministic validation and authorization of model output. Cite applicable rules under [ASYNC](#async--cancellation-management), [CLIENT](#external-clients), and [SEC](#security-credentials--ai-data-governance).
 - In C# reviews, apply [USING-005](#global-usings) to the affected projects.
 - In MCP and Benchmark reviews, check the exposed schema and actual tool effects, run ownership and checkpoint consistency, measurement comparability, and artifact access. Cite the applicable [MCP or BENCH rule](#mcp-and-benchmark) for each finding.

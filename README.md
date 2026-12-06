@@ -32,7 +32,7 @@ The current API runs one active chat module against one model connection. The in
 | --- | --- |
 | Modular AI workflows | Chat modules implement a shared contract and register with the API. Configuration selects one active module. |
 | Prompt orchestration | The application validates incoming prompts and dispatches them to the active module. |
-| Provider abstraction | Modules use `ILLMClient`. The Ollama adapter translates requests and responses at the provider boundary. |
+| Provider abstraction | Modules use `ILLMClient`. The selected adapter translates requests and responses at the provider boundary. |
 | Typed configuration | Shared JSON controls the local API address and culture. Backend JSON selects the module and its model connection. |
 | Client communication | SignalR handles chat, REST exposes health and active-module metadata, and OpenAPI describes the REST endpoints. |
 | Localization | English, Hungarian, and Russian resources cover the console UI and selected API startup errors. |
@@ -40,15 +40,18 @@ The current API runs one active chat module against one model connection. The in
 
 ## Architecture
 
-The ASP.NET Core API wires together application logic, runtime settings, and infrastructure adapters. Common contains shared contracts and localization resources.
+The ASP.NET Core API wires together application logic, runtime settings, and infrastructure adapters. Common contains shared configuration, contracts, and localization resources.
 
 ```mermaid
 flowchart TB
     accTitle: IACore architecture
-    accDescr: The console uses the API over REST and SignalR. The API composes the application, Ollama adapter, and Elasticsearch adapter. The application uses Domain and Common, and the hosts load runtime JSON.
+    accDescr: The console and benchmark use the API over REST and SignalR. The API composes the application, the configured model adapter, and the Elasticsearch adapter. Runtime settings are shared through Common.
     Console["Console client"] -->|REST and SignalR| API["Presentation · ASP.NET Core API"]
-    Config["Configuration · Runtime JSON"] -.->|loaded by| Console
-    Config -.->|loaded by| API
+    Benchmark["Benchmark runner"] -->|REST and SignalR| API
+    MCP["MCP stdio host"] -->|delegates to| Benchmark
+    Console -.->|loads| Config["Common · Runtime configuration"]
+    Benchmark -.->|loads API address| Config
+    API -.->|loads| Config
     Console -.->|uses| Common["Common · Contracts and localization"]
     API --> App["Application · Chat and modules"]
     API -->|registers| Infra["Infrastructure · LLM adapters"]
@@ -58,7 +61,7 @@ flowchart TB
     App --> Domain["Domain · ChatPrompt"]
     App -.->|uses chat contracts| Common
     Infra -->|implements ILLMClient| App
-    Infra -->|HTTP chat| Provider["LLM provider · Ollama"]
+    Infra -->|HTTP| Provider["LLM provider · Ollama or OpenAI"]
 ```
 
 See the [project dependencies and component responsibilities](docs/architecture.md).
@@ -108,9 +111,9 @@ See the [API reference](docs/api-reference.md) for request fields, error codes, 
 | Provider | Integration | Availability in the API |
 | --- | --- | --- |
 | Ollama | Native HTTP chat adapter | **Active.** The default connection uses `qwen3:8b`. |
-| OpenAI / ChatGPT | Responses adapter and ChatGPT OAuth components in Infrastructure | **Inactive.** The supplied connection is disabled and the API registers only Ollama. |
+| OpenAI / ChatGPT | Responses adapter with API-key or browser-based ChatGPT authentication | **Opt-in.** Enable and select the supplied OpenAI connection to use it. |
 
-The [provider guide](docs/ai/llm-providers.md) details the active Ollama path and the limits of the OpenAI implementation.
+See the [provider guide](docs/ai/llm-providers.md) for the Ollama and OpenAI connection and authentication modes.
 
 ## AI Modules
 
@@ -124,7 +127,7 @@ The [provider guide](docs/ai/llm-providers.md) details the active Ollama path an
 | Architecture | Clean Architecture with ASP.NET Core dependency injection |
 | API and contracts | ASP.NET Core controllers, SignalR, and OpenAPI |
 | Terminal UI | Spectre.Console |
-| LLM integration | Ollama HTTP API through a typed `HttpClient` |
+| LLM integration | Ollama and OpenAI through typed HTTP clients |
 | Runtime settings | JSON and typed .NET Options |
 | Localization | RESX resources |
 | Benchmark integration | SignalR over WebSockets and the .NET MCP SDK over stdio |
@@ -134,11 +137,11 @@ The [provider guide](docs/ai/llm-providers.md) details the active Ollama path an
 ```text
 IACore/
 ├── Application/      Chat feature, prompt orchestration, and AI modules
-├── Common/           Shared API contracts and localization resources
+├── Common/           Shared configuration, API contracts, and localization resources
 ├── Domain/           Chat prompt model
-├── Infrastructure/   LLM provider adapters and provider authentication
+├── Infrastructure/   LLM adapters, provider authentication, and Elasticsearch
 ├── Presentation/     ASP.NET Core API and chat hub
-├── Tools/            Console, runtime configuration, Benchmark CLI, and MCP host
+├── Tools/            Console, Benchmark CLI, and MCP host
 ├── docs/             Technical documentation and engineering guidelines
 └── IACore.sln        .NET solution
 ```
@@ -172,7 +175,7 @@ IACore/
 5. Confirm the [local Elasticsearch endpoint](docs/configuration.md#elasticsearch-clothing-catalog) is running and [import the demo catalog](docs/getting-started.md#import-the-clothing-catalog).
 
    ```sh
-   dotnet Presentation/IACore.API/bin/Release/net10.0/IACore.API.dll --import-clothing-catalog Tools/IACore.Configurations/Data/clothing-products.json
+   dotnet Presentation/IACore.API/bin/Release/net10.0/IACore.API.dll --import-clothing-catalog Common/IACore.Configurations/Data/clothing-products.json
    ```
 
 6. Start the API at `http://127.0.0.1:5000`.
@@ -199,9 +202,9 @@ See [Getting Started](docs/getting-started.md) for publishing, endpoint checks, 
 
 | File | Responsibility |
 | --- | --- |
-| [`appsettings.json`](Tools/IACore.Configurations/Configurations/appsettings.json) | Shared local API address and culture, plus the API's Elasticsearch settings. |
-| [`active-modules.json`](Tools/IACore.Configurations/Configurations/active-modules.json) | The API's active chat module and its connection ID. |
-| [`llm-connections.json`](Tools/IACore.Configurations/Configurations/llm-connections.json) | Backend provider endpoints, model IDs, and connection options. |
+| [`appsettings.json`](Common/IACore.Configurations/Configurations/appsettings.json) | Shared local API address and culture, plus the API's Elasticsearch settings. |
+| [`active-modules.json`](Common/IACore.Configurations/Configurations/active-modules.json) | The API's active chat module and its connection ID. |
+| [`llm-connections.json`](Common/IACore.Configurations/Configurations/llm-connections.json) | Backend provider endpoints, model IDs, and connection options. |
 
 See the [configuration guide](docs/configuration.md) for file locations, validation, and selecting a different Ollama model.
 

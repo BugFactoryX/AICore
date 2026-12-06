@@ -12,9 +12,9 @@ internal sealed class BenchmarkScenarioLoader
     private const int MaxExpectedIds = 20;
     private static readonly string Assets = Path.Combine(AppContext.BaseDirectory, "Benchmarks");
 
-    public async Task<BenchmarkProfile[]> ListAsync(CancellationToken cancellationToken)
+    public async Task<BenchmarkOptions[]> ListAsync(CancellationToken cancellationToken)
     {
-        var profiles = new List<BenchmarkProfile>();
+        var profiles = new List<BenchmarkOptions>();
         try
         {
             foreach (var path in Directory.EnumerateFiles(Path.Combine(Assets, Profiles), "*.json").Order(StringComparer.Ordinal))
@@ -71,17 +71,20 @@ internal sealed class BenchmarkScenarioLoader
                 throw new JsonException();
             }
 
-            var caseIds = new HashSet<string>(StringComparer.Ordinal);
+            var caseIds = new List<string>(dataset.Cases.Length);
             var structured = dataset.Cases[0]?.ExpectedExtraction is not null;
             foreach (var testCase in dataset.Cases)
             {
                 if (testCase is null || string.IsNullOrWhiteSpace(testCase.Id) || testCase.Id.Length > BenchmarkLimits.MaxCaseIdLength
                     || !testCase.Id.All(character => char.IsAsciiLetterOrDigit(character) || character == '-')
-                    || !caseIds.Add(testCase.Id) || string.IsNullOrWhiteSpace(testCase.Prompt) || testCase.Prompt.Length > MaxPromptLength
+                    || caseIds.Contains(testCase.Id, StringComparer.Ordinal) || string.IsNullOrWhiteSpace(testCase.Prompt)
+                    || testCase.Prompt.Length > MaxPromptLength
                     || !HasExpectedResult(testCase, structured))
                 {
                     throw new JsonException();
                 }
+
+                caseIds.Add(testCase.Id);
             }
 
             return (dataset, bytes);
@@ -103,19 +106,19 @@ internal sealed class BenchmarkScenarioLoader
 
     private static string Fingerprint(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
-    private static async Task<(BenchmarkProfile Profile, byte[] Bytes)> ReadProfileAsync(string profileId, CancellationToken cancellationToken)
+    private static async Task<(BenchmarkOptions Profile, byte[] Bytes)> ReadProfileAsync(string profileId, CancellationToken cancellationToken)
     {
         var bytes = await ReadAssetAsync(Profiles, profileId, cancellationToken);
         try
         {
             using var json = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
             if (json.RootElement.ValueKind != JsonValueKind.Object || json.RootElement.GetPropertyCount() != 1
-                || !json.RootElement.TryGetProperty(BenchmarkProfile.SectionName, out var section))
+                || !json.RootElement.TryGetProperty(BenchmarkOptions.SectionName, out var section))
             {
                 throw new JsonException();
             }
 
-            var profile = section.Deserialize<BenchmarkProfile>(JsonSerializerOptions.Strict);
+            var profile = section.Deserialize<BenchmarkOptions>(JsonSerializerOptions.Strict);
             if (profile is not
                 {
                     MaxParallelism: >= 1 and <= BenchmarkLimits.MaxParallelism,

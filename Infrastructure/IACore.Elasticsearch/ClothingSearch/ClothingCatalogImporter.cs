@@ -30,8 +30,18 @@ public sealed class ClothingCatalogImporter(ElasticsearchClient client, string c
             operations.Add(new BulkCreateOperation<ClothingProduct>(product) { Id = product.ProductId });
         }
 
-        await EnsureIndexAsync(cancellationToken);
-        var bulk = await client.BulkAsync(new BulkRequest(clothingIndex) { Operations = operations, Refresh = Refresh.WaitFor }, cancellationToken);
+        BulkResponse bulk;
+        try
+        {
+            await EnsureIndexAsync(cancellationToken);
+            bulk = await client.BulkAsync(new BulkRequest(clothingIndex) { Operations = operations, Refresh = Refresh.WaitFor }, cancellationToken);
+        }
+        catch (UnsupportedProductException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new HttpRequestException(ElasticsearchResponses.UnsupportedProductMessage);
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         if (bulk.ApiCallDetails?.HasSuccessfulStatusCode != true)
         {

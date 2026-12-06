@@ -55,22 +55,22 @@ internal static class BenchmarkReport
     {
         var baseSamples = baselineCases.Where(item => !item.Warmup).OrderBy(item => item.Sequence).ToArray();
         var candidateSamples = candidateCases.Where(item => !item.Warmup).OrderBy(item => item.Sequence).ToArray();
-        var conditions = new List<string>();
+        var conditions = new List<BenchmarkComparisonCondition>();
         if (baseline.Fingerprint != candidate.Fingerprint || baseline.Request.CaseId != candidate.Request.CaseId
             || baseline.Request.Parallelism != candidate.Request.Parallelism)
         {
-            conditions.Add("scenarioMismatch");
+            conditions.Add(BenchmarkComparisonCondition.ScenarioMismatch);
         }
 
         if (baseline.EvaluatorRevision != candidate.EvaluatorRevision)
         {
-            conditions.Add("evaluatorMismatch");
+            conditions.Add(BenchmarkComparisonCondition.EvaluatorMismatch);
         }
 
         if (baseline.Target is { } baseTarget && candidate.Target is { } candidateTarget
             && !BenchmarkRunSnapshot.SameTarget(baseTarget, candidateTarget))
         {
-            conditions.Add("targetMismatch");
+            conditions.Add(BenchmarkComparisonCondition.TargetMismatch);
         }
 
         var comparable = conditions.Count == 0;
@@ -80,15 +80,15 @@ internal static class BenchmarkReport
 
         if (!complete)
         {
-            conditions.Add("incompleteSamples");
+            conditions.Add(BenchmarkComparisonCondition.IncompleteSamples);
         }
 
         if (baseline.Target is null || candidate.Target is null || baseline.EvaluatorRevision is null || candidate.EvaluatorRevision is null)
         {
-            conditions.Add("recordedIdentityUnavailable");
+            conditions.Add(BenchmarkComparisonCondition.RecordedIdentityUnavailable);
         }
 
-        conditions.Add("effectiveSettingsAndPromptRevisionUnverified");
+        conditions.Add(BenchmarkComparisonCondition.EffectiveSettingsAndPromptRevisionUnverified);
         var improved = new List<string>();
         var regressed = new List<string>();
         if (comparable && complete)
@@ -108,8 +108,11 @@ internal static class BenchmarkReport
             }
         }
 
+        var comparability = !comparable ? BenchmarkComparability.Incompatible
+            : !complete ? BenchmarkComparability.Incomplete : BenchmarkComparability.Qualified;
         return new BenchmarkComparisonDto(baseline.Request.RequestId, candidate.Request.RequestId,
-            !comparable ? "incompatible" : !complete ? "incomplete" : "qualified", conditions.ToArray(),
+            JsonNamingPolicy.CamelCase.ConvertName(comparability.ToString()),
+            conditions.Select(condition => JsonNamingPolicy.CamelCase.ConvertName(condition.ToString())).ToArray(),
             Create(baseline, baseSamples).Metrics, Create(candidate, candidateSamples).Metrics,
             ExtractionMetrics(baseline, baseSamples), ExtractionMetrics(candidate, candidateSamples),
             improved.ToArray(), regressed.ToArray());

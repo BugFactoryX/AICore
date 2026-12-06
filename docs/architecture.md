@@ -4,7 +4,7 @@ IACore uses an ASP.NET Core API as its composition root. The console and benchma
 
 ## Project dependencies
 
-The last column lists direct solution project references. Each name is prefixed with `IACore.` in the solution.
+The last column lists direct solution project references. Each name is prefixed with `IACore.` in the solution. The six solution folders match the physical project directories.
 
 | Project | Responsibility | References |
 | --- | --- | --- |
@@ -14,21 +14,23 @@ The last column lists direct solution project references. Each name is prefixed 
 | [`Domain`](../Domain/IACore.Domain/) | Owns `ChatPrompt` and rejects blank prompt text | None |
 | [`LLMClients`](../Infrastructure/IACore.LLMClients/) | Implements provider adapters and contains the ChatGPT authentication components | Modules |
 | [`Elasticsearch`](../Infrastructure/IACore.Elasticsearch/) | Implements clothing search, facets, and explicit catalog import using the shared Elastic client | Modules |
+| [`Configurations`](../Common/IACore.Configurations/) | Owns runtime JSON, its shared loader, typed runtime settings, and the sample clothing catalog | None |
 | [`Contracts`](../Common/IACore.Contracts/) | Shares REST and hub routes, DTOs, chat error codes, and the versioned extraction result | None |
 | [`Localization`](../Common/IACore.Localization/) | Provides neutral English and translated RESX resources | None |
-| [`Configurations`](../Tools/IACore.Configurations/) | Owns runtime JSON, its shared loader, and typed runtime settings | None |
 | [`Console`](../Tools/IACore.Console/) | Interactive client that discovers the active module and invokes chat | Contracts, Localization, Configurations |
 | [`Benchmark`](../Tools/IACore.Benchmark/) | Benchmark CLI, workload runner, scoring, and reporting | Contracts, Configurations |
 | [`MCP`](../Tools/IACore.MCP/) | stdio tool adapter for the benchmark service | Benchmark |
 
-The API [composition root](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) binds `ILLMClient` to `OllamaClient` and `IClothingProductSearch` to `ClothingProductSearch`. The explicit [catalog import command](getting-started.md#import-the-clothing-catalog) uses the same Elastic client registration. Console and Benchmark share DTOs with the API and use HTTP and SignalR to communicate across the process boundary.
+`IACore.Configurations` is under `Common` in the solution and the checkout. API, Console, and Benchmark reference it directly. The MCP host receives it through Benchmark. Common projects provide shared configuration, wire contracts, and UI resources. Module selection options remain in Application, and LLM connection options remain in Infrastructure. See the [configuration file and packaging inventory](configuration.md#file-locations).
+
+The API [composition root](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) selects `OllamaClient` or `OpenAiClient` for `ILLMClient` from the active connection and binds `IClothingProductSearch` to `ClothingProductSearch`. The explicit [catalog import command](getting-started.md#import-the-clothing-catalog) uses the same singleton Elastic client as search. Console and Benchmark share DTOs with the API and use HTTP and SignalR to communicate across the process boundary.
 
 ## Startup and request execution
 
 1. The API loads the shared settings, validates the module and connection files, and resolves the active module and its connection. The same selection supplies the metadata endpoint and the chat execution path.
 2. The console reads the selected module, provider, and model from the API when it opens its menu. The chat request carries prompt text. The API's startup selection controls where it is routed.
 3. `ChatFeature` maps the request to `ChatPrompt`. `PromptOrchestrator` resolves the configured implementation by ID and delegates to it through `IChatModule`.
-4. Clothing Search reads catalog field values from Elasticsearch and supplies them to `ILLMClient`. The module validates the extracted conditions, sends them to the search adapter, and formats the hits for ordinary chat or `/extract`.
+4. Clothing Search reads catalog field values from Elasticsearch and supplies them to `ILLMClient`. The module validates the extracted conditions, sends them to the search adapter, and formats the hits for ordinary chat or `/extract`. The composition root supplies the clarification text in the configured API culture.
 
 The API handles transport-level failures and supplies the connection-abort token. See the [API reference](api-reference.md) for wire contracts, the [module guide](ai/modules.md) for prompt composition, and the [provider guide](ai/llm-providers.md) for adapter behavior.
 

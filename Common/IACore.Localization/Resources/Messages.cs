@@ -6,8 +6,10 @@ public static class Messages
 
     public static string Get(string key, params object[] arguments)
     {
-        var text = Resource.GetString(key, CultureInfo.CurrentUICulture)
-            ?? throw new InvalidOperationException($"Missing localization resource '{key}'.");
+        var text = GetForCulture(key, CultureInfo.CurrentUICulture);
         return arguments.Length == 0 ? text : string.Format(CultureInfo.CurrentCulture, text, arguments);
     }
+
+    public static string GetForCulture(string key, CultureInfo culture) =>
+        Resource.GetString(key, culture) ?? throw new InvalidOperationException($"Missing localization resource '{key}'.");
 }

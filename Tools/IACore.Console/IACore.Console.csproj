@@ -4,9 +4,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../Common/IACore.Configurations/IACore.Configurations.csproj" />
     <ProjectReference Include="../../Common/IACore.Contracts/IACore.Contracts.csproj" />
     <ProjectReference Include="../../Common/IACore.Localization/IACore.Localization.csproj" />
-    <ProjectReference Include="../IACore.Configurations/IACore.Configurations.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Spectre.Console" />

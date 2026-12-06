@@ -1,9 +1,3 @@
-using System.IO;
-using System.Runtime.Versioning;
-using System.Security.Cryptography;
-using System.Text.Json;
-using IACore.LLMClients.Clients.OpenAI.Models;
-
 namespace IACore.LLMClients.Clients.OpenAI;
 
 internal sealed class ChatGptSessionStore(string directory)
@@ -16,6 +10,11 @@ internal sealed class ChatGptSessionStore(string directory)
 
     public async Task<FileStream> AcquireAsync(CancellationToken cancellationToken)
     {
+        if (!Path.IsPathFullyQualified(directory))
+        {
+            throw new InvalidOperationException("The ChatGPT session requires a local application data directory.");
+        }
+
         if (OperatingSystem.IsWindows())
         {
             Directory.CreateDirectory(directory);

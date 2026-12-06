@@ -86,7 +86,8 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
         var products = new List<ClothingProduct>(response.Hits.Count);
         foreach (var hit in response.Hits)
         {
-            if (hit.Source is not { } product || string.IsNullOrWhiteSpace(product.ProductId) || product.ProductId != hit.Id)
+            if (hit.Index != clothingIndex || hit.Source is not { } product
+                || string.IsNullOrWhiteSpace(product.ProductId) || product.ProductId != hit.Id)
             {
                 throw new HttpRequestException("Elasticsearch returned an invalid clothing product.");
             }
@@ -106,7 +107,17 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
         }
 
         request.AllowPartialSearchResults = false;
-        var response = await client.SearchAsync<ClothingProduct>(request, cancellationToken);
+        SearchResponse<ClothingProduct> response;
+        try
+        {
+            response = await client.SearchAsync<ClothingProduct>(request, cancellationToken);
+        }
+        catch (UnsupportedProductException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new HttpRequestException(ElasticsearchResponses.UnsupportedProductMessage);
+        }
+
         response.EnsureSuccess(cancellationToken);
         if (response.TimedOut)
         {

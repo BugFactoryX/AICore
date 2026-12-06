@@ -1,18 +1,3 @@
-using System.ComponentModel;
-using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
-using System.IO;
-using System.Linq;
-using System.Net;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-using System.Web;
-using IACore.LLMClients.Clients.OpenAI.Mappers;
-using IACore.LLMClients.Clients.OpenAI.Models;
-using Microsoft.IdentityModel.JsonWebTokens;
-using Microsoft.IdentityModel.Tokens;
-
 namespace IACore.LLMClients.Clients.OpenAI;
 
 public sealed class ChatGptAuthentication
@@ -31,7 +16,8 @@ public sealed class ChatGptAuthentication
 
     public ChatGptAuthentication(HttpClient httpClient)
         : this(httpClient, new ChatGptSessionStore(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IACore", "ChatGPT")), OpenBrowser)
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+            "IACore", "ChatGPT")), OpenBrowser)
     {
     }
 

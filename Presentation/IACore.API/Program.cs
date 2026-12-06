@@ -1,10 +1,24 @@
 Console.OutputEncoding = Encoding.UTF8;
 
 const string importCommand = "--import-clothing-catalog";
-var importCatalog = args.Length > 0 && args[0] == importCommand;
+const string signInCommand = "--chatgpt-login";
+const string signOutCommand = "--chatgpt-logout";
+const string modelsCommand = "--chatgpt-models";
+const string consentOption = "--consent";
+const string differentAccountOption = "--different-account";
+var command = args.FirstOrDefault() ?? string.Empty;
+var importCatalog = command == importCommand;
+var manageChatGpt = command is signInCommand or signOutCommand or modelsCommand;
 if (importCatalog && (args.Length != 2 || string.IsNullOrWhiteSpace(args[1])))
 {
     Console.Error.WriteLine($"Usage: IACore.API {importCommand} <catalog-json-path>");
+    return 1;
+}
+
+if (manageChatGpt && args.Length != 1
+    && !(command == signInCommand && args.Length == 2 && args[1] is consentOption or differentAccountOption))
+{
+    Console.Error.WriteLine($"Usage: IACore.API {signInCommand} [{consentOption}|{differentAccountOption}] | {signOutCommand} | {modelsCommand}");
     return 1;
 }
 
@@ -13,7 +27,7 @@ try
     var configuration = AppSettings.Load();
     var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     {
-        Args = importCatalog ? [] : args,
+        Args = importCatalog || manageChatGpt ? [] : args,
         ContentRootPath = AppContext.BaseDirectory
     });
     builder.Services.PostConfigure<LoggerFilterOptions>(options =>
@@ -45,7 +59,7 @@ try
     await using var app = builder.Build();
     if (importCatalog)
     {
-        if (!app.Services.GetRequiredService<IOptions<ElasticsearchSettings>>().Value.Enabled)
+        if (!app.Services.GetRequiredService<IOptions<ElasticsearchOptions>>().Value.Enabled)
         {
             throw new InvalidOperationException("Elasticsearch clothing catalog import is disabled.");
         }
@@ -53,7 +67,7 @@ try
         return await ImportClothingCatalogAsync(app.Services.GetRequiredService<ClothingCatalogImporter>(), args[1]);
     }
 
-    var localization = app.Services.GetRequiredService<IOptionsMonitor<LocalizationSettings>>().CurrentValue;
+    var localization = app.Services.GetRequiredService<IOptionsMonitor<LocalizationOptions>>().CurrentValue;
     try
     {
         var culture = localization.GetCulture();
@@ -66,7 +80,12 @@ try
         return 1;
     }
 
-    var apiAddress = app.Services.GetRequiredService<IOptionsMonitor<ApiSettings>>().CurrentValue.BaseUrl;
+    if (manageChatGpt)
+    {
+        return await ManageChatGptAsync(app.Services, command, args.ElementAtOrDefault(1));
+    }
+
+    var apiAddress = app.Services.GetRequiredService<IOptionsMonitor<ApiOptions>>().CurrentValue.BaseUrl;
     app.UseHttpLogging();
     app.UseWebSockets(new WebSocketOptions { AllowedOrigins = { apiAddress.GetLeftPart(UriPartial.Authority) } });
     app.MapOpenApi();
@@ -87,6 +106,68 @@ catch (Exception exception) when (exception is InvalidOperationException or IOEx
         ? $"Clothing catalog import failed. {exception.Message}"
         : Messages.Get(LocalizationKeys.ApiStartupFailed, exception.Message));
     return 1;
+}
+
+static async Task<int> ManageChatGptAsync(IServiceProvider services, string command, string? option)
+{
+    using var cancellation = new CancellationTokenSource();
+    ConsoleCancelEventHandler cancel = (_, eventArgs) =>
+    {
+        eventArgs.Cancel = true;
+        cancellation.Cancel();
+    };
+    Console.CancelKeyPress += cancel;
+    try
+    {
+        switch (command)
+        {
+            case signInCommand:
+                Console.WriteLine(Messages.Get(LocalizationKeys.ChatGptContinueInBrowser));
+                await services.GetRequiredService<ChatGptAuthentication>()
+                    .SignInAsync(option == differentAccountOption, option == consentOption, cancellation.Token);
+                Console.WriteLine(Messages.Get(LocalizationKeys.ChatGptSignedIn));
+                break;
+            case signOutCommand:
+                var result = await services.GetRequiredService<ChatGptAuthentication>().SignOutAsync(cancellation.Token);
+                Console.WriteLine(Messages.Get(result.RevocationConfirmed
+                    ? LocalizationKeys.ChatGptSignedOut : LocalizationKeys.ChatGptRevocationUnconfirmed));
+                return result.RevocationConfirmed ? 0 : 1;
+            case modelsCommand:
+                if (!services.GetRequiredService<LlmConnectionOptions>().UseChatGPT)
+                {
+                    Console.Error.WriteLine(Messages.Get(LocalizationKeys.ChatGptConnectionRequired));
+                    return 1;
+                }
+
+                var models = await services.GetRequiredService<OpenAiClient>().ListModelsAsync(cancellation.Token);
+                foreach (var model in models)
+                {
+                    Console.WriteLine($"{model.Id}\t{model.DisplayName}");
+                }
+
+                break;
+        }
+
+        return 0;
+    }
+    catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+    {
+        return 130;
+    }
+    catch (OperationCanceledException)
+    {
+        Console.Error.WriteLine(Messages.Get(LocalizationKeys.RequestTimeout));
+        return 1;
+    }
+    catch (JsonException)
+    {
+        Console.Error.WriteLine(Messages.Get(LocalizationKeys.RequestFailed));
+        return 1;
+    }
+    finally
+    {
+        Console.CancelKeyPress -= cancel;
+    }
 }
 
 static async Task<int> ImportClothingCatalogAsync(ClothingCatalogImporter importer, string path)

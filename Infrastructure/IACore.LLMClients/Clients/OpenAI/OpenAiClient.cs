@@ -1,16 +1,6 @@
-using System.Collections.Generic;
-using System.Linq;
-using System.Net;
-using System.Net.Http.Headers;
-using System.Net.ServerSentEvents;
-using System.Text;
-using System.Text.Json;
-using IACore.LLMClients.Clients.OpenAI.Mappers;
-using IACore.LLMClients.Clients.OpenAI.Models;
-
 namespace IACore.LLMClients.Clients.OpenAI;
 
-public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionConfiguration configuration, ChatGptAuthentication authentication) : ILLMClient
+public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions configuration, ChatGptAuthentication authentication) : ILLMClient
 {
     public static bool IsPlanEndpoint(Uri? endpoint)
     {
@@ -21,12 +11,15 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionConfigurati
     public async Task<LlmResponseDto> ChatAsync(LlmRequestDto request, CancellationToken cancellationToken)
     {
         using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        requestTimeout.CancelAfter(TimeSpan.FromMinutes(5));
+        requestTimeout.CancelAfter(TimeSpan.FromSeconds(configuration.TimeoutSeconds
+            ?? throw new InvalidOperationException("The active LLM connection requires a timeout.")));
 
         using var message = new HttpRequestMessage(HttpMethod.Post, "responses")
         {
             Content = JsonContent.Create(new OpenAiChatRequest(configuration.ModelId, request.SystemPrompt,
-                [new OpenAiInputMessage("user", request.UserPrompt)], Store: false, Stream: true))
+                [new OpenAiInputMessage("user", request.UserPrompt)], Store: false, Stream: true,
+                MaxOutputTokens: configuration.UseChatGPT ? null : configuration.MaxTokens,
+                Temperature: configuration.UseChatGPT ? null : configuration.Temperature))
         };
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
 
@@ -68,6 +61,11 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionConfigurati
 
     public async Task<IReadOnlyList<ChatGptModelDto>> ListModelsAsync(CancellationToken cancellationToken)
     {
+        if (!configuration.UseChatGPT)
+        {
+            throw new InvalidOperationException("ChatGPT model discovery requires UseChatGPT.");
+        }
+
         using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         requestTimeout.CancelAfter(TimeSpan.FromSeconds(30));
         using var message = new HttpRequestMessage(HttpMethod.Get, "models");
@@ -86,13 +84,22 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionConfigurati
 
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken cancellationToken)
     {
-        if (!IsPlanEndpoint(httpClient.BaseAddress))
+        var token = configuration.ApiKey;
+        if (configuration.UseChatGPT)
         {
-            throw new InvalidOperationException("A ChatGPT-csomag kizárólag a hivatalos OpenAI API-végponton használható.");
+            if (!IsPlanEndpoint(httpClient.BaseAddress) || token.Length > 0)
+            {
+                throw new InvalidOperationException("ChatGPT plan usage requires the official OpenAI endpoint and no API key.");
+            }
+
+            token = await authentication.GetAccessTokenAsync(cancellationToken);
         }
 
-        var token = await authentication.GetAccessTokenAsync(cancellationToken);
-        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (token.Length > 0)
+        {
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
         var response = await httpClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (response.IsSuccessStatusCode)
         {
@@ -101,7 +108,9 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionConfigurati
 
         using (response)
         {
-            throw await CreateHttpErrorAsync(response, cancellationToken);
+            throw configuration.UseChatGPT
+                ? await CreateHttpErrorAsync(response, cancellationToken)
+                : new HttpRequestException($"OpenAI HTTP {(int)response.StatusCode}.", null, response.StatusCode);
         }
     }
 

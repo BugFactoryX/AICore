@@ -1,6 +1,6 @@
 namespace IACore.Modules.Modules.ClothingSearch;
 
-public sealed class ClothingSearchModule(ILLMClient llmClient, IClothingProductSearch productSearch) : IChatModule
+public sealed class ClothingSearchModule(ILLMClient llmClient, IClothingProductSearch productSearch, string clarifySearchMessage) : IChatModule
 {
     public const string ModuleId = "ClothingSearch";
     private const int MaxInputLength = 2048;
@@ -37,9 +37,10 @@ public sealed class ClothingSearchModule(ILLMClient llmClient, IClothingProductS
             return new ChatResponseDto(JsonSerializer.Serialize(extraction, WireOptions));
         }
 
-        if (extraction.Issues.Any(issue => issue is not { Code: "unsupportedCondition", Kind: ExtractionConditionKind.Required, Field: not null }))
+        if (extraction.Issues.Any(issue => issue is not
+            { IssueCode: ExtractionIssueCode.UnsupportedCondition, Kind: ExtractionConditionKind.Required, Field: not null }))
         {
-            return new ChatResponseDto("A keresési feltételek nem egyértelműek. Pontosítsd, milyen terméket keresel.");
+            return new ChatResponseDto(clarifySearchMessage);
         }
 
         if (products.Count == 0)

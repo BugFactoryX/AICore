@@ -6,7 +6,8 @@
       "Provider": "Ollama",
       "Endpoint": "http://localhost:11434",
       "ModelId": "qwen3:8b",
-      "AuthenticationType": "None",
+      "ApiKey": "",
+      "UseChatGPT": false,
       "Temperature": 0.2,
       "MaxTokens": 2048,
       "TimeoutSeconds": 300
@@ -16,8 +17,10 @@
       "Enabled": false,
       "Provider": "OpenAI",
       "Endpoint": "https://api.openai.com/v1/",
-      "ModelId": "",
-      "AuthenticationType": "ChatGPT"
+      "ModelId": "gpt-6.1-sol",
+      "ApiKey": "",
+      "UseChatGPT": true,
+      "TimeoutSeconds": 300
     }
   ]
 }

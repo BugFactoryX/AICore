@@ -1,15 +1,19 @@
-using IACore.LLMClients.Clients.Ollama.Mappers;
-using IACore.LLMClients.Clients.Ollama.Models;
-
 namespace IACore.LLMClients.Clients.Ollama;
 
-public sealed class OllamaClient(HttpClient httpClient, LlmConnectionConfiguration configuration) : ILLMClient
+public sealed class OllamaClient(HttpClient httpClient, LlmConnectionOptions configuration) : ILLMClient
 {
     public async Task<LlmResponseDto> ChatAsync(LlmRequestDto request, CancellationToken cancellationToken)
     {
-        var payload = request.ToModel(configuration);
+        using var message = new HttpRequestMessage(HttpMethod.Post, "api/chat")
+        {
+            Content = JsonContent.Create(request.ToModel(configuration))
+        };
+        if (configuration.ApiKey.Length > 0)
+        {
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", configuration.ApiKey);
+        }
 
-        using var response = await httpClient.PostAsJsonAsync("api/chat", payload, cancellationToken);
+        using var response = await httpClient.SendAsync(message, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         var result = await response.Content.ReadFromJsonAsync<OllamaChatResponse>(cancellationToken);

@@ -1,3 +1,3 @@
 namespace IACore.Benchmark.Execution.Models;
 
-internal sealed record BenchmarkScenario(BenchmarkProfile Profile, BenchmarkCase[] Cases, string Fingerprint);
+internal sealed record BenchmarkScenario(BenchmarkOptions Profile, BenchmarkCase[] Cases, string Fingerprint);

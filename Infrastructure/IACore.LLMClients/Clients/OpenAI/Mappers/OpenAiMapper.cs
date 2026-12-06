@@ -1,5 +1,3 @@
-using IACore.LLMClients.Clients.OpenAI.Models;
-
 namespace IACore.LLMClients.Clients.OpenAI.Mappers;
 
 internal static class OpenAiMapper

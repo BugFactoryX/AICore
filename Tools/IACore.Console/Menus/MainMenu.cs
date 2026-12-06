@@ -1,6 +1,3 @@
-using IACore.Console.Clients;
-using Microsoft.AspNetCore.SignalR;
-
 namespace IACore.Console.Menus;
 
 internal sealed class MainMenu(ModulesApiClient modulesApiClient, ChatHubClient chatHubClient)

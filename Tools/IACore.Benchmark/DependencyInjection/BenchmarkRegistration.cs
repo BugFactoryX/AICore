@@ -7,14 +7,14 @@ public static class BenchmarkRegistration
     public static void AddBenchmark(this IServiceCollection services)
     {
         var configuration = AppSettings.Load();
-        services.AddOptions<ApiSettings>()
-            .Bind(configuration.GetRequiredSection(ApiSettings.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+        services.AddOptions<ApiOptions>()
+            .Bind(configuration.GetRequiredSection(ApiOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .Validate(settings => settings.HasLoopbackHttpAddress(), "Benchmark target must be an absolute loopback HTTP address.")
             .ValidateOnStart();
 
         services.AddHttpClient(BenchmarkApiClient.HttpClientName, (provider, client) =>
             {
-                client.BaseAddress = provider.GetRequiredService<IOptionsMonitor<ApiSettings>>().CurrentValue.BaseUrl;
+                client.BaseAddress = provider.GetRequiredService<IOptionsMonitor<ApiOptions>>().CurrentValue.BaseUrl;
                 // The profile owns per-operation deadlines for this client.
                 client.Timeout = Timeout.InfiniteTimeSpan;
                 client.MaxResponseContentBufferSize = BenchmarkApiClient.MaxMetadataBytes;

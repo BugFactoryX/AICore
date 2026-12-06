@@ -1,6 +1,6 @@
 namespace IACore.Benchmark.Clients;
 
-internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<ApiSettings> settings, ILogger<BenchmarkApiClient> logger)
+internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<ApiOptions> settings, ILogger<BenchmarkApiClient> logger)
 {
     internal const string HttpClientName = "BenchmarkApi";
     internal const int MaxMetadataBytes = 64 * 1024;

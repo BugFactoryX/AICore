@@ -26,7 +26,7 @@ public sealed class BenchmarkRunService : IHostedService
         _logger = logger;
     }
 
-    public Task<BenchmarkProfile[]> ListBenchmarksAsync(CancellationToken cancellationToken) => _scenarios.ListAsync(cancellationToken);
+    public Task<BenchmarkOptions[]> ListBenchmarksAsync(CancellationToken cancellationToken) => _scenarios.ListAsync(cancellationToken);
 
     public Task<BenchmarkTestCaseDto> GetTestCaseAsync(string datasetId, string caseId, string? datasetFingerprint,
         CancellationToken cancellationToken) => _scenarios.GetTestCaseAsync(datasetId, caseId, datasetFingerprint, cancellationToken);
@@ -183,9 +183,18 @@ public sealed class BenchmarkRunService : IHostedService
 
                 lease = _store.AcquireRun(runId);
                 var cases = await _store.ReadCasesAsync(runId, cancellationToken, work);
-                if (existing is null && cases.Count != 0)
+                if (cases.Count != 0)
                 {
-                    throw new BenchmarkRunException(BenchmarkError.StorageFailure);
+                    if (existing is null)
+                    {
+                        throw new BenchmarkRunException(BenchmarkError.StorageFailure);
+                    }
+
+                    // The API identifies the model but cannot verify the settings and prompt used by earlier attempts.
+                    if (cases.Count < work.Length)
+                    {
+                        throw new BenchmarkRunException(BenchmarkError.IncompatibleRun);
+                    }
                 }
 
                 var run = existing is null
@@ -194,10 +203,11 @@ public sealed class BenchmarkRunService : IHostedService
                     : existing with
                     {
                         State = BenchmarkRunState.Starting,
-                        MeasuredSeconds = existing.IsActive() ? null : existing.MeasuredSeconds,
+                        MeasuredSeconds = cases.Count == 0 ? 0 : existing.IsActive() ? null : existing.MeasuredSeconds,
+                        EvaluatorRevision = cases.Count == 0 ? evaluatorRevision : existing.EvaluatorRevision,
                         Error = null
                     };
-                var remaining = work.Where(item => !cases.ContainsKey(item.Checkpoint.Sequence)).ToArray();
+                var remaining = cases.Count == 0 ? work : [];
                 var status = run.ToDto(BenchmarkReport.Count(run, cases.Values));
                 cancellationToken.ThrowIfCancellationRequested();
                 _store.DiscardReports(runId);
@@ -283,7 +293,7 @@ public sealed class BenchmarkRunService : IHostedService
         return ReadStatusAsync(request.RequestId, cancellationToken, existing);
     }
 
-    private async Task ExecuteAsync(BenchmarkRunSnapshot run, BenchmarkProfile profile, BenchmarkCaseWork[] work,
+    private async Task ExecuteAsync(BenchmarkRunSnapshot run, BenchmarkOptions profile, BenchmarkCaseWork[] work,
         IBenchmarkEvaluator? evaluator, FileStream slot, FileStream lease, CancellationTokenSource cancellation, Task admission)
     {
         // Wait until the host can observe and cancel the task that owns these leases.
@@ -291,6 +301,13 @@ public sealed class BenchmarkRunService : IHostedService
         var runId = run.Request.RequestId;
         try
         {
+            if (work.Length == 0)
+            {
+                var state = cancellation.IsCancellationRequested ? BenchmarkRunState.Cancelled : BenchmarkRunState.Completed;
+                await FinalizeAsync(run with { State = state });
+                return;
+            }
+
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
             deadline.CancelAfter(TimeSpan.FromSeconds(profile.RunTimeoutSeconds));
             try

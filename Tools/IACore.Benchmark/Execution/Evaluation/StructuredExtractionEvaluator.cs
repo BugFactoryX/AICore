@@ -43,7 +43,7 @@ internal static class StructuredExtractionEvaluator
     {
         if (response.Length > MaxEnvelopeLength)
         {
-            return Invalid("invalidExtractionEnvelope");
+            return Invalid(ExtractionIssueCode.InvalidExtractionEnvelope);
         }
 
         try
@@ -51,11 +51,11 @@ internal static class StructuredExtractionEvaluator
             var result = JsonSerializer.Deserialize<ExtractionResponseDto>(response, WireOptions);
             return result is { Version: ExtractionResponseDto.CurrentVersion, Issues.Length: <= MaxIssues }
                 && HasValidValues(result.Conditions, result.MatchedIds) && result.Issues.All(IsSafeIssue)
-                ? result : Invalid("invalidExtractionEnvelope");
+                ? result : Invalid(ExtractionIssueCode.InvalidExtractionEnvelope);
         }
         catch (JsonException)
         {
-            return Invalid("invalidJson");
+            return Invalid(ExtractionIssueCode.InvalidJson);
         }
     }
 
@@ -75,6 +75,6 @@ internal static class StructuredExtractionEvaluator
     private static bool IsLabel(string value) => value is { Length: > 0 and <= 60 }
         && value.All(character => char.IsLetterOrDigit(character) || character is ' ' or '-');
 
-    private static ExtractionResponseDto Invalid(string code) =>
+    private static ExtractionResponseDto Invalid(ExtractionIssueCode code) =>
         new(ExtractionResponseDto.CurrentVersion, [], [], [new(code)]);
 }

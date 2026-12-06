@@ -1,10 +1,8 @@
-using IACore.LLMClients.Clients.Ollama.Models;
-
 namespace IACore.LLMClients.Clients.Ollama.Mappers;
 
 internal static class OllamaMapper
 {
-    public static OllamaChatRequest ToModel(this LlmRequestDto request, LlmConnectionConfiguration configuration)
+    public static OllamaChatRequest ToModel(this LlmRequestDto request, LlmConnectionOptions configuration)
     {
         OllamaChatMessage[] messages =
         [

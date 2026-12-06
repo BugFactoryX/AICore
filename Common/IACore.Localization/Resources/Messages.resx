@@ -88,4 +88,22 @@
   <data name="ActiveModules.ConnectionDisabled" xml:space="preserve">
     <value>The selected chat module refers to a disabled connection in llm-connections.json.</value>
   </data>
+  <data name="ChatGptContinueInBrowser" xml:space="preserve">
+    <value>Continue with ChatGPT in your browser.</value>
+  </data>
+  <data name="ChatGptSignedIn" xml:space="preserve">
+    <value>ChatGPT sign-in completed.</value>
+  </data>
+  <data name="ChatGptSignedOut" xml:space="preserve">
+    <value>Signed out of ChatGPT.</value>
+  </data>
+  <data name="ChatGptRevocationUnconfirmed" xml:space="preserve">
+    <value>Signed out locally. Review IACore access in your ChatGPT settings to finish disconnecting.</value>
+  </data>
+  <data name="ChatGptConnectionRequired" xml:space="preserve">
+    <value>Select an OpenAI connection with UseChatGPT enabled to list your ChatGPT models.</value>
+  </data>
+  <data name="ClothingSearchClarifyIntent" xml:space="preserve">
+    <value>The search criteria are unclear. Please specify what product you are looking for.</value>
+  </data>
 </root>

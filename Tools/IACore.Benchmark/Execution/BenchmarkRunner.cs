@@ -15,7 +15,7 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
     }
 
     public async Task RunCasesAsync(Guid runId, BenchmarkCaseWork[] work, int parallelism,
-        BenchmarkProfile profile, ActiveModuleDto target, IBenchmarkEvaluator? evaluator, CancellationToken cancellationToken)
+        BenchmarkOptions profile, ActiveModuleDto target, IBenchmarkEvaluator? evaluator, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (work.Length == 0)
@@ -32,7 +32,7 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
         cancellationToken.ThrowIfCancellationRequested();
     }
 
-    private async Task RunWorkerAsync(Guid runId, ConcurrentQueue<BenchmarkCaseWork> pending, BenchmarkProfile profile,
+    private async Task RunWorkerAsync(Guid runId, ConcurrentQueue<BenchmarkCaseWork> pending, BenchmarkOptions profile,
         ActiveModuleDto target, IBenchmarkEvaluator? evaluator, SemaphoreSlim journalWriter, CancellationTokenSource stopWorkers)
     {
         var cancellationToken = stopWorkers.Token;

@@ -1,6 +1,6 @@
 namespace IACore.Modules.Orchestration;
 
-public sealed class PromptOrchestrator(IEnumerable<IChatModule> modules, ActiveModulesConfiguration configuration)
+public sealed class PromptOrchestrator(IEnumerable<IChatModule> modules, ActiveModulesOptions configuration)
 {
     private readonly IChatModule _activeModule = modules.SingleOrDefault(module =>
         string.Equals(module.Id, configuration.Chat[0].Id, StringComparison.OrdinalIgnoreCase))

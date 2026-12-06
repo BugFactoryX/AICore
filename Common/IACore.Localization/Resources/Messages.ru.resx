@@ -88,4 +88,22 @@
   <data name="ActiveModules.ConnectionDisabled" xml:space="preserve">
     <value>Выбранный модуль чата ссылается на отключённое подключение в файле llm-connections.json.</value>
   </data>
+  <data name="ChatGptContinueInBrowser" xml:space="preserve">
+    <value>Продолжите вход через ChatGPT в браузере.</value>
+  </data>
+  <data name="ChatGptSignedIn" xml:space="preserve">
+    <value>Вход через ChatGPT выполнен.</value>
+  </data>
+  <data name="ChatGptSignedOut" xml:space="preserve">
+    <value>Вы вышли из ChatGPT.</value>
+  </data>
+  <data name="ChatGptRevocationUnconfirmed" xml:space="preserve">
+    <value>Локальный выход выполнен. Чтобы завершить отключение, проверьте доступ IACore в настройках ChatGPT.</value>
+  </data>
+  <data name="ChatGptConnectionRequired" xml:space="preserve">
+    <value>Чтобы просмотреть модели ChatGPT, выберите подключение OpenAI с параметром UseChatGPT, установленным в true.</value>
+  </data>
+  <data name="ClothingSearchClarifyIntent" xml:space="preserve">
+    <value>Критерии поиска неясны. Уточните, какой товар вы ищете.</value>
+  </data>
 </root>

@@ -1,10 +1,3 @@
-using System.IO;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
-using System.Web;
-using IACore.LLMClients.Clients.OpenAI.Models;
-
 namespace IACore.LLMClients.Clients.OpenAI;
 
 internal sealed class ChatGptLoopback : IDisposable

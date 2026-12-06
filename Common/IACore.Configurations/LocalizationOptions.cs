@@ -1,8 +1,6 @@
-using System.Globalization;
-
 namespace IACore.Configurations;
 
-public sealed class LocalizationSettings
+public sealed class LocalizationOptions
 {
     public const string SectionName = "Localization";
 

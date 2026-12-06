@@ -2,15 +2,18 @@
 
 ## File locations
 
-[`Tools/IACore.Configurations/Configurations/`](../Tools/IACore.Configurations/Configurations/) holds the runtime JSON. Build and publish copy the files beside each executable under `Configurations/`.
+[`Common/IACore.Configurations/Configurations/`](../Common/IACore.Configurations/Configurations/) holds the runtime JSON. The [Configurations project](../Common/IACore.Configurations/IACore.Configurations.csproj) copies `appsettings.json` to `Configurations/` in build and publish outputs for API, Console, and Benchmark. MCP receives the same file through its Benchmark reference. The [API project](../Presentation/IACore.API/IACore.API.csproj) also links and copies `active-modules.json` and `llm-connections.json` into its output `Configurations/` directory.
 
 | File | Loaded by | Typed settings |
 | --- | --- | --- |
-| `appsettings.json` | API, Console, Benchmark CLI, MCP | `ApiSettings`, `LocalizationSettings` for the API and Console, and `ElasticsearchSettings` for the API |
-| `active-modules.json` | API | `ActiveModulesConfiguration` and `ActiveModuleConfiguration` |
-| `llm-connections.json` | API | A list of `LlmConnectionConfiguration` entries |
+| `appsettings.json` | API, Console, Benchmark CLI, MCP | `ApiOptions`, `LocalizationOptions` for the API and Console, and `ElasticsearchOptions` with `ElasticsearchIndicesOptions` for the API |
+| `active-modules.json` | API | `ActiveModulesOptions` and its `Chat` list of `ActiveModuleOptions` |
+| `llm-connections.json` | API | A list of `LlmConnectionOptions` under `LLMConnections` |
+| `Benchmarks/Profiles/*.json` | Benchmark CLI, MCP | `BenchmarkOptions` under `BenchmarkProfile` |
 
-[`AppSettings.Load()`](../Tools/IACore.Configurations/AppSettings.cs) reads shared settings relative to `AppContext.BaseDirectory`. The [API composition root](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) loads the backend files from the same directory. The loaders check the JSON structure and reject duplicate properties. The hosts bind the resulting sections to typed options. The module and LLM-connection files each have one top-level section named for the settings they supply.
+[`AppSettings.Load()`](../Common/IACore.Configurations/AppSettings.cs) reads shared settings relative to `AppContext.BaseDirectory`. The [API composition root](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) loads the backend files from the same directory. The loaders check the JSON structure and reject duplicate properties. Direct bindings use the owning type's `SectionName`. Nested `Chat` and `Indices` models bind through their parent. The Benchmark loader reads packaged profiles separately from host settings.
+
+The [sample catalog](../Common/IACore.Configurations/Data/clothing-products.json) stays in `Data/` in the checkout. Pass its path explicitly to the import command when preparing a local Elasticsearch catalog.
 
 For a source checkout, edit the owning JSON and rebuild to copy it to the output. For a published host, update its packaged JSON and restart the relevant process. Update the shared API address in every host copy that needs to communicate with it.
 
@@ -41,16 +44,21 @@ Each `LLMConnections` entry describes one model endpoint.
 | --- | --- |
 | `Id` | Required non-empty connection ID, unique without regard to case. |
 | `Enabled` | Boolean. The active module must select an enabled connection. |
-| `Provider` | Required. Enabled entries must use `Ollama`. |
+| `Provider` | Required. Enabled entries use `Ollama` or `OpenAI`. |
 | `Endpoint` | Required absolute HTTP or HTTPS URL with no credentials, query, or fragment. |
-| `ModelId` | String required in the JSON. Must be non-empty for enabled entries. |
-| `AuthenticationType` | Required. Enabled Ollama connections use `None`. |
-| `Temperature` | Required for enabled connections. Must be finite and non-negative. |
-| `MaxTokens` | Required positive integer for enabled connections. |
+| `ModelId` | Required, non-empty ID of the model used by this connection. |
+| `ApiKey` | Keep the JSON field empty. If authorized for the target, supply the key through approved configuration for `LLMConnections:<Id>:ApiKey`. Non-loopback endpoints require HTTPS when using a key. |
+| `UseChatGPT` | Enables the ChatGPT plan OAuth mode. It requires the official Responses endpoint and is mutually exclusive with API keys. |
+| `Temperature` | Required for enabled Ollama connections. OpenAI API-key or unauthenticated connections may omit it. Any value must be finite and non-negative. Omit for ChatGPT plan usage. |
+| `MaxTokens` | Required for enabled Ollama connections. OpenAI API-key or unauthenticated connections may omit it. Any value must be a positive integer. Omit for ChatGPT plan usage. |
 | `TimeoutSeconds` | Required positive integer for enabled connections, within the HTTP client's limit. Also validated when present on disabled entries. |
 
 The default `ClothingSearch` module selects `OllamaConnectionQwen3`. That connection uses `qwen3:8b` at `http://localhost:11434` with temperature `0.2`, a `2048`-token generation limit, and a `300`-second timeout.
 
-To switch models, make the model available on the configured Ollama server, then update `ModelId` on the selected connection. To keep both configurations, add a distinct Ollama connection with a unique ID to the existing `LLMConnections` array and select it through `ActiveModules.Chat[0].ConnectionId`. After restarting the API, use [active-module metadata](api-reference.md#rest-endpoints) to confirm the provider and model.
+When reusing an older output copy, update any `LLMConnections` entry that still uses `AuthenticationType` to the current `ApiKey` and `UseChatGPT` shape. `Elasticsearch.AuthenticationType` is a separate setting and remains `None` for the supported local catalog.
 
-See the [Engineering Guidelines](engineering-guidelines.md#configuration-hard-rules) for repository configuration rules.
+For API-key mode, set `UseChatGPT` to `false` and inject `LLMConnections__<Id>__ApiKey` into the API process from your local secret store. For example, the supplied OpenAI connection reads `LLMConnections__OpenAI__ApiKey`. The ID identifies the connection independently of its position in the array. Keep the actual key outside the JSON and shell command history. Restart the API after changing a key. An empty key with `UseChatGPT` set to `false` sends requests without an authorization header.
+
+To switch models, update `ModelId` to a model available at the selected provider endpoint. To keep both configurations, add a connection with a unique ID to the existing `LLMConnections` array and select it through `ActiveModules.Chat[0].ConnectionId`. After restarting the API, use [active-module metadata](api-reference.md#rest-endpoints) to confirm the provider and model.
+
+See [provider usage and browser sign-in](ai/llm-providers.md#openai--chatgpt) and the [Engineering Guidelines](engineering-guidelines.md#configuration-hard-rules).
