@@ -6,11 +6,11 @@
 
 | File | Loaded by | Typed settings |
 | --- | --- | --- |
-| `appsettings.json` | API, Console, Benchmark CLI, MCP | `ApiSettings` and, for the API and Console, `LocalizationSettings` |
+| `appsettings.json` | API, Console, Benchmark CLI, MCP | `ApiSettings`, `LocalizationSettings` for the API and Console, and `ElasticsearchSettings` for the API |
 | `active-modules.json` | API | `ActiveModulesConfiguration` and `ActiveModuleConfiguration` |
 | `llm-connections.json` | API | A list of `LlmConnectionConfiguration` entries |
 
-[`AppSettings.Load()`](../Tools/IACore.Configurations/AppSettings.cs) reads shared settings relative to `AppContext.BaseDirectory`. The [API composition root](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) loads the backend files from the same directory. The loaders check the JSON structure and reject duplicate properties. The hosts bind the resulting sections to typed options. Each backend file has exactly one top-level section named for its settings type.
+[`AppSettings.Load()`](../Tools/IACore.Configurations/AppSettings.cs) reads shared settings relative to `AppContext.BaseDirectory`. The [API composition root](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) loads the backend files from the same directory. The loaders check the JSON structure and reject duplicate properties. The hosts bind the resulting sections to typed options. The module and LLM-connection files each have one top-level section named for the settings they supply.
 
 For a source checkout, edit the owning JSON and rebuild to copy it to the output. For a published host, update its packaged JSON and restart the relevant process. Update the shared API address in every host copy that needs to communicate with it.
 
@@ -22,6 +22,14 @@ For a source checkout, edit the owning JSON and rebuild to copy it to the output
 | `Localization.DefaultCulture` | A valid .NET culture. Resources are available for `en`, `hu`, and `ru`. The supplied value is `hu`, and the options default is `en` when the setting is omitted. |
 
 The API uses the address to configure its listener and allowed host. The console, Benchmark CLI, and MCP host use the value as the API target. The API and console load [RESX resources](../Common/IACore.Localization/Resources/) for their localized messages.
+
+## Elasticsearch clothing catalog
+
+The API binds and validates the `Elasticsearch` section. The supplied configuration enables the catalog at `http://localhost:9200` with `AuthenticationType` set to `None`, a five-second request timeout, and `Indices.ClothingProducts` set to `iacore-clothing-products-v1`. The endpoint must be loopback HTTP(S) without credentials, a path beyond `/`, a query, or a fragment. The index must be a concrete lowercase `iacore-` name. With `Enabled` set to `false`, the import command fails and clothing search returns `requestFailed`.
+
+The explicit [catalog import command](getting-started.md#import-the-clothing-catalog) creates the index if needed and checks its mapping. The mapping uses one shard, zero replicas, and six keyword fields named `productId`, `productType`, `brand`, `audience`, `color`, and `size`. The `productType.text` subfield holds the analyzed product type. The import uses bulk create with `productId` as the Elasticsearch document ID. Normal API startup leaves the catalog untouched. Elasticsearch supplies all runtime catalog values and hits.
+
+The demo returns up to 20 hits per request. A search reports an error if a field has more than 128 distinct catalog values, so the model receives a complete vocabulary for each accepted request.
 
 ## Active module and model connection
 

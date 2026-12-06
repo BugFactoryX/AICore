@@ -1,6 +1,3 @@
-using System.Text.Json;
-using Microsoft.Extensions.Configuration;
-
 namespace IACore.Configurations;
 
 public static class AppSettings
@@ -24,6 +21,11 @@ public static class AppSettings
             foreach (var section in root.EnumerateObject())
             {
                 if (section.Name == ApiSettings.SectionName)
+                {
+                    continue;
+                }
+
+                if (section.Name == ElasticsearchSettings.SectionName && section.Value.ValueKind == JsonValueKind.Object)
                 {
                     continue;
                 }

@@ -1,8 +1,10 @@
 namespace IACore.Modules.Modules.ClothingSearch;
 
-public sealed class ClothingSearchModule(ILLMClient llmClient, ClothingCatalog catalog) : IChatModule
+public sealed class ClothingSearchModule(ILLMClient llmClient, IClothingProductSearch productSearch) : IChatModule
 {
     public const string ModuleId = "ClothingSearch";
+    private const int MaxInputLength = 2048;
+    private static readonly JsonSerializerOptions WireOptions = new(JsonSerializerDefaults.Web);
 
     private static readonly string PromptPath = Path.Combine(
         AppContext.BaseDirectory, "Modules", "ClothingSearch", "Prompts", "clothing-search.system-prompt.md");
@@ -11,20 +13,43 @@ public sealed class ClothingSearchModule(ILLMClient llmClient, ClothingCatalog c
 
     public async Task<ChatResponseDto> ExecuteAsync(ChatPrompt prompt, CancellationToken cancellationToken)
     {
+        var structured = prompt.Text.StartsWith(ClothingExtraction.Command, StringComparison.Ordinal);
+        var input = structured ? prompt.Text[ClothingExtraction.Command.Length..] : prompt.Text;
+        if (string.IsNullOrWhiteSpace(input) || input.Length > MaxInputLength)
+        {
+            return new ChatResponseDto(string.Empty) { ErrorCode = ChatErrorCode.InvalidPrompt };
+        }
+
         var systemPrompt = (await File.ReadAllTextAsync(PromptPath, cancellationToken)).TrimEnd();
         if (string.IsNullOrWhiteSpace(systemPrompt))
         {
             throw new InvalidOperationException("A ClothingSearch rendszerpromptja üres.");
         }
 
-        if (prompt.Text.StartsWith(ClothingExtraction.Command, StringComparison.Ordinal))
+        var facets = await productSearch.GetFacetsAsync(cancellationToken);
+        var extraction = await ClothingExtraction.ExtractAsync(llmClient, input, systemPrompt, facets, cancellationToken);
+        IReadOnlyList<ClothingProduct> products = extraction.Issues.Length == 0
+            ? await productSearch.FindAsync(extraction.Conditions, cancellationToken)
+            : [];
+        if (structured)
         {
-            return await ClothingExtraction.ExecuteAsync(llmClient, catalog, prompt.Text[ClothingExtraction.Command.Length..],
-                systemPrompt, cancellationToken);
+            extraction = extraction with { MatchedIds = products.Select(product => product.ProductId).ToArray() };
+            return new ChatResponseDto(JsonSerializer.Serialize(extraction, WireOptions));
         }
 
-        var catalogContext = $"{systemPrompt}\n\n## Fiktív katalógus\n{catalog.GetCatalog()}";
-        var response = await llmClient.ChatAsync(prompt.ToDto(catalogContext), cancellationToken);
-        return response.ToDto();
+        if (extraction.Issues.Any(issue => issue is not { Code: "unsupportedCondition", Kind: ExtractionConditionKind.Required, Field: not null }))
+        {
+            return new ChatResponseDto("A keresési feltételek nem egyértelműek. Pontosítsd, milyen terméket keresel.");
+        }
+
+        if (products.Count == 0)
+        {
+            return new ChatResponseDto("A fiktív katalógusban nincs megfelelő termék.\nTALÁLAT: NINCS");
+        }
+
+        var details = products.Select(product =>
+            $"- {product.ProductId} · {product.Brand} {product.Audience} {product.ProductType} · {product.Color} · {product.Size}");
+        var ids = string.Join(", ", products.Select(product => product.ProductId));
+        return new ChatResponseDto($"Fiktív katalógus találatai\n{string.Join('\n', details)}\nTALÁLAT: {ids}");
     }
 }

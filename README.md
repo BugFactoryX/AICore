@@ -40,18 +40,21 @@ The current API runs one active chat module against one model connection. The in
 
 ## Architecture
 
-The ASP.NET Core API wires together application logic, runtime settings, and provider adapters. Common contains shared contracts and localization resources.
+The ASP.NET Core API wires together application logic, runtime settings, and infrastructure adapters. Common contains shared contracts and localization resources.
 
 ```mermaid
 flowchart TB
     accTitle: IACore architecture
-    accDescr: The console uses the API over REST and SignalR. The API composes the application and Ollama adapter. The application uses Domain and Common, and the hosts load runtime JSON.
+    accDescr: The console uses the API over REST and SignalR. The API composes the application, Ollama adapter, and Elasticsearch adapter. The application uses Domain and Common, and the hosts load runtime JSON.
     Console["Console client"] -->|REST and SignalR| API["Presentation · ASP.NET Core API"]
     Config["Configuration · Runtime JSON"] -.->|loaded by| Console
     Config -.->|loaded by| API
     Console -.->|uses| Common["Common · Contracts and localization"]
     API --> App["Application · Chat and modules"]
     API -->|registers| Infra["Infrastructure · LLM adapters"]
+    API -->|registers| Search["Infrastructure · Elasticsearch adapter"]
+    Search -->|implements IClothingProductSearch| App
+    Search -->|catalog queries| Catalog["Elasticsearch"]
     App --> Domain["Domain · ChatPrompt"]
     App -.->|uses chat contracts| Common
     Infra -->|implements ILLMClient| App
@@ -68,7 +71,7 @@ The console reads active-module metadata over REST at startup. Each chat invocat
 %%{init: {"sequence": {"diagramMarginX": 12, "width": 82, "height": 42, "actorMargin": 15, "messageMargin": 24, "mirrorActors": false}}}%%
 sequenceDiagram
     accTitle: Chat request and response
-    accDescr: A user prompt travels from the console through SignalR and the configured module to Ollama. The generated text returns through the same layers to the console.
+    accDescr: A user prompt travels through SignalR to the clothing module. Ollama extracts search conditions, Elasticsearch finds matching products, and the API returns the result.
     participant User
     participant Console
     participant Hub as SignalR<br/>ChatHub
@@ -77,16 +80,20 @@ sequenceDiagram
     participant Module as Clothing<br/>SearchModule
     participant Client as ILLMClient<br/>OllamaClient
     participant Ollama
+    participant Search as Elasticsearch
     User->>Console: Prompt
     Console->>Hub: Chat
     Hub->>Feature: ExecuteAsync
     Feature->>Orch: ChatPrompt
     Orch->>Module: IChatModule<br/>ExecuteAsync
-    Note over Orch,Module: System prompt<br/>+ demo catalogue
+    Module->>Search: Catalog field values
+    Search-->>Module: Facets
     Module->>Client: ChatAsync
     Client->>Ollama: POST /api/chat
     Ollama-->>Client: Model text
-    Client-->>Module: LLM result
+    Client-->>Module: Extracted conditions
+    Module->>Search: Validated search conditions
+    Search-->>Module: Matching products
     Module-->>Orch: Response
     Orch-->>Feature: Response
     Feature-->>Hub: Response
@@ -107,7 +114,7 @@ The [provider guide](docs/ai/llm-providers.md) details the active Ollama path an
 
 ## AI Modules
 
-[Clothing Search](docs/ai/modules.md#clothing-search) is the included demo. Ordinary chat uses a small fictional clothing catalogue and a packaged system prompt. The `/extract <request>` command returns a versioned extraction result and computes matching catalog IDs in the application. The [module guide](docs/ai/modules.md) describes the two modes and extension points.
+[Clothing Search](docs/ai/modules.md#clothing-search) is the included demo. Both chat modes use the model to extract search conditions and Elasticsearch to find matching fictional products. `/extract <request>` returns a versioned extraction result with the matching IDs. The [module guide](docs/ai/modules.md) describes the two modes and extension points.
 
 ## Technology Stack
 
@@ -162,19 +169,25 @@ IACore/
    dotnet build IACore.sln -c Release
    ```
 
-5. Start the API. The supplied configuration binds to `http://127.0.0.1:5000`.
+5. Confirm the [local Elasticsearch endpoint](docs/configuration.md#elasticsearch-clothing-catalog) is running and [import the demo catalog](docs/getting-started.md#import-the-clothing-catalog).
+
+   ```sh
+   dotnet Presentation/IACore.API/bin/Release/net10.0/IACore.API.dll --import-clothing-catalog Tools/IACore.Configurations/Data/clothing-products.json
+   ```
+
+6. Start the API at `http://127.0.0.1:5000`.
 
    ```sh
    dotnet run --project Presentation/IACore.API -c Release --no-build
    ```
 
-6. From a second terminal at the repository root, start the console.
+7. From a second terminal at the repository root, start the console.
 
    ```sh
    dotnet run --project Tools/IACore.Console -c Release --no-build
    ```
 
-7. Select **Beszélgetés** (Chat) and enter the example below. The matching fictional catalogue item is `DEMO-01`.
+8. Select **Beszélgetés** (Chat) and enter the example below. The matching fictional catalogue item is `DEMO-01`.
 
    ```text
    Fekete férfi Nike pólót keresek XL méretben.
@@ -186,7 +199,7 @@ See [Getting Started](docs/getting-started.md) for publishing, endpoint checks, 
 
 | File | Responsibility |
 | --- | --- |
-| [`appsettings.json`](Tools/IACore.Configurations/Configurations/appsettings.json) | Shared local API address and culture. |
+| [`appsettings.json`](Tools/IACore.Configurations/Configurations/appsettings.json) | Shared local API address and culture, plus the API's Elasticsearch settings. |
 | [`active-modules.json`](Tools/IACore.Configurations/Configurations/active-modules.json) | The API's active chat module and its connection ID. |
 | [`llm-connections.json`](Tools/IACore.Configurations/Configurations/llm-connections.json) | Backend provider endpoints, model IDs, and connection options. |
 

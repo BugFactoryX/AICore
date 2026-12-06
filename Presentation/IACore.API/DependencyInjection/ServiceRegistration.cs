@@ -4,6 +4,7 @@ internal static class ServiceRegistration
 {
     private const string OllamaProvider = "Ollama";
     private const string NoAuthentication = "None";
+    private const string ClothingIndexPrefix = "iacore-";
 
     public static void Register(WebApplicationBuilder builder, IConfiguration appConfiguration)
     {
@@ -15,6 +16,7 @@ internal static class ServiceRegistration
         services.AddOptions<LocalizationSettings>()
             .Bind(appConfiguration.GetSection(LocalizationSettings.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
+        RegisterElasticsearch(services, appConfiguration);
         services.AddOptions<List<LlmConnectionConfiguration>>()
             .Configure(connections => ReadConfiguration("llm-connections.json", LlmConnectionConfiguration.SectionName, HasConnectionsShape)
                 .GetRequiredSection(LlmConnectionConfiguration.SectionName)
@@ -78,7 +80,6 @@ internal static class ServiceRegistration
             client.BaseAddress = endpoint.AbsoluteUri.EndsWith('/') ? endpoint : new Uri($"{endpoint.AbsoluteUri}/");
             client.Timeout = TimeSpan.FromSeconds(connection.TimeoutSeconds!.Value);
         }).RemoveAllLoggers();
-        services.AddTransient<ClothingCatalog>();
         services.AddKeyedTransient<IChatModule, ClothingSearchModule>(ClothingSearchModule.ModuleId.ToUpperInvariant());
         services.AddTransient(provider => new PromptOrchestrator(provider.GetKeyedServices<IChatModule>(KeyedService.AnyKey),
             provider.GetRequiredService<IOptionsMonitor<ActiveModulesConfiguration>>().CurrentValue));
@@ -86,6 +87,41 @@ internal static class ServiceRegistration
         services.AddControllers();
         services.AddSignalR(options => options.EnableDetailedErrors = false);
         services.AddOpenApi();
+    }
+
+    private static void RegisterElasticsearch(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<ElasticsearchSettings>()
+            .Bind(configuration.GetRequiredSection(ElasticsearchSettings.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+            .Validate(settings => settings.Endpoint is { IsAbsoluteUri: true } endpoint && endpoint is
+                { IsLoopback: true, Scheme: "http" or "https", Port: > 0, AbsolutePath: "/", UserInfo: "", Query: "", Fragment: "" },
+                "Elasticsearch:Endpoint must be an absolute loopback HTTP(S) address without credentials or a path.")
+            .Validate(settings => settings.AuthenticationType == NoAuthentication,
+                "Elasticsearch:AuthenticationType must be None for the local clothing index.")
+            .Validate(settings => settings.RequestTimeoutSeconds is > 0 and <= int.MaxValue / 1000,
+                "Elasticsearch:RequestTimeoutSeconds must be positive and within the HTTP client limit.")
+            .Validate(settings => settings.Indices is { ClothingProducts: { Length: <= 255 } index }
+                && index.Length > ClothingIndexPrefix.Length && index.StartsWith(ClothingIndexPrefix, StringComparison.Ordinal)
+                && index.All(character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character) || character == '-'),
+                "Elasticsearch:Indices:ClothingProducts must be a concrete lowercase iacore-* index name.")
+            .ValidateOnStart();
+        services.AddSingleton(provider =>
+        {
+            var settings = provider.GetRequiredService<IOptions<ElasticsearchSettings>>().Value;
+            var endpoint = settings.Endpoint ?? throw new InvalidOperationException("The Elasticsearch endpoint is missing.");
+            return new ElasticsearchClient(new ElasticsearchClientSettings(endpoint)
+                .DisableAutomaticProxyDetection(true)
+                .MaximumRetries(0)
+                .RequestTimeout(TimeSpan.FromSeconds(settings.RequestTimeoutSeconds)));
+        });
+        services.AddSingleton<IClothingProductSearch>(provider =>
+        {
+            var settings = provider.GetRequiredService<IOptions<ElasticsearchSettings>>().Value;
+            return new ClothingProductSearch(provider.GetRequiredService<ElasticsearchClient>(),
+                settings.Indices.ClothingProducts, settings.Enabled);
+        });
+        services.AddSingleton(provider => new ClothingCatalogImporter(provider.GetRequiredService<ElasticsearchClient>(),
+            provider.GetRequiredService<IOptions<ElasticsearchSettings>>().Value.Indices.ClothingProducts));
     }
 
     private static bool ValidateActiveModules(ActiveModulesConfiguration configuration, IServiceProviderIsKeyedService modules,

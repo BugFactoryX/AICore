@@ -2,6 +2,24 @@
 
 Use the [Quick Start](../README.md#quick-start) to build the solution and run the first chat from a checkout. This guide covers Release publishing and local verification.
 
+## Import the clothing catalog
+
+With the [local Elasticsearch endpoint](configuration.md#elasticsearch-clothing-catalog) running, build Release and run the import command from the repository root.
+
+```sh
+dotnet Presentation/IACore.API/bin/Release/net10.0/IACore.API.dll --import-clothing-catalog Tools/IACore.Configurations/Data/clothing-products.json
+```
+
+The command reads the [versioned product array](../Tools/IACore.Configurations/Data/clothing-products.json), creates the configured index if needed, verifies the mapping, and creates missing documents in one bulk request. Repeating the command preserves existing documents with the same IDs. The input file stays separate from the packaged runtime settings. A published API accepts the same switch with the path to the catalog file.
+
+Verify the mapping and documents at the default endpoint. A newly populated index has five demo products.
+
+```sh
+curl -fsS http://localhost:9200/iacore-clothing-products-v1/_mapping
+curl -fsS http://localhost:9200/iacore-clothing-products-v1/_count
+curl -fsS 'http://localhost:9200/iacore-clothing-products-v1/_search?filter_path=hits.hits._id'
+```
+
 ## Publish and run
 
 From the repository root, publish the API and console.
@@ -48,7 +66,7 @@ To check localization, set `Localization.DefaultCulture` in the console output c
 | Build cannot restore packages | Check access to nuget.org. [NuGet.Config](../NuGet.Config) maps the required package families, and [Directory.Packages.props](../Directory.Packages.props) pins their versions through Central Package Management. |
 | API stops during startup | Check the packaged JSON files and startup output. The API validates its loopback address, the active module, and the selected connection before listening. |
 | Console cannot reach the API | Check the health endpoint and confirm both hosts use the same `Api.BaseUrl`. |
-| Metadata works but chat fails | Confirm Ollama is running at the selected connection's endpoint and that its `ModelId` appears in `ollama list`. Check the [chat error codes](api-reference.md#errors-and-cancellation). |
+| Metadata works but chat fails | Confirm Elasticsearch is reachable and the [catalog import](#import-the-clothing-catalog) succeeded for the configured index. Verify that Ollama is running and that the configured `ModelId` appears in `ollama list`. Check the [chat error codes](api-reference.md#errors-and-cancellation). |
 
 ## Benchmark the chat path
 

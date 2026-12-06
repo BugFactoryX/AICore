@@ -1,19 +1,19 @@
-using System.Globalization;
-using System.Text;
-using IACore.API.DependencyInjection;
-using IACore.API.Hubs;
-using IACore.Localization.Resources;
-using Microsoft.AspNetCore.HttpLogging;
-using Microsoft.Extensions.Logging;
-
 Console.OutputEncoding = Encoding.UTF8;
+
+const string importCommand = "--import-clothing-catalog";
+var importCatalog = args.Length > 0 && args[0] == importCommand;
+if (importCatalog && (args.Length != 2 || string.IsNullOrWhiteSpace(args[1])))
+{
+    Console.Error.WriteLine($"Usage: IACore.API {importCommand} <catalog-json-path>");
+    return 1;
+}
 
 try
 {
     var configuration = AppSettings.Load();
     var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     {
-        Args = args,
+        Args = importCatalog ? [] : args,
         ContentRootPath = AppContext.BaseDirectory
     });
     builder.Services.PostConfigure<LoggerFilterOptions>(options =>
@@ -43,6 +43,16 @@ try
     ServiceRegistration.Register(builder, configuration);
 
     await using var app = builder.Build();
+    if (importCatalog)
+    {
+        if (!app.Services.GetRequiredService<IOptions<ElasticsearchSettings>>().Value.Enabled)
+        {
+            throw new InvalidOperationException("Elasticsearch clothing catalog import is disabled.");
+        }
+
+        return await ImportClothingCatalogAsync(app.Services.GetRequiredService<ClothingCatalogImporter>(), args[1]);
+    }
+
     var localization = app.Services.GetRequiredService<IOptionsMonitor<LocalizationSettings>>().CurrentValue;
     try
     {
@@ -71,8 +81,54 @@ catch (ActiveModulesConfigurationException exception)
     return 1;
 }
 catch (Exception exception) when (exception is InvalidOperationException or IOException or InvalidDataException
-    or UnauthorizedAccessException or OptionsValidationException)
+    or UnauthorizedAccessException or OptionsValidationException or HttpRequestException or TimeoutException)
 {
-    Console.Error.WriteLine(Messages.Get(LocalizationKeys.ApiStartupFailed, exception.Message));
+    Console.Error.WriteLine(importCatalog
+        ? $"Clothing catalog import failed. {exception.Message}"
+        : Messages.Get(LocalizationKeys.ApiStartupFailed, exception.Message));
     return 1;
+}
+
+static async Task<int> ImportClothingCatalogAsync(ClothingCatalogImporter importer, string path)
+{
+    using var cancellation = new CancellationTokenSource();
+    ConsoleCancelEventHandler cancelImport = (_, command) =>
+    {
+        command.Cancel = true;
+        cancellation.Cancel();
+    };
+    Console.CancelKeyPress += cancelImport;
+    try
+    {
+        var json = new JsonSerializerOptions(JsonSerializerOptions.Strict) { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        ClothingProduct[] products;
+        await using (var catalogFile = File.Open(path, new FileStreamOptions
+        {
+            Mode = FileMode.Open,
+            Access = FileAccess.Read,
+            Share = FileShare.Read,
+            Options = FileOptions.Asynchronous
+        }))
+        {
+            products = await JsonSerializer.DeserializeAsync<ClothingProduct[]>(catalogFile, json, cancellation.Token)
+                ?? throw new InvalidDataException("The clothing catalog must be a JSON array of products.");
+        }
+
+        await importer.ImportAsync(products, cancellation.Token);
+        Console.WriteLine("Clothing catalog import completed.");
+        return 0;
+    }
+    catch (JsonException)
+    {
+        Console.Error.WriteLine("The clothing catalog contains invalid product JSON.");
+        return 1;
+    }
+    catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+    {
+        return 130;
+    }
+    finally
+    {
+        Console.CancelKeyPress -= cancelImport;
+    }
 }

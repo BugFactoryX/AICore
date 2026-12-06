@@ -1,5 +1,6 @@
 global using System;
 global using System.Collections.Generic;
+global using System.Diagnostics.CodeAnalysis;
 global using System.Globalization;
 global using System.IO;
 global using System.Linq;
@@ -12,7 +13,6 @@ global using IACore.Contracts.Models.Extraction;
 global using IACore.Domain.Models;
 global using IACore.Modules.Abstractions;
 global using IACore.Modules.Configurations;
-global using IACore.Modules.Mappers;
 global using IACore.Modules.Models;
 global using IACore.Modules.Modules.ClothingSearch.Catalog;
 global using IACore.Modules.Modules.ClothingSearch.Extraction;

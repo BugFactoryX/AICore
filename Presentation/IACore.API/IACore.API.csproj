@@ -8,6 +8,7 @@
     <ProjectReference Include="../../Application/IACore.Modules/IACore.Modules.csproj" />
     <ProjectReference Include="../../Common/IACore.Contracts/IACore.Contracts.csproj" />
     <ProjectReference Include="../../Common/IACore.Localization/IACore.Localization.csproj" />
+    <ProjectReference Include="../../Infrastructure/IACore.Elasticsearch/IACore.Elasticsearch.csproj" />
     <ProjectReference Include="../../Infrastructure/IACore.LLMClients/IACore.LLMClients.csproj" />
     <ProjectReference Include="../../Tools/IACore.Configurations/IACore.Configurations.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />

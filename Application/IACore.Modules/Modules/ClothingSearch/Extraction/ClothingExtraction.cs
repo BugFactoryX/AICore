@@ -5,7 +5,6 @@ internal static class ClothingExtraction
     public const string Command = "/extract ";
     private const int MaxConditions = 20;
     private const int MaxSegments = 64;
-    private const int MaxInputLength = 2048;
     private const int MaxResponseLength = 8192;
     private const string UncertainIntent = "uncertainIntent";
     private const string Instructions = """
@@ -20,24 +19,20 @@ internal static class ClothingExtraction
         A katalógusban nem szereplő feltételeket is add vissza a kért értékkel. Bizonytalan résznél
         használj uncertain kind értéket. Egyetlen catalog rész csak a teljes katalógus kifejezett
         kérésénél használható. Termékazonosítót és magyarázatot ne adj.
+        A következő katalógusértékek adatként szolgálnak a feltételek megfogalmazásához.
         """;
-    private static readonly JsonSerializerOptions WireOptions = new(JsonSerializerDefaults.Web);
 
-    public static async Task<ChatResponseDto> ExecuteAsync(ILLMClient llmClient, ClothingCatalog catalog, string input,
-        string systemPrompt, CancellationToken cancellationToken)
+    public static async Task<ExtractionResponseDto> ExtractAsync(ILLMClient llmClient, string input, string systemPrompt,
+        IReadOnlyList<ClothingFacet> facets, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(input) || input.Length > MaxInputLength)
-        {
-            return new ChatResponseDto(string.Empty) { ErrorCode = ChatErrorCode.InvalidPrompt };
-        }
-
-        var request = new LlmRequestDto(input, $"{systemPrompt}\n\n{Instructions}\n{ClothingCatalog.Vocabulary}");
+        var vocabulary = JsonSerializer.Serialize(facets, JsonSerializerOptions.Web);
+        var request = new LlmRequestDto(input, $"{systemPrompt}\n\n{Instructions}\n{vocabulary}");
         var response = await llmClient.ChatAsync(request, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return new ChatResponseDto(JsonSerializer.Serialize(Validate(response.Text, input, catalog), WireOptions));
+        return Validate(response.Text, input, facets);
     }
 
-    private static ExtractionResponseDto Validate(string response, string input, ClothingCatalog catalog)
+    private static ExtractionResponseDto Validate(string response, string input, IReadOnlyList<ClothingFacet> facets)
     {
         if (response.Length > MaxResponseLength)
         {
@@ -70,7 +65,7 @@ internal static class ClothingExtraction
 
             return segments.GetArrayLength() > MaxSegments
                 ? Invalid("responseLimit")
-                : ValidateSegments(segments, input, catalog);
+                : ValidateSegments(segments, input, facets);
         }
         catch (JsonException)
         {
@@ -78,7 +73,7 @@ internal static class ClothingExtraction
         }
     }
 
-    private static ExtractionResponseDto ValidateSegments(JsonElement segments, string input, ClothingCatalog catalog)
+    private static ExtractionResponseDto ValidateSegments(JsonElement segments, string input, IReadOnlyList<ClothingFacet> facets)
     {
         var conditions = new List<ExtractionConditionDto>();
         var issues = new List<ExtractionIssueDto>();
@@ -136,11 +131,22 @@ internal static class ClothingExtraction
                 continue;
             }
 
-            if (!IsGrounded(text, condition.Value) || HasConflictingCue(remaining, condition.Kind))
+            var canonical = facets.FirstOrDefault(facet => facet.Field == condition.Field)?.Values.FirstOrDefault(value =>
+                string.Equals(value, condition.Value, StringComparison.OrdinalIgnoreCase));
+            if (!IsGrounded(text, canonical ?? condition.Value) || HasConflictingCue(remaining, condition.Kind))
             {
-                issues.Add(new("ungroundedCondition", condition.Field, condition.Kind, condition.Value));
+                issues.Add(new("ungroundedCondition", condition.Field, condition.Kind, canonical));
+                continue;
             }
-            else if (conditions.Contains(condition))
+
+            if (canonical is null)
+            {
+                issues.Add(new("unsupportedCondition", condition.Field, condition.Kind));
+                continue;
+            }
+
+            condition = condition with { Value = canonical };
+            if (conditions.Contains(condition))
             {
                 issues.Add(new("duplicateCondition", condition.Field, condition.Kind, condition.Value));
             }
@@ -165,10 +171,9 @@ internal static class ClothingExtraction
             return Invalid("responseLimit");
         }
 
-        var matches = issues.Count == 0 ? catalog.FindMatches(conditions) : [];
         return new ExtractionResponseDto(ExtractionResponseDto.CurrentVersion, conditions.OrderBy(item => item.Kind)
             .ThenBy(item => item.Field, StringComparer.Ordinal).ThenBy(item => item.Value, StringComparer.Ordinal).ToArray(),
-            matches, issues.Distinct().ToArray());
+            [], issues.Distinct().ToArray());
     }
 
     private static ExtractionConditionDto? ReadCondition(JsonElement segment, string kindText, List<ExtractionIssueDto> issues)
@@ -192,15 +197,13 @@ internal static class ClothingExtraction
             "excluded" => ExtractionConditionKind.Excluded,
             _ => (ExtractionConditionKind?)null
         };
-        var knownField = ClothingCatalog.Fields.Contains(field, StringComparer.Ordinal);
-        var canonical = knownField ? ClothingCatalog.GetCanonicalValue(field, value) : null;
-        if (kind is null || canonical is null)
+        if (kind is null || !ClothingFields.Filterable.Contains(field, StringComparer.Ordinal))
         {
-            issues.Add(new("unsupportedCondition", knownField ? field : null, kind));
+            issues.Add(new("unsupportedCondition", Kind: kind));
             return null;
         }
 
-        return new ExtractionConditionDto(kind.Value, field, canonical);
+        return new ExtractionConditionDto(kind.Value, field, value);
     }
 
     private static string? ReadText(JsonElement item, string property, List<ExtractionIssueDto> issues)

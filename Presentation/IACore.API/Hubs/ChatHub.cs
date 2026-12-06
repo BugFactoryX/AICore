@@ -19,7 +19,8 @@ public sealed class ChatHub(ChatFeature chatFeature) : Hub
         {
             return new ChatResponseDto(string.Empty) { ErrorCode = ChatErrorCode.InvalidPrompt };
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when ((exception is OperationCanceledException or TimeoutException)
+            && !cancellationToken.IsCancellationRequested)
         {
             return new ChatResponseDto(string.Empty) { ErrorCode = ChatErrorCode.ProviderTimeout };
         }

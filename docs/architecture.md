@@ -8,26 +8,27 @@ The last column lists direct solution project references. Each name is prefixed 
 
 | Project | Responsibility | References |
 | --- | --- | --- |
-| [`API`](../Presentation/IACore.API/) | REST controllers, SignalR hub, and dependency injection | BusinessLogic, Modules, Contracts, Localization, LLMClients, Configurations |
+| [`API`](../Presentation/IACore.API/) | REST controllers, SignalR hub, and dependency injection | BusinessLogic, Modules, Contracts, Localization, Elasticsearch, LLMClients, Configurations |
 | [`BusinessLogic`](../Application/IACore.BusinessLogic/) | Maps chat requests into the domain and invokes the orchestrator | Modules, Contracts, Domain |
-| [`Modules`](../Application/IACore.Modules/) | Owns module and LLM interfaces, orchestration, and the Clothing Search catalog and extraction logic | Contracts, Domain |
+| [`Modules`](../Application/IACore.Modules/) | Owns module and LLM interfaces, orchestration, and the Clothing Search extraction and search contracts | Contracts, Domain |
 | [`Domain`](../Domain/IACore.Domain/) | Owns `ChatPrompt` and rejects blank prompt text | None |
 | [`LLMClients`](../Infrastructure/IACore.LLMClients/) | Implements provider adapters and contains the ChatGPT authentication components | Modules |
+| [`Elasticsearch`](../Infrastructure/IACore.Elasticsearch/) | Implements clothing search, facets, and explicit catalog import using the shared Elastic client | Modules |
 | [`Contracts`](../Common/IACore.Contracts/) | Shares REST and hub routes, DTOs, chat error codes, and the versioned extraction result | None |
 | [`Localization`](../Common/IACore.Localization/) | Provides neutral English and translated RESX resources | None |
-| [`Configurations`](../Tools/IACore.Configurations/) | Owns runtime JSON, its shared loader, and API and culture settings | None |
+| [`Configurations`](../Tools/IACore.Configurations/) | Owns runtime JSON, its shared loader, and typed runtime settings | None |
 | [`Console`](../Tools/IACore.Console/) | Interactive client that discovers the active module and invokes chat | Contracts, Localization, Configurations |
 | [`Benchmark`](../Tools/IACore.Benchmark/) | Benchmark CLI, workload runner, scoring, and reporting | Contracts, Configurations |
 | [`MCP`](../Tools/IACore.MCP/) | stdio tool adapter for the benchmark service | Benchmark |
 
-Infrastructure implements `ILLMClient` from Application. The API references both projects so its [composition root](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) can bind that interface to `OllamaClient`. Console and Benchmark share DTOs with the API and use HTTP and SignalR to communicate across the process boundary.
+The API [composition root](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) binds `ILLMClient` to `OllamaClient` and `IClothingProductSearch` to `ClothingProductSearch`. The explicit [catalog import command](getting-started.md#import-the-clothing-catalog) uses the same Elastic client registration. Console and Benchmark share DTOs with the API and use HTTP and SignalR to communicate across the process boundary.
 
 ## Startup and request execution
 
 1. The API loads the shared settings, validates the module and connection files, and resolves the active module and its connection. The same selection supplies the metadata endpoint and the chat execution path.
 2. The console reads the selected module, provider, and model from the API when it opens its menu. The chat request carries prompt text. The API's startup selection controls where it is routed.
 3. `ChatFeature` maps the request to `ChatPrompt`. `PromptOrchestrator` resolves the configured implementation by ID and delegates to it through `IChatModule`.
-4. The module supplies task context to `ILLMClient`. The provider adapter maps to the external request format, obtains the model text, and returns it for mapping to the shared chat response.
+4. Clothing Search reads catalog field values from Elasticsearch and supplies them to `ILLMClient`. The module validates the extracted conditions, sends them to the search adapter, and formats the hits for ordinary chat or `/extract`.
 
 The API handles transport-level failures and supplies the connection-abort token. See the [API reference](api-reference.md) for wire contracts, the [module guide](ai/modules.md) for prompt composition, and the [provider guide](ai/llm-providers.md) for adapter behavior.
 
