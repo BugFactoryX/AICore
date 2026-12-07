@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../Application/AICore.Modules/AICore.Modules.csproj" />
+    <PackageReference Include="Elastic.Clients.Elasticsearch" />
+  </ItemGroup>
+</Project>

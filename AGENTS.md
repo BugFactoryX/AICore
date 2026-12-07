@@ -1,20 +1,39 @@
-# IACore agent instructions
+# AICore agent instructions
 
-These rules apply throughout the repository. Read the [Engineering Guidelines](docs/engineering-guidelines.md) before editing. Use the [project map](docs/architecture.md#project-dependencies) and [configuration inventory](docs/configuration.md#file-locations) to locate owners, and the [README](README.md) for build and run commands. Follow applicable directory instructions. They may add local requirements and must preserve the repository-wide HARD rules.
+AICore orchestrates task-specific AI modules through a shared ASP.NET Core API. Keep dependencies inward, business decisions in Domain or Application, provider details in Infrastructure, and communication across layers on typed contracts. The API composition root wires the adapters. Use the [project map](docs/architecture.md#project-dependencies), [configuration inventory](docs/configuration.md#file-locations), and [README](README.md) to locate owners and commands.
 
-For changes to the MCP host, benchmark runners, or their public contracts and fixtures, apply the [MCP and Benchmark rules](docs/engineering-guidelines.md#mcp-and-benchmark).
+## Rule precedence
 
-For prompt optimization and extraction regressions, use the available IACore MCP benchmark tools and follow [MCP usage](docs/engineering-guidelines.md#mcp-usage). Reuse saved evidence for read-only work and obtain approval before live runs.
+Apply the following order within the repository, subject to the permissions and instructions of the execution environment.
 
-For project layout and folder decisions, apply the [Project Structure & Folder Organization rules](docs/engineering-guidelines.md#project-structure--folder-organization).
+1. Technically enforced constraints, including permissions and implemented checks.
+2. Repository [HARD rules](#hard-rules) and [STOP_REQUIRED](#stop_required).
+3. Approved architecture, dependency boundaries, and public contracts.
+4. Mandatory engineering rules in the [Engineering Guidelines](docs/engineering-guidelines.md).
+5. Applicable local module or directory instructions.
+6. Task-specific requirements within the authorized scope.
+7. Nonbinding development preferences.
 
-For C# implementation and review, apply the [Async & Cancellation rules](docs/engineering-guidelines.md#async--cancellation-management) and [GlobalUsings rules](docs/engineering-guidelines.md#global-usings), including their approval and verification requirements.
+Apply compatible requirements together. Follow applicable directory instructions. Local instructions and task requirements can add constraints. An exception requires the authorization specified by the governing rule. Use [STOP_REQUIRED](#stop_required) for unresolved conflicts.
 
-For collection changes and reviews anywhere in the repository, apply the [Collection Management & Code Simplicity rules](docs/engineering-guidelines.md#collection-management--code-simplicity), including the `COLL-007` review checklist.
+## Task routing
 
-For C# implementation and review, apply the [Strong Typing & Magic Values rules](docs/engineering-guidelines.md#strong-typing--magic-values), including the `TYPE-008` review checklist.
+Read this file first. Before changing or reviewing anything, identify the affected components, read the applicable sections below, and follow references that apply to the change. Apply [GOV] and the [verification requirements][verification] throughout. Include cross-cutting architecture, security, and contract rules whenever the task affects those boundaries. A task may need multiple rows.
 
-Apply the [Options rules](docs/engineering-guidelines.md#configuration-hard-rules) to JSON configuration models and [ELASTIC-001](docs/engineering-guidelines.md#elasticsearch) to catalog and index changes.
+| Task | Required reading |
+| --- | --- |
+| C# implementation | [METHOD], [TYPE], [USING], [NULL], [ASYNC], [COLL] |
+| Architecture | [ARCH], [STRUCT], [DTO], [MAP], [REF] |
+| Configuration | [CONFIG], [SEC], [REF] |
+| LLM provider | [CLIENT], [ASYNC], [DTO], [MAP], [SEC] |
+| Elasticsearch or catalog | [ELASTIC], [CONFIG], [CLIENT], [ASYNC], [SEC] |
+| MCP | [MCP], [BENCH] when the tool exposes benchmark behavior, and the rules for affected contracts, fixtures, and side effects |
+| Benchmark | [BENCH], [MCP] when the change affects the tool surface, and the rules for affected execution, contracts, fixtures, and data |
+| Structural refactoring or renaming | [STRUCT], [ARCH], [REF] |
+| Code review | [Verification and review][verification] and every rule group affected by the change, including the applicable `COLL-007` and `TYPE-008` checklists |
+| Documentation | [GOV], [REF], and the technical rules the documentation describes |
+
+For prompt optimization and extraction regressions, use the available AICore MCP benchmark tools under [MCP usage](docs/engineering-guidelines.md#mcp-usage). Reuse saved evidence for read-only work and obtain approval before live runs.
 
 ## HARD rules
 
@@ -36,3 +55,23 @@ Pause the affected action and request a developer decision when:
 - The action involves production credentials or an irreversible operation. Obtain explicit developer authorization before proceeding with such an action.
 
 State which action is blocked and why. Continue independent work within the approved scope.
+
+[GOV]: docs/engineering-guidelines.md#development-governance
+[METHOD]: docs/engineering-guidelines.md#c-coding-standards
+[TYPE]: docs/engineering-guidelines.md#strong-typing--magic-values
+[USING]: docs/engineering-guidelines.md#global-usings
+[NULL]: docs/engineering-guidelines.md#nullable-and-default-values
+[ASYNC]: docs/engineering-guidelines.md#async--cancellation-management
+[COLL]: docs/engineering-guidelines.md#collection-management--code-simplicity
+[ARCH]: docs/engineering-guidelines.md#clean-architecture
+[STRUCT]: docs/engineering-guidelines.md#project-structure--folder-organization
+[DTO]: docs/engineering-guidelines.md#data-contracts
+[MAP]: docs/engineering-guidelines.md#mapping
+[REF]: docs/engineering-guidelines.md#structural-changes--reference-integrity
+[CONFIG]: docs/engineering-guidelines.md#configuration-hard-rules
+[SEC]: docs/engineering-guidelines.md#security-credentials--ai-data-governance
+[CLIENT]: docs/engineering-guidelines.md#external-clients
+[ELASTIC]: docs/engineering-guidelines.md#elasticsearch
+[MCP]: docs/engineering-guidelines.md#mcp-tools
+[BENCH]: docs/engineering-guidelines.md#benchmark-runs
+[verification]: docs/engineering-guidelines.md#verification-and-review

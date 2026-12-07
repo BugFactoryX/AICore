@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Application/AICore.BusinessLogic/AICore.BusinessLogic.csproj" />
+    <ProjectReference Include="../../Application/AICore.Modules/AICore.Modules.csproj" />
+    <ProjectReference Include="../../Common/AICore.Configurations/AICore.Configurations.csproj" />
+    <ProjectReference Include="../../Common/AICore.Contracts/AICore.Contracts.csproj" />
+    <ProjectReference Include="../../Common/AICore.Localization/AICore.Localization.csproj" />
+    <ProjectReference Include="../../Infrastructure/AICore.Elasticsearch/AICore.Elasticsearch.csproj" />
+    <ProjectReference Include="../../Infrastructure/AICore.LLMClients/AICore.LLMClients.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../Common/AICore.Configurations/Configurations/active-modules.json;
+                      ../../Common/AICore.Configurations/Configurations/llm-connections.json"
+             Link="Configurations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

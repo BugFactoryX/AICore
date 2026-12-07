@@ -2,7 +2,7 @@
 
 ## File locations
 
-[`Common/IACore.Configurations/Configurations/`](../Common/IACore.Configurations/Configurations/) holds the runtime JSON. The [Configurations project](../Common/IACore.Configurations/IACore.Configurations.csproj) copies `appsettings.json` to `Configurations/` in build and publish outputs for API, Console, and Benchmark. MCP receives the same file through its Benchmark reference. The [API project](../Presentation/IACore.API/IACore.API.csproj) also links and copies `active-modules.json` and `llm-connections.json` into its output `Configurations/` directory.
+[`Common/AICore.Configurations/Configurations/`](../Common/AICore.Configurations/Configurations/) holds the runtime JSON. The [Configurations project](../Common/AICore.Configurations/AICore.Configurations.csproj) copies `appsettings.json` to `Configurations/` in build and publish outputs for API, Console, and Benchmark. MCP receives the same file through its Benchmark reference. The [API project](../Presentation/AICore.API/AICore.API.csproj) also links and copies `active-modules.json` and `llm-connections.json` into its output `Configurations/` directory.
 
 | File | Loaded by | Typed settings |
 | --- | --- | --- |
@@ -11,9 +11,9 @@
 | `llm-connections.json` | API | A list of `LlmConnectionOptions` under `LLMConnections` |
 | `Benchmarks/Profiles/*.json` | Benchmark CLI, MCP | `BenchmarkOptions` under `BenchmarkProfile` |
 
-[`AppSettings.Load()`](../Common/IACore.Configurations/AppSettings.cs) reads shared settings relative to `AppContext.BaseDirectory`. The [API composition root](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) loads the backend files from the same directory. The loaders check the JSON structure and reject duplicate properties. Direct bindings use the owning type's `SectionName`. Nested `Chat` and `Indices` models bind through their parent. The Benchmark loader reads packaged profiles separately from host settings.
+[`AppSettings.Load()`](../Common/AICore.Configurations/AppSettings.cs) reads shared settings relative to `AppContext.BaseDirectory`. The [API composition root](../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) loads the backend files from the same directory. The loaders check the JSON structure and reject duplicate properties. Direct bindings use the owning type's `SectionName`. Nested `Chat` and `Indices` models bind through their parent. The Benchmark loader reads packaged profiles separately from host settings.
 
-The [sample catalog](../Common/IACore.Configurations/Data/clothing-products.json) stays in `Data/` in the checkout. Pass its path explicitly to the import command when preparing a local Elasticsearch catalog.
+The [sample catalog](../Common/AICore.Configurations/Data/clothing-products.json) stays in `Data/` in the checkout. Pass its path explicitly to the import command when preparing a local Elasticsearch catalog.
 
 For a source checkout, edit the owning JSON and rebuild to copy it to the output. For a published host, update its packaged JSON and restart the relevant process. Update the shared API address in every host copy that needs to communicate with it.
 
@@ -24,7 +24,7 @@ For a source checkout, edit the owning JSON and rebuild to copy it to the output
 | `Api.BaseUrl` | Required absolute HTTP loopback URL with a positive port and no credentials, query, fragment, or path beyond `/`. Ships as `http://127.0.0.1:5000`. |
 | `Localization.DefaultCulture` | A valid .NET culture. Resources are available for `en`, `hu`, and `ru`. The supplied value is `hu`, and the options default is `en` when the setting is omitted. |
 
-The API uses the address to configure its listener and allowed host. The console, Benchmark CLI, and MCP host use the value as the API target. The API and console load [RESX resources](../Common/IACore.Localization/Resources/) for their localized messages.
+The API uses the address to configure its listener and allowed host. The console, Benchmark CLI, and MCP host use the value as the API target. The API and console load [RESX resources](../Common/AICore.Localization/Resources/) for their localized messages.
 
 ## Elasticsearch clothing catalog
 
@@ -62,3 +62,15 @@ For API-key mode, set `UseChatGPT` to `false` and inject `LLMConnections__<Id>__
 To switch models, update `ModelId` to a model available at the selected provider endpoint. To keep both configurations, add a connection with a unique ID to the existing `LLMConnections` array and select it through `ActiveModules.Chat[0].ConnectionId`. After restarting the API, use [active-module metadata](api-reference.md#rest-endpoints) to confirm the provider and model.
 
 See [provider usage and browser sign-in](ai/llm-providers.md#openai--chatgpt) and the [Engineering Guidelines](engineering-guidelines.md#configuration-hard-rules).
+
+## Legacy compatibility identifiers
+
+AICore uses the following identifiers to reach data and integrations created before the rename.
+
+| Identifier | Compatibility |
+| --- | --- |
+| `iacore-clothing-products-v1` and the `iacore-` index prefix | The API continues to read the existing Elasticsearch index with its current mappings and document IDs. |
+| `IACore/ChatGPT` under local application data | The authentication client opens the existing per-user OAuth session and its protected credentials. |
+| `IACore/Benchmark` and `IACORE_BENCHMARK_DATA_ROOT` | Benchmark and MCP continue to read existing checkpoints, reports, and explicitly configured result roots. |
+
+Changing these storage identifiers requires a separately approved data or configuration migration.

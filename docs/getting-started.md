@@ -7,10 +7,10 @@ Use the [Quick Start](../README.md#quick-start) to build the solution and run th
 With the [local Elasticsearch endpoint](configuration.md#elasticsearch-clothing-catalog) running, build Release and run the import command from the repository root.
 
 ```sh
-dotnet Presentation/IACore.API/bin/Release/net10.0/IACore.API.dll --import-clothing-catalog Common/IACore.Configurations/Data/clothing-products.json
+dotnet Presentation/AICore.API/bin/Release/net10.0/AICore.API.dll --import-clothing-catalog Common/AICore.Configurations/Data/clothing-products.json
 ```
 
-The command reads the [versioned product array](../Common/IACore.Configurations/Data/clothing-products.json), creates the configured index if needed, verifies the mapping, and creates missing documents in one bulk request. Repeating the command preserves existing documents with the same IDs. The input file stays separate from the packaged runtime settings. A published API accepts the same switch with the path to the catalog file.
+The command reads the [versioned product array](../Common/AICore.Configurations/Data/clothing-products.json), creates the configured index if needed, verifies the mapping, and creates missing documents in one bulk request. Repeating the command preserves existing documents with the same IDs. The input file stays separate from the packaged runtime settings. A published API accepts the same switch with the path to the catalog file.
 
 Verify the mapping and documents at the default endpoint. A newly populated index has five demo products.
 
@@ -25,24 +25,24 @@ curl -fsS 'http://localhost:9200/iacore-clothing-products-v1/_search?filter_path
 From the repository root, publish the API and console.
 
 ```sh
-dotnet publish Presentation/IACore.API -c Release
-dotnet publish Tools/IACore.Console -c Release
+dotnet publish Presentation/AICore.API -c Release
+dotnet publish Tools/AICore.Console -c Release
 ```
 
-Check that the API publish directory contains `Modules/ClothingSearch/Prompts/clothing-search.system-prompt.md` before testing chat. The module reads that file next to the executable at runtime. Release build output includes the prompt. With SDK `11.0.100`, the API publish check reproduced a missing prompt at this path, so use the [build-output Quick Start](../README.md#quick-start) to verify chat if the published prompt is absent.
+The API build and publish outputs include `Modules/ClothingSearch/Prompts/clothing-search.system-prompt.md`. The module reads that path relative to the application base directory at runtime. Check that the prompt is present when deploying only part of the publish output.
 
 From the repository root in one terminal, enter the API publish directory and start the host.
 
 ```sh
-cd Presentation/IACore.API/bin/Release/net10.0/publish
-dotnet IACore.API.dll
+cd Presentation/AICore.API/bin/Release/net10.0/publish
+dotnet AICore.API.dll
 ```
 
 From the repository root in another terminal, enter the console publish directory and start the client.
 
 ```sh
-cd Tools/IACore.Console/bin/Release/net10.0/publish
-dotnet IACore.Console.dll
+cd Tools/AICore.Console/bin/Release/net10.0/publish
+dotnet AICore.Console.dll
 ```
 
 Each package reads its own `Configurations/` directory. Keep the API and client copies of `Api.BaseUrl` aligned. For source changes to shared runtime settings, use the [configuration inventory](configuration.md#file-locations) and rebuild or republish the affected hosts.

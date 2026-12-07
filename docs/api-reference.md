@@ -1,6 +1,6 @@
 # API Reference
 
-The API listens on the loopback address in `Api.BaseUrl`, which defaults to `http://127.0.0.1:5000`. The current API has no application authentication. [`IACore.Contracts`](../Common/IACore.Contracts/) defines the shared routes and DTOs used by the API, console, and benchmark client.
+The API listens on the loopback address in `Api.BaseUrl`, which defaults to `http://127.0.0.1:5000`. The current API has no application authentication. [`AICore.Contracts`](../Common/AICore.Contracts/) defines the shared routes and DTOs used by the API, console, and benchmark client.
 
 ## REST endpoints
 
@@ -34,9 +34,9 @@ Connect a SignalR client to `/hubs/chat` and invoke `Chat` with one `ChatRequest
 
 The invocation returns one `ChatResponseDto` with `text` and a nullable `errorCode`. On success, ordinary Clothing Search chat puts the formatted catalog result or clarification message in `text` and sets `errorCode` to `null`. A chat request carries one prompt, with no conversation history in the contract.
 
-When Clothing Search is active, a prompt beginning with `/extract ` uses the same invocation and response envelope. The `text` field then contains a JSON-encoded [`ExtractionResponseDto`](../Common/IACore.Contracts/Models/Extraction/ExtractionResponseDto.cs) with `version`, `conditions`, `matchedIds`, and `issues`. Each issue has a string `code` on the wire and a typed [`ExtractionIssueCode`](../Common/IACore.Contracts/Models/Extraction/ExtractionIssueCode.cs) representation in C#. See [Clothing Search](ai/modules.md#clothing-search) for the application behavior.
+When Clothing Search is active, a prompt beginning with `/extract ` uses the same invocation and response envelope. The `text` field then contains a JSON-encoded [`ExtractionResponseDto`](../Common/AICore.Contracts/Models/Extraction/ExtractionResponseDto.cs) with `version`, `conditions`, `matchedIds`, and `issues`. Each issue has a string `code` on the wire and a typed [`ExtractionIssueCode`](../Common/AICore.Contracts/Models/Extraction/ExtractionIssueCode.cs) representation in C#. See [Clothing Search](ai/modules.md#clothing-search) for the application behavior.
 
-The [console client](../Tools/IACore.Console/Clients/ChatHubClient.cs) shows a .NET invocation. The [benchmark client](../Tools/IACore.Benchmark/Clients/BenchmarkApiClient.cs) uses the same invocation with SignalR over WebSockets.
+The [console client](../Tools/AICore.Console/Clients/ChatHubClient.cs) shows a .NET invocation. The [benchmark client](../Tools/AICore.Benchmark/Clients/BenchmarkApiClient.cs) uses the same invocation with SignalR over WebSockets.
 
 ## Errors and cancellation
 

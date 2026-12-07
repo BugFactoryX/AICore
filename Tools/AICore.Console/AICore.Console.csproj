@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Common/AICore.Configurations/AICore.Configurations.csproj" />
+    <ProjectReference Include="../../Common/AICore.Contracts/AICore.Contracts.csproj" />
+    <ProjectReference Include="../../Common/AICore.Localization/AICore.Localization.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Spectre.Console" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,32 @@
+global using System;
+global using System.Collections.Generic;
+global using System.ComponentModel;
+global using System.Diagnostics;
+global using System.Diagnostics.CodeAnalysis;
+global using System.IO;
+global using System.Linq;
+global using System.Net;
+global using System.Net.Http;
+global using System.Net.Http.Headers;
+global using System.Net.Http.Json;
+global using System.Net.ServerSentEvents;
+global using System.Net.Sockets;
+global using System.Runtime.Versioning;
+global using System.Security.Cryptography;
+global using System.Text;
+global using System.Text.Json;
+global using System.Text.Json.Serialization;
+global using System.Threading;
+global using System.Threading.Tasks;
+global using System.Web;
+
+global using Microsoft.IdentityModel.JsonWebTokens;
+global using Microsoft.IdentityModel.Tokens;
+
+global using AICore.LLMClients.Clients.Ollama.Mappers;
+global using AICore.LLMClients.Clients.Ollama.Models;
+global using AICore.LLMClients.Clients.OpenAI.Mappers;
+global using AICore.LLMClients.Clients.OpenAI.Models;
+global using AICore.LLMClients.Configurations;
+global using AICore.Modules.Abstractions;
+global using AICore.Modules.Models;

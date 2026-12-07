@@ -1,0 +1,68 @@
+namespace AICore.Console.Menus;
+
+internal sealed class MainMenu(ModulesApiClient modulesApiClient, ChatHubClient chatHubClient)
+{
+    public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        var module = await modulesApiClient.GetActiveModuleAsync(cancellationToken);
+        var welcome = Markup.Escape(Messages.Get(LocalizationKeys.Welcome));
+        AnsiConsole.Write(new Panel(new Markup($"[bold]AICore[/]\n{welcome}")).Border(BoxBorder.Double));
+        AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.ApiStatus, Messages.Get(LocalizationKeys.ApiConnected)));
+        AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.ActiveModule, module.ModuleId));
+        AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.Provider, module.Provider));
+        AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.Model, module.ModelId));
+        AnsiConsole.WriteLine();
+
+        var menu = new SelectionPrompt<MainMenuOption>()
+            .Title($"[bold]{Markup.Escape(Messages.Get(LocalizationKeys.MainMenu))}[/]")
+            .UseConverter(option => Messages.Get(option == MainMenuOption.Chat ? LocalizationKeys.Chat : LocalizationKeys.Exit))
+            .AddChoices(MainMenuOption.Chat, MainMenuOption.Exit)
+            .DefaultValue(MainMenuOption.Chat);
+        while (await menu.ShowAsync(AnsiConsole.Console, cancellationToken) == MainMenuOption.Chat)
+        {
+            await ChatAsync(cancellationToken);
+        }
+    }
+
+    private async Task ChatAsync(CancellationToken cancellationToken)
+    {
+        var emptyPrompt = Messages.Get(LocalizationKeys.EmptyPrompt);
+        var input = new TextPrompt<string>(Messages.Get(LocalizationKeys.EnterPrompt))
+            .AllowEmpty()
+            .ValidationErrorMessage(emptyPrompt)
+            .Validate(value => string.IsNullOrWhiteSpace(value)
+                ? ValidationResult.Error(emptyPrompt)
+                : ValidationResult.Success());
+        var prompt = await input.ShowAsync(AnsiConsole.Console, cancellationToken);
+
+        try
+        {
+            var answer = await chatHubClient.ChatAsync(new ChatRequestDto(prompt), cancellationToken);
+            if (answer.ErrorCode is { } errorCode)
+            {
+                var key = errorCode switch
+                {
+                    ChatErrorCode.InvalidPrompt => LocalizationKeys.EmptyPrompt,
+                    ChatErrorCode.ProviderTimeout => LocalizationKeys.RequestTimeout,
+                    _ => LocalizationKeys.RequestFailed
+                };
+                AnsiConsole.MarkupLine($"[red]{Markup.Escape(Messages.Get(key))}[/]");
+                return;
+            }
+
+            AnsiConsole.Write(new Panel(new Text(answer.Text)).Header(Messages.Get(LocalizationKeys.Response)).Expand());
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException
+            or IOException or InvalidOperationException or HubException or TimeoutException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            AnsiConsole.MarkupLine($"[red]{Markup.Escape(Messages.Get(LocalizationKeys.ChatConnectionFailed))}[/]");
+        }
+    }
+}
+
+internal enum MainMenuOption
+{
+    Exit,
+    Chat
+}

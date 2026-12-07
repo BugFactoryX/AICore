@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="../../Common/IACore.Contracts/IACore.Contracts.csproj" />
-    <ProjectReference Include="../../Domain/IACore.Domain/IACore.Domain.csproj" />
-    <None Update="Modules/**/Prompts/*.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
-</Project>

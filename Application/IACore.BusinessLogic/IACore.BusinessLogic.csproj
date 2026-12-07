@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="../IACore.Modules/IACore.Modules.csproj" />
-    <ProjectReference Include="../../Common/IACore.Contracts/IACore.Contracts.csproj" />
-    <ProjectReference Include="../../Domain/IACore.Domain/IACore.Domain.csproj" />
-  </ItemGroup>
-</Project>

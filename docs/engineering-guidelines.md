@@ -1,6 +1,6 @@
-# IACore engineering guidelines
+# AICore engineering guidelines
 
-[AGENTS.md](../AGENTS.md) defines repository-wide HARD rules and STOP_REQUIRED conditions. This document defines the detailed engineering rules. Use the existing [`.editorconfig`](../.editorconfig) for editor and formatter settings.
+[AGENTS.md](../AGENTS.md) defines the execution contract, rule precedence, and [task routing](../AGENTS.md#task-routing). This document is the canonical source for detailed engineering rules. Use the existing [`.editorconfig`](../.editorconfig) for editor and formatter settings.
 
 ## Development governance
 
@@ -15,6 +15,8 @@
 - **GOV-004 — Governance tooling.** Keep governance tooling proportionate to demonstrated needs. Introduce a workflow engine, agent, skill, hook, analyzer, or other enforcement mechanism only as part of a dedicated task with explicit developer approval.
 
 ### Planning
+
+Scale the analysis to the change. For routine edits, trace the affected code, dependencies, and behavior. Before substantial structural, security, or contract changes, identify affected callers, data, and deployment paths and confirm developer approval for the scope. Follow [REF](#structural-changes--reference-integrity), [SEC](#security-credentials--ai-data-governance), and [STOP_REQUIRED](../AGENTS.md#stop_required) where applicable.
 
 Use [STRUCT-008](#project-structure--folder-organization) to determine when a directory plan is required and what it must cover.
 
@@ -47,7 +49,7 @@ public Task<ChatResponseDto> ExecuteAsync(ChatPrompt prompt,
 
 - **USING-001 — Centralized GlobalUsings.** Every C# project must own a `GlobalUsings.cs` in its project root. Declare required namespace imports there, including imports used by a single file, subject to [USING-002](#global-usings) and [USING-003](#global-usings).
 - **USING-002 — Local using restrictions.** Check the owning project's `GlobalUsings.cs` before adding an import. Add a needed import there if it is absent. Use file-local directives only for a documented technical reason, such as a file-specific alias that resolves a name collision or a generator that emits its own imports. These rules cover using directives. Resource disposal with `using` and `await using` follows [ASYNC-006](#async--cancellation-management).
-- **USING-003 — Import organization.** Group framework, third-party, and IACore imports consistently. Use the existing [`.editorconfig`](../.editorconfig) ordering, with `System` imports first. Remove duplicate or unused imports. Reuse SDK-provided `ImplicitUsings` where enabled and avoid duplicating them without a technical reason.
+- **USING-003 — Import organization.** Group framework, third-party, and AICore imports consistently. Use the existing [`.editorconfig`](../.editorconfig) ordering, with `System` imports first. Remove duplicate or unused imports. Reuse SDK-provided `ImplicitUsings` where enabled and avoid duplicating them without a technical reason.
 - **USING-004 — Project ownership.** A project owns its own imports. Sharing a global-usings mechanism across projects requires explicit developer approval. Apply [ARCH-001](#clean-architecture) and [REF-001](#structural-changes--reference-integrity) to dependency decisions. An import alone does not justify a new `ProjectReference`.
 - **USING-005 — Import validation and review.** For every C# implementation, refactor, and code review, check the owning project's `GlobalUsings.cs` and all imports affected by the change, including in otherwise untouched files. Verify missing, stale, duplicate, or unnecessary imports, local exceptions, namespace changes, and dependency direction. Cite the applicable rule ID under [GOV-005](#verification-and-review).
 
@@ -101,24 +103,24 @@ These rules apply to collection code throughout the repository.
 
 ### Clean Architecture
 
-- **ARCH-001 — Dependency direction.** Follow Clean Architecture and keep dependencies across architectural boundaries pointing inward. Domain must remain independent of Application, Infrastructure, and Presentation. Presentation and infrastructure adapters use inward-facing contracts. The composition root may reference concrete implementations to wire them together. Keep the [solution](../IACore.sln) and project references aligned with these boundaries.
+- **ARCH-001 — Dependency direction.** Follow Clean Architecture and keep dependencies across architectural boundaries pointing inward. Domain must remain independent of Application, Infrastructure, and Presentation. Presentation and infrastructure adapters use inward-facing contracts. The composition root may reference concrete implementations to wire them together. Keep the [solution](../AICore.sln) and project references aligned with these boundaries.
 - **ARCH-002 — Business logic ownership.** Keep business rules and decisions in the owning Domain or Application component. Keep business logic out of Presentation and external integration clients.
 - **ARCH-003 — Architectural boundaries.** Introduce layers, interfaces, abstractions, and intermediary classes only when a distinct responsibility or architectural boundary justifies them. Apply [METHOD-005](#c-coding-standards) to classes and wrappers and the [root contract-preservation rule](../AGENTS.md#hard-rules) when changing existing boundaries.
 
 | Area | Responsibility |
 | --- | --- |
-| `Domain/IACore.Domain` | Domain models and business rules. |
-| `Application/IACore.BusinessLogic` | Application features and mapping at the use-case boundary. |
-| `Application/IACore.Modules` | Module contracts and implementations. `PromptOrchestrator` selects and invokes the configured `IChatModule`. Clothing Search validates extraction and owns the provider-independent `IClothingProductSearch` contract. Provider integrations use the application contract `ILLMClient`. |
-| `Common/IACore.Configurations` | Runtime JSON, `AppSettings.Load`, API, localization, and Elasticsearch options, and the sample import catalog. The project packages `appsettings.json` and has no outgoing solution project references. |
-| `Common/IACore.Contracts` | Shared API routes and exchange DTOs, including the versioned Clothing Search extraction result. The project has no outgoing project references. |
-| `Common/IACore.Localization` | UI resource keys and translations. The project has no outgoing project references. Domain, application, and infrastructure do not reference it. |
-| `Infrastructure/IACore.LLMClients` | Provider-specific client implementations and mappings. |
-| `Infrastructure/IACore.Elasticsearch` | Translates clothing search conditions into Elastic SDK requests, reads facets and products, and owns the explicit catalog import and index mapping. |
-| `Presentation/IACore.API` | REST, SignalR, and the backend composition root. [`ServiceRegistration`](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) validates the module-to-connection selection at startup and wires the module and provider adapter. |
-| `Tools/IACore.Console` | Localized console presentation and REST/SignalR clients. Its composition root registers the console components. |
-| `Tools/IACore.Benchmark` | Benchmark CLI and shared run service. The harness uses the public API through REST and SignalR and owns fixtures, evaluation, checkpoints, and reports. The project references Contracts and Configurations. |
-| `Tools/IACore.MCP` | Local MCP stdio server exposing the nine [benchmark and evidence tools](benchmarking.md#mcp-server). It references Benchmark and delegates to `BenchmarkRunService`. |
+| `Domain/AICore.Domain` | Domain models and business rules. |
+| `Application/AICore.BusinessLogic` | Application features and mapping at the use-case boundary. |
+| `Application/AICore.Modules` | Module contracts and implementations. `PromptOrchestrator` selects and invokes the configured `IChatModule`. Clothing Search validates extraction and owns the provider-independent `IClothingProductSearch` contract. Provider integrations use the application contract `ILLMClient`. |
+| `Common/AICore.Configurations` | Runtime JSON, `AppSettings.Load`, API, localization, and Elasticsearch options, and the sample import catalog. The project packages `appsettings.json` and has no outgoing solution project references. |
+| `Common/AICore.Contracts` | Shared API routes and exchange DTOs, including the versioned Clothing Search extraction result. The project has no outgoing project references. |
+| `Common/AICore.Localization` | UI resource keys and translations. The project has no outgoing project references. Domain, application, and infrastructure do not reference it. |
+| `Infrastructure/AICore.LLMClients` | Provider-specific client implementations and mappings. |
+| `Infrastructure/AICore.Elasticsearch` | Translates clothing search conditions into Elastic SDK requests, reads facets and products, and owns the explicit catalog import and index mapping. |
+| `Presentation/AICore.API` | REST, SignalR, and the backend composition root. [`ServiceRegistration`](../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) validates the module-to-connection selection at startup and wires the module and provider adapter. |
+| `Tools/AICore.Console` | Localized console presentation and REST/SignalR clients. Its composition root registers the console components. |
+| `Tools/AICore.Benchmark` | Benchmark CLI and shared run service. The harness uses the public API through REST and SignalR and owns fixtures, evaluation, checkpoints, and reports. The project references Contracts and Configurations. |
+| `Tools/AICore.MCP` | Local MCP stdio server exposing the nine [benchmark and evidence tools](benchmarking.md#mcp-server). It references Benchmark and delegates to `BenchmarkRunService`. |
 
 ### Data contracts
 
@@ -152,7 +154,7 @@ These rules apply to collection code throughout the repository.
 ## Configuration HARD rules
 
 - **CONFIG-001 — New files.** Follow the [HARD approval rule](../AGENTS.md#hard-rules) for every new configuration file, including JSON, YAML, `.config`, `appsettings` variants, environment overrides, and `.disabled` or `.example` files.
-- **CONFIG-002 — Ownership.** Keep canonical runtime JSON in [`Common/IACore.Configurations/Configurations/`](../Common/IACore.Configurations/Configurations/). `IACore.Configurations` owns the shared loader and packages `appsettings.json`. The API owns validation and packaging of the two backend JSON files. The Console reads address and culture from its packaged `appsettings.json`. Benchmark and MCP read the API address through the Benchmark registration. Keep configuration models with their owning components and keep host-specific settings with their host when required. Preserve both the source layout and the published `Configurations/` paths. See the [configuration inventory](configuration.md#file-locations) for the files and their owners.
+- **CONFIG-002 — Ownership.** Keep canonical runtime JSON in [`Common/AICore.Configurations/Configurations/`](../Common/AICore.Configurations/Configurations/). `AICore.Configurations` owns the shared loader and packages `appsettings.json`. The API owns validation and packaging of the two backend JSON files. The Console reads address and culture from its packaged `appsettings.json`. Benchmark and MCP read the API address through the Benchmark registration. Keep configuration models with their owning components and keep host-specific settings with their host when required. Preserve both the source layout and the published `Configurations/` paths. See the [configuration inventory](configuration.md#file-locations) for the files and their owners.
 - **CONFIG-003 — Consolidation.** For each new setting, first check whether the owning configuration file can be extended. Keep related settings together in clearly named sections under [CONFIG-007](#configuration-hard-rules) and use as few well-organized files as ownership, security, and operational needs allow. Avoid tiny JSON files with no independent purpose, duplicate JSON across files or hosts, parallel options files, and unnecessary environment variants, `.disabled` files, or `.example` files. Larger files are acceptable. Size, line count, and section count alone never justify a split. Do not set arbitrary line-count or file-size limits.
 - **CONFIG-004 — Separation and approval.** Use a separate file only when a concrete technical, security, or operational requirement calls for it. Relevant reasons include a different lifecycle, independent handling of critical settings, distinct access or security requirements, environment-specific configuration, independent deployment, a different configuration source or loading mechanism, or an operational or architectural boundary. When proposing a new file, state its exact path, purpose, why the existing configuration cannot be used, which components will consume it, and how they will load it. Follow the [CONFIG-001 approval requirement](#configuration-hard-rules) before creating the file.
 - **CONFIG-005 — JSON format.** Use two spaces and a final newline per `.editorconfig`. Keep short arrays on one line, lay out long objects readably, and avoid unnecessary blank lines. Use unique keys and syntax the actual parser accepts. Preserve existing values and types unless the task requires a change.
@@ -228,7 +230,7 @@ Apply these rules across Application, Domain, Infrastructure, Presentation, Comm
 
 - **STRUCT-001 — Functional Organization.** Organize projects primarily by feature and architectural responsibility. Keep related services, models, mappers, interfaces, and supporting components together within their owning layer. Use technical categories where they help readers find files. Follow the [Clean Architecture rules](#clean-architecture) when grouping components.
 - **STRUCT-002 — Root Folder Discipline.** Reserve project-root folders for distinct, substantial functional or architectural responsibilities. Put categories such as `Models`, `DTOs`, `Enums`, `Constants`, `Exceptions`, `Mappers`, `Helpers`, `Interfaces`, `Services`, and `Utilities` at the root only when they serve a project-wide responsibility that warrants separate placement.
-- **STRUCT-003 — Hierarchical Organization.** Group related technical subfolders under the functional area that owns them. Nest folders where doing so improves navigation or clarifies responsibility. Keep simple, closely related files directly in the feature folder when further grouping adds no value. In Benchmark, [dataset models and fixtures](../Tools/IACore.Benchmark/Benchmarks/Datasets/) sit under `Benchmarks`, and [result mappers](../Tools/IACore.Benchmark/Results/Mappers/) sit under `Results`.
+- **STRUCT-003 — Hierarchical Organization.** Group related technical subfolders under the functional area that owns them. Nest folders where doing so improves navigation or clarifies responsibility. Keep simple, closely related files directly in the feature folder when further grouping adds no value. In Benchmark, [dataset models and fixtures](../Tools/AICore.Benchmark/Benchmarks/Datasets/) sit under `Benchmarks`, and [result mappers](../Tools/AICore.Benchmark/Results/Mappers/) sit under `Results`.
 - **STRUCT-004 — Folder Justification.** Check existing functional areas before adding a component. Give each new folder a concrete responsibility. Avoid empty or speculative folders, catch-all directories, duplicate ownership, mechanical categorization, and unnecessary nesting. A single-file folder is appropriate when it marks a meaningful responsibility or boundary.
 - **STRUCT-005 — Logical Cohesion.** Keep closely related components near one another and feature-local types with their owning feature. Use shared locations such as `Common`, `Shared`, `Helpers`, or `Utilities` only for a clear shared responsibility with actual consumers in multiple functional areas. Follow [ARCH-001](#clean-architecture) for sharing across projects.
 - **STRUCT-006 — Naming & Namespace Consistency.** Name projects, folders, files, classes, and namespaces for their actual responsibilities. Apply the [naming guidance](#naming-and-linq) and choose precise names that distinguish neighboring areas. For example, a root `Datasets` folder and a feature-level `Datasets` folder must serve distinct responsibilities if both exist. Align namespaces with the approved logical folder structure and apply [REF](#structural-changes--reference-integrity) when moving or changing components.
@@ -249,15 +251,17 @@ Before a structural change, trace affected references and assess the impact on d
 ## Documentation and agent instructions
 
 - Maintain documentation from the actual source and check referenced paths as the repository changes. Update existing canonical documents for durable engineering and architecture knowledge. Keep ticket notes, one-off plans, and redundant component READMEs out of the permanent documentation.
-- Maintain one canonical location for each rule. Codex and Cursor use the root `AGENTS.md`, and the repository-wide [Copilot entry point](../.github/copilot-instructions.md) links to the same rules. Keep runtime LLM prompts separate and do not edit them as part of a governance update.
+- Maintain one canonical definition per rule. Use the root `AGENTS.md` as the repository entry point and keep platform adapters, including the [Copilot entry point](../.github/copilot-instructions.md), limited to navigation. Keep runtime LLM prompts separate and do not edit them as part of a governance update.
 - Add a nested `AGENTS.md` only when a specific directory genuinely requires local rules. Keep it scoped to those rules and retain the root requirements.
 
 ## Verification and review
 
+The Markdown rules define compliance. Planning, implementation, and review apply them to the task. Record the checks actually run and treat only implemented controls, such as compiler diagnostics and startup configuration validation, as technical enforcement.
+
 - **GOV-005 — Compliance checks.** Check the affected code against the current applicable governance rules during every implementation and code review. Cite the specific rule ID for each reported deviation. For an existing rule without an ID, cite its exact source location.
 - **GOV-006 — Rule integrity.** Do not weaken or change an existing governance rule to make an implementation that violates it appear compliant. Apply [GOV-002](#greenfield-development-policy) to resolve or report the deviation.
 - Inspect the whole change against scope, existing behavior, configuration ownership, dependency boundaries, and user work. Run `git diff --check` and check new files separately if they are untracked. Verify local documentation links when they change.
-- For code changes, build `IACore.sln` with the SDK documented in the README and run the relevant available tests. Check startup or the affected integration path for configuration and DI changes. For documentation-only changes, check links and examples and record which runtime checks were applicable. For structural changes, apply the [REF-006 completion checks](#structural-changes--reference-integrity).
+- For code changes, build `AICore.sln` with the SDK documented in the README and run the relevant available tests. Check startup or the affected integration path for configuration and DI changes. For documentation-only changes, check links and examples and record which runtime checks were applicable. For structural changes, apply the [REF-006 completion checks](#structural-changes--reference-integrity).
 - For project and folder layout changes, verify the affected paths, component placement, and namespaces against the approved layout and the [STRUCT rules](#project-structure--folder-organization).
 - For configuration changes, verify source selection, unchanged JSON compatibility, `Options` names and structure, all `SectionName` values, direct DI bindings, and startup rejection of invalid input under the [CONFIG rules](#configuration-hard-rules).
 - For Elasticsearch changes, validate the index target, typed request and document mappings, query semantics, cancellation, and failure handling without writes to a real catalog. Apply [ELASTIC-001](#elasticsearch) to import and index compatibility checks.

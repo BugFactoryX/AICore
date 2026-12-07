@@ -1,29 +1,29 @@
 # Architecture
 
-IACore uses an ASP.NET Core API as its composition root. The console and benchmark runner reach it through the shared network contracts. Chat execution stays in the application, and provider-specific requests stay in Infrastructure.
+AICore uses an ASP.NET Core API as its composition root. The console and benchmark runner reach it through the shared network contracts. Chat execution stays in the application, and provider-specific requests stay in Infrastructure.
 
 ## Project dependencies
 
-The last column lists direct solution project references. Each name is prefixed with `IACore.` in the solution. The six solution folders match the physical project directories.
+The last column lists direct solution project references. Each name is prefixed with `AICore.` in the solution. The six solution folders match the physical project directories.
 
 | Project | Responsibility | References |
 | --- | --- | --- |
-| [`API`](../Presentation/IACore.API/) | REST controllers, SignalR hub, and dependency injection | BusinessLogic, Modules, Contracts, Localization, Elasticsearch, LLMClients, Configurations |
-| [`BusinessLogic`](../Application/IACore.BusinessLogic/) | Maps chat requests into the domain and invokes the orchestrator | Modules, Contracts, Domain |
-| [`Modules`](../Application/IACore.Modules/) | Owns module and LLM interfaces, orchestration, and the Clothing Search extraction and search contracts | Contracts, Domain |
-| [`Domain`](../Domain/IACore.Domain/) | Owns `ChatPrompt` and rejects blank prompt text | None |
-| [`LLMClients`](../Infrastructure/IACore.LLMClients/) | Implements provider adapters and contains the ChatGPT authentication components | Modules |
-| [`Elasticsearch`](../Infrastructure/IACore.Elasticsearch/) | Implements clothing search, facets, and explicit catalog import using the shared Elastic client | Modules |
-| [`Configurations`](../Common/IACore.Configurations/) | Owns runtime JSON, its shared loader, typed runtime settings, and the sample clothing catalog | None |
-| [`Contracts`](../Common/IACore.Contracts/) | Shares REST and hub routes, DTOs, chat error codes, and the versioned extraction result | None |
-| [`Localization`](../Common/IACore.Localization/) | Provides neutral English and translated RESX resources | None |
-| [`Console`](../Tools/IACore.Console/) | Interactive client that discovers the active module and invokes chat | Contracts, Localization, Configurations |
-| [`Benchmark`](../Tools/IACore.Benchmark/) | Benchmark CLI, workload runner, scoring, and reporting | Contracts, Configurations |
-| [`MCP`](../Tools/IACore.MCP/) | stdio tool adapter for the benchmark service | Benchmark |
+| [`API`](../Presentation/AICore.API/) | REST controllers, SignalR hub, and dependency injection | BusinessLogic, Modules, Contracts, Localization, Elasticsearch, LLMClients, Configurations |
+| [`BusinessLogic`](../Application/AICore.BusinessLogic/) | Maps chat requests into the domain and invokes the orchestrator | Modules, Contracts, Domain |
+| [`Modules`](../Application/AICore.Modules/) | Owns module and LLM interfaces, orchestration, and the Clothing Search extraction and search contracts | Contracts, Domain |
+| [`Domain`](../Domain/AICore.Domain/) | Owns `ChatPrompt` and rejects blank prompt text | None |
+| [`LLMClients`](../Infrastructure/AICore.LLMClients/) | Implements provider adapters and contains the ChatGPT authentication components | Modules |
+| [`Elasticsearch`](../Infrastructure/AICore.Elasticsearch/) | Implements clothing search, facets, and explicit catalog import using the shared Elastic client | Modules |
+| [`Configurations`](../Common/AICore.Configurations/) | Owns runtime JSON, its shared loader, typed runtime settings, and the sample clothing catalog | None |
+| [`Contracts`](../Common/AICore.Contracts/) | Shares REST and hub routes, DTOs, chat error codes, and the versioned extraction result | None |
+| [`Localization`](../Common/AICore.Localization/) | Provides neutral English and translated RESX resources | None |
+| [`Console`](../Tools/AICore.Console/) | Interactive client that discovers the active module and invokes chat | Contracts, Localization, Configurations |
+| [`Benchmark`](../Tools/AICore.Benchmark/) | Benchmark CLI, workload runner, scoring, and reporting | Contracts, Configurations |
+| [`MCP`](../Tools/AICore.MCP/) | stdio tool adapter for the benchmark service | Benchmark |
 
-`IACore.Configurations` is under `Common` in the solution and the checkout. API, Console, and Benchmark reference it directly. The MCP host receives it through Benchmark. Common projects provide shared configuration, wire contracts, and UI resources. Module selection options remain in Application, and LLM connection options remain in Infrastructure. See the [configuration file and packaging inventory](configuration.md#file-locations).
+`AICore.Configurations` is under `Common` in the solution and the checkout. API, Console, and Benchmark reference it directly. The MCP host receives it through Benchmark. Common projects provide shared configuration, wire contracts, and UI resources. Module selection options remain in Application, and LLM connection options remain in Infrastructure. See the [configuration file and packaging inventory](configuration.md#file-locations).
 
-The API [composition root](../Presentation/IACore.API/DependencyInjection/ServiceRegistration.cs) selects `OllamaClient` or `OpenAiClient` for `ILLMClient` from the active connection and binds `IClothingProductSearch` to `ClothingProductSearch`. The explicit [catalog import command](getting-started.md#import-the-clothing-catalog) uses the same singleton Elastic client as search. Console and Benchmark share DTOs with the API and use HTTP and SignalR to communicate across the process boundary.
+The API [composition root](../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) selects `OllamaClient` or `OpenAiClient` for `ILLMClient` from the active connection and binds `IClothingProductSearch` to `ClothingProductSearch`. The explicit [catalog import command](getting-started.md#import-the-clothing-catalog) uses the same singleton Elastic client as search. Console and Benchmark share DTOs with the API and use HTTP and SignalR to communicate across the process boundary.
 
 ## Startup and request execution
 

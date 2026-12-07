@@ -1,6 +1,6 @@
 # Benchmarking and MCP
 
-The [Benchmark CLI](../Tools/IACore.Benchmark/) and [MCP host](../Tools/IACore.MCP/) share the same run service. The service checks API health and active-module metadata over REST and invokes `Chat` over SignalR with WebSockets. Both transports use the loopback API address with automatic redirects and proxies disabled.
+The [Benchmark CLI](../Tools/AICore.Benchmark/) and [MCP host](../Tools/AICore.MCP/) share the same run service. The service checks API health and active-module metadata over REST and invokes `Chat` over SignalR with WebSockets. Both transports use the loopback API address with automatic redirects and proxies disabled.
 
 Both hosts load `Api.BaseUrl` from their packaged `Configurations/appsettings.json` through the Benchmark registration. The API alone loads the backend connection files and selects the model and Elasticsearch index. See the [configuration inventory](configuration.md#file-locations).
 
@@ -9,35 +9,35 @@ Both hosts load `Api.BaseUrl` from their packaged `Configurations/appsettings.js
 Start the API with the active module and model you intend to measure. From the repository root, list the profiles and run the smoke benchmark.
 
 ```sh
-dotnet run --project Tools/IACore.Benchmark -- list
-dotnet run --project Tools/IACore.Benchmark -- run clothing-smoke --case black-nike-xl
-dotnet run --project Tools/IACore.Benchmark -- run clothing-smoke --parallelism 2
+dotnet run --project Tools/AICore.Benchmark -- list
+dotnet run --project Tools/AICore.Benchmark -- run clothing-smoke --case black-nike-xl
+dotnet run --project Tools/AICore.Benchmark -- run clothing-smoke --parallelism 2
 ```
 
 The CLI prints a run ID when it admits the run. Ctrl+C requests cancellation. Replace `YOUR_RUN_ID` with the UUID from the CLI to inspect a run or resume an eligible run.
 
 ```sh
-dotnet run --project Tools/IACore.Benchmark -- status YOUR_RUN_ID
-dotnet run --project Tools/IACore.Benchmark -- results YOUR_RUN_ID
-dotnet run --project Tools/IACore.Benchmark -- resume YOUR_RUN_ID
+dotnet run --project Tools/AICore.Benchmark -- status YOUR_RUN_ID
+dotnet run --project Tools/AICore.Benchmark -- results YOUR_RUN_ID
+dotnet run --project Tools/AICore.Benchmark -- resume YOUR_RUN_ID
 ```
 
 ## Profile and dataset
 
-The [`clothing-smoke` profile](../Tools/IACore.Benchmark/Benchmarks/Profiles/clothing-smoke.json) uses the [six-case Hungarian dataset](../Tools/IACore.Benchmark/Benchmarks/Datasets/clothing-search.hu.v1.json). It runs one warmup request and two repetitions per selected case, with one worker by default and a limit of two. It allows five seconds each for metadata and connection setup, 60 seconds per case, and 600 seconds per run. Both entry points load the shipped fixtures from `Benchmarks/Profiles` and `Benchmarks/Datasets` beside the executable.
+The [`clothing-smoke` profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-smoke.json) uses the [six-case Hungarian dataset](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-search.hu.v1.json). It runs one warmup request and two repetitions per selected case, with one worker by default and a limit of two. It allows five seconds each for metadata and connection setup, 60 seconds per case, and 600 seconds per run. Both entry points load the shipped fixtures from `Benchmarks/Profiles` and `Benchmarks/Datasets` beside the executable.
 
-The [Clothing Search evaluator](../Tools/IACore.Benchmark/Execution/Evaluation/ClothingSearchEvaluator.cs) scores one `TALÁLAT:` line containing a comma-separated set of catalogue IDs or `NINCS` for no match. Missing or ambiguous result lines leave the response unscored and reduce evaluation coverage. A module without a registered evaluator still produces operational metrics.
+The [Clothing Search evaluator](../Tools/AICore.Benchmark/Execution/Evaluation/ClothingSearchEvaluator.cs) scores one `TALÁLAT:` line containing a comma-separated set of catalogue IDs or `NINCS` for no match. Missing or ambiguous result lines leave the response unscored and reduce evaluation coverage. A module without a registered evaluator still produces operational metrics.
 
-The [structured profile](../Tools/IACore.Benchmark/Benchmarks/Profiles/clothing-extraction.json) uses the [fixed extraction dataset](../Tools/IACore.Benchmark/Benchmarks/Datasets/clothing-extraction.hu.v1.json). Each request uses the ClothingSearch application command `/extract <request>` through the same SignalR chat contract. Both profiles measure model extraction and Elasticsearch lookup through the API. Ordinary chat formats the hits as text and `/extract` returns them in the versioned structured result.
+The [structured profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-extraction.json) uses the [fixed extraction dataset](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-extraction.hu.v1.json). Each request uses the ClothingSearch application command `/extract <request>` through the same SignalR chat contract. Both profiles measure model extraction and Elasticsearch lookup through the API. Ordinary chat formats the hits as text and `/extract` returns them in the versioned structured result.
 
 The extraction result separates `conditions`, `matchedIds`, and `issues`. A condition has a kind (`required`, `preferred`, or `excluded`), a field, and a canonical value. The catalog supports product type, brand, audience, color, and size. Category, material, fit, style, and price can be added when catalog data supports them. The model classifies excerpts as conditions, context, or uncertain text. The application requires excerpts to cover the request and checks each proposed condition against its excerpt and the catalog. A validation issue suppresses matching. The catalog applies the accepted conditions and ranks results using preferences.
 
 ## MCP server
 
-The MCP host exposes nine tools over local stdio. Protocol messages go to stdout and diagnostics go to stderr. Publish to the path used by the trusted project's [Codex configuration](../.codex/config.toml).
+The MCP host exposes nine tools over local stdio. Protocol messages go to stdout and diagnostics go to stderr. The trusted project registers `aicore_benchmark` and launches `.artifacts/AICore.MCP/AICore.MCP.dll`. Publish to that location. [Codex configuration](../.codex/config.toml)
 
 ```sh
-dotnet publish Tools/IACore.MCP -c Release -o .artifacts/IACore.MCP
+dotnet publish Tools/AICore.MCP -c Release -o .artifacts/AICore.MCP
 ```
 
 Open a new Codex session in the trusted project. Use `list_benchmarks` to verify discovery. The project configuration requests approval before start and resume.
