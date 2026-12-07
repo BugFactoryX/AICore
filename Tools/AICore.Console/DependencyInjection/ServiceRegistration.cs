@@ -18,12 +18,20 @@ internal static class ServiceRegistration
         {
             httpClient.BaseAddress = provider.GetRequiredService<IOptions<ApiOptions>>().Value.BaseUrl;
             httpClient.Timeout = TimeSpan.FromSeconds(5);
-        });
+        }).ConfigurePrimaryHttpMessageHandler(() => new LoopbackTransportHandler()).RemoveAllLoggers();
         services.AddSingleton(provider =>
         {
             var baseUrl = provider.GetRequiredService<IOptions<ApiOptions>>().Value.BaseUrl;
-            return new HubConnectionBuilder().WithUrl(new Uri(baseUrl, ApiEndpoints.ChatHub),
-                options => options.CloseTimeout = ConnectionCloseTimeout).Build();
+            return new HubConnectionBuilder().WithUrl(new Uri(baseUrl, ApiEndpoints.ChatHub), options =>
+            {
+                options.CloseTimeout = ConnectionCloseTimeout;
+                options.HttpMessageHandlerFactory = handler =>
+                {
+                    handler.Dispose();
+                    return new LoopbackTransportHandler();
+                };
+                options.WebSocketFactory = LoopbackTransportHandler.ConnectWebSocketAsync;
+            }).Build();
         });
         services.AddTransient<ChatHubClient>();
         services.AddTransient<MainMenu>();

@@ -33,6 +33,8 @@ Read this file first. Before changing or reviewing anything, identify the affect
 | Code review | [Verification and review][verification] and every rule group affected by the change, including the applicable `COLL-007` and `TYPE-008` checklists |
 | Documentation | [GOV], [REF], and the technical rules the documentation describes |
 
+For discard assignments, explicit side effects, and variable use in C# implementation and review, see [METHOD-009 and METHOD-010][METHOD] and [TYPE-009][TYPE].
+
 For prompt optimization and extraction regressions, use the available AICore MCP benchmark tools under [MCP usage](docs/engineering-guidelines.md#mcp-usage). Reuse saved evidence for read-only work and obtain approval before live runs.
 
 ## HARD rules

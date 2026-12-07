@@ -106,4 +106,55 @@
   <data name="ClothingSearchClarifyIntent" xml:space="preserve">
     <value>Критерии поиска неясны. Уточните, какой товар вы ищете.</value>
   </data>
+  <data name="CatalogCommandUsage" xml:space="preserve">
+    <value>Использование: AICore.API {0} &lt;путь-к-json-каталогу&gt;</value>
+  </data>
+  <data name="ChatGptCommandUsage" xml:space="preserve">
+    <value>Использование: AICore.API {0} [{1}|{2}] | {3} | {4}</value>
+  </data>
+  <data name="CatalogImportDisabled" xml:space="preserve">
+    <value>Импорт каталога одежды в Elasticsearch отключён.</value>
+  </data>
+  <data name="CatalogImportCompleted" xml:space="preserve">
+    <value>Импорт каталога одежды завершён.</value>
+  </data>
+  <data name="CatalogInvalidProducts" xml:space="preserve">
+    <value>Каталог одежды содержит неверные данные о товарах или неверный JSON.</value>
+  </data>
+  <data name="CatalogImportFailed" xml:space="preserve">
+    <value>Не удалось импортировать каталог одежды. {0}</value>
+  </data>
+  <data name="ChatGptCommandFailed" xml:space="preserve">
+    <value>Не удалось выполнить команду ChatGPT. {0}</value>
+  </data>
+  <data name="OperationFailed" xml:space="preserve">
+    <value>Не удалось завершить операцию ({0}).</value>
+  </data>
+  <data name="ChatGptAlreadySignedIn" xml:space="preserve">
+    <value>Сеанс ChatGPT уже активен. Выйдите, прежде чем сменить аккаунт.</value>
+  </data>
+  <data name="ChatGptConsentRequired" xml:space="preserve">
+    <value>Войдите снова и разрешите использование подписки ChatGPT.</value>
+  </data>
+  <data name="ChatGptSignInRequired" xml:space="preserve">
+    <value>Войдите в ChatGPT, чтобы продолжить.</value>
+  </data>
+  <data name="ChatGptSessionExpired" xml:space="preserve">
+    <value>Сеанс ChatGPT истёк или доступ был отозван. Войдите снова.</value>
+  </data>
+  <data name="ChatGptAuthorizationDeclined" xml:space="preserve">
+    <value>Вход в ChatGPT отменён или разрешение отклонено.</value>
+  </data>
+  <data name="ChatGptAuthorizationExpired" xml:space="preserve">
+    <value>Срок действия кода авторизации ChatGPT истёк. Начните вход заново.</value>
+  </data>
+  <data name="ChatGptBrowserUnavailable" xml:space="preserve">
+    <value>Не удалось открыть браузер по умолчанию для входа в ChatGPT.</value>
+  </data>
+  <data name="ClothingSearchNoProducts" xml:space="preserve">
+    <value>В демонстрационном каталоге нет подходящих товаров.</value>
+  </data>
+  <data name="ClothingSearchResults" xml:space="preserve">
+    <value>Результаты поиска в демонстрационном каталоге</value>
+  </data>
 </root>

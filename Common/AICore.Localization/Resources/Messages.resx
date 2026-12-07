@@ -106,4 +106,55 @@
   <data name="ClothingSearchClarifyIntent" xml:space="preserve">
     <value>The search criteria are unclear. Please specify what product you are looking for.</value>
   </data>
+  <data name="CatalogCommandUsage" xml:space="preserve">
+    <value>Usage: AICore.API {0} &lt;catalog-json-path&gt;</value>
+  </data>
+  <data name="ChatGptCommandUsage" xml:space="preserve">
+    <value>Usage: AICore.API {0} [{1}|{2}] | {3} | {4}</value>
+  </data>
+  <data name="CatalogImportDisabled" xml:space="preserve">
+    <value>Elasticsearch clothing catalog import is disabled.</value>
+  </data>
+  <data name="CatalogImportCompleted" xml:space="preserve">
+    <value>Clothing catalog import completed.</value>
+  </data>
+  <data name="CatalogInvalidProducts" xml:space="preserve">
+    <value>The clothing catalog contains invalid product data or JSON.</value>
+  </data>
+  <data name="CatalogImportFailed" xml:space="preserve">
+    <value>Clothing catalog import failed. {0}</value>
+  </data>
+  <data name="ChatGptCommandFailed" xml:space="preserve">
+    <value>The ChatGPT command failed. {0}</value>
+  </data>
+  <data name="OperationFailed" xml:space="preserve">
+    <value>The operation could not complete ({0}).</value>
+  </data>
+  <data name="ChatGptAlreadySignedIn" xml:space="preserve">
+    <value>A ChatGPT session is already active. Sign out before switching accounts.</value>
+  </data>
+  <data name="ChatGptConsentRequired" xml:space="preserve">
+    <value>Sign in again and approve ChatGPT plan access.</value>
+  </data>
+  <data name="ChatGptSignInRequired" xml:space="preserve">
+    <value>Sign in to ChatGPT to continue.</value>
+  </data>
+  <data name="ChatGptSessionExpired" xml:space="preserve">
+    <value>The ChatGPT session expired or its permission was revoked. Sign in again.</value>
+  </data>
+  <data name="ChatGptAuthorizationDeclined" xml:space="preserve">
+    <value>ChatGPT sign-in was cancelled or permission was declined.</value>
+  </data>
+  <data name="ChatGptAuthorizationExpired" xml:space="preserve">
+    <value>The ChatGPT authorization code expired. Start a new sign-in.</value>
+  </data>
+  <data name="ChatGptBrowserUnavailable" xml:space="preserve">
+    <value>The default browser could not be opened for ChatGPT sign-in.</value>
+  </data>
+  <data name="ClothingSearchNoProducts" xml:space="preserve">
+    <value>No matching products were found in the demo catalog.</value>
+  </data>
+  <data name="ClothingSearchResults" xml:space="preserve">
+    <value>Demo catalog results</value>
+  </data>
 </root>

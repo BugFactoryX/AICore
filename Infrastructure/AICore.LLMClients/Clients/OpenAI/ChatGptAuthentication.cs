@@ -47,7 +47,7 @@ public sealed class ChatGptAuthentication
         var session = await _store.ReadAsync(cancellationToken);
         if (session.Credentials is not null)
         {
-            throw new InvalidOperationException("Már van aktív ChatGPT-kapcsolat. Fiókváltáshoz előbb jelentkezz ki.");
+            throw new ChatGptAuthenticationException(ChatGptAuthenticationError.AlreadySignedIn);
         }
 
         var hostId = session.HostId;
@@ -70,7 +70,7 @@ public sealed class ChatGptAuthentication
             cancellationToken.ThrowIfCancellationRequested();
             if (credentials is null)
             {
-                throw new InvalidOperationException("A bejelentkezés sikerült. A ChatGPT-csomag használatához csatlakozz újra, és hagyd jóvá a kért engedélyt.");
+                throw new ChatGptAuthenticationException(ChatGptAuthenticationError.ConsentRequired);
             }
 
             return session.ToDto();
@@ -78,7 +78,7 @@ public sealed class ChatGptAuthentication
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested
             && (signInDeadline.IsCancellationRequested || exception.InnerException is TimeoutException))
         {
-            throw new TimeoutException("A ChatGPT-bejelentkezés túllépte az időkeretet.", exception);
+            throw new TimeoutException("ChatGPT sign-in timed out.", exception);
         }
     }
 
@@ -111,7 +111,7 @@ public sealed class ChatGptAuthentication
         var session = await _store.ReadAsync(cancellationToken);
         if (session.Credentials is null || session.Registration is null)
         {
-            throw new InvalidOperationException("A ChatGPT használatához válaszd a Continue with ChatGPT lehetőséget.");
+            throw new ChatGptAuthenticationException(ChatGptAuthenticationError.SignInRequired);
         }
 
         if (session.Credentials.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
@@ -139,12 +139,12 @@ public sealed class ChatGptAuthentication
             cancellationToken.ThrowIfCancellationRequested();
 
             return credentials?.AccessToken
-                ?? throw new InvalidOperationException("A ChatGPT-kapcsolat lejárt vagy az engedélyt visszavonták. Jelentkezz be újra.");
+                ?? throw new ChatGptAuthenticationException(ChatGptAuthenticationError.SessionExpired);
         }
         catch (OperationCanceledException exception) when ((finalization.IsCancellationRequested && exception.CancellationToken == finalization.Token)
             || (!cancellationToken.IsCancellationRequested && exception.InnerException is TimeoutException))
         {
-            throw new TimeoutException("A ChatGPT-tokenfrissítés túllépte az időkeretet.", exception);
+            throw new TimeoutException("The ChatGPT token refresh timed out.", exception);
         }
     }
 
@@ -174,7 +174,7 @@ public sealed class ChatGptAuthentication
             if (!string.IsNullOrEmpty(result.Error))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                throw new InvalidOperationException("A ChatGPT-bejelentkezés megszakadt vagy a fiók nem adott engedélyt.");
+                throw new ChatGptAuthenticationException(ChatGptAuthenticationError.AuthorizationDeclined);
             }
 
             clientId ??= result.ClientId;
@@ -182,7 +182,7 @@ public sealed class ChatGptAuthentication
                 || (result.ClientId is not null && !string.Equals(result.ClientId, clientId, StringComparison.Ordinal)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                throw new InvalidOperationException("A ChatGPT-bejelentkezés hiányos vagy eltérő kliensazonosítót adott vissza.");
+                throw new InvalidOperationException("The ChatGPT callback did not return the expected client identifier.");
             }
 
             if (registration is null && !string.Equals(session.PendingClientId, clientId, StringComparison.Ordinal))
@@ -203,14 +203,14 @@ public sealed class ChatGptAuthentication
             var identity = await ValidateIdentityAsync(discovery, tokens.IdToken, clientId, nonce, cancellationToken);
             if (registration is not null && !string.Equals(registration.Subject, identity.Subject, StringComparison.Ordinal))
             {
-                throw new InvalidOperationException("A visszaadott ChatGPT-fiók eltér a kiválasztott fióktól.");
+                throw new InvalidOperationException("The OAuth identity differs from the selected ChatGPT account.");
             }
 
             return (identity, tokens);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        throw new InvalidOperationException("A ChatGPT engedélyezési kódja lejárt. Indíts új bejelentkezést.");
+        throw new ChatGptAuthenticationException(ChatGptAuthenticationError.AuthorizationExpired);
     }
 
     private async Task SaveFinalizedSessionAsync(ChatGptSession session)
@@ -223,7 +223,7 @@ public sealed class ChatGptAuthentication
         }
         catch (OperationCanceledException exception) when (finalization.IsCancellationRequested)
         {
-            throw new TimeoutException("A ChatGPT-munkamenet helyi mentése túllépte az időkeretet.", exception);
+            throw new TimeoutException("Saving the ChatGPT session timed out.", exception);
         }
     }
 
@@ -248,7 +248,7 @@ public sealed class ChatGptAuthentication
             || !string.Equals(tokens.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase)
             || tokens.ExpiresIn <= 0)
         {
-            throw new InvalidOperationException("Az OpenAI hiányos OAuth-tokenválaszt adott.");
+            throw new InvalidOperationException("The OpenAI OAuth token response was incomplete.");
         }
 
         return new ChatGptCredentials(tokens.AccessToken, tokens.RefreshToken, idToken, scope,
@@ -262,7 +262,7 @@ public sealed class ChatGptAuthentication
             || !IsOpenAiAuthEndpoint(discovery.TokenEndpoint) || !IsOpenAiAuthEndpoint(discovery.RevocationEndpoint)
             || !IsOpenAiAuthEndpoint(discovery.JwksUri))
         {
-            throw new InvalidOperationException("Az OpenAI elérhetőségi dokumentuma érvénytelen.");
+            throw new InvalidOperationException("The OpenAI discovery document is invalid.");
         }
 
         return discovery;
@@ -275,11 +275,11 @@ public sealed class ChatGptAuthentication
             try
             {
                 return await response.Content.ReadFromJsonAsync<ChatGptTokenResponse>(cancellationToken)
-                    ?? throw new InvalidOperationException("Az OpenAI üres OAuth-választ adott.");
+                    ?? throw new InvalidOperationException("OpenAI returned an empty OAuth response.");
             }
             catch (JsonException)
             {
-                throw new InvalidOperationException("Az OpenAI érvénytelen OAuth-tokenválaszt adott.");
+                throw new InvalidOperationException("OpenAI returned an invalid OAuth token response.");
             }
         }
 
@@ -300,7 +300,7 @@ public sealed class ChatGptAuthentication
         }
 
         response.EnsureSuccessStatusCode();
-        throw new InvalidOperationException("Az OpenAI OAuth-tokenkérése sikertelen.");
+        throw new InvalidOperationException("The OpenAI OAuth token request failed.");
     }
 
     private async Task<ChatGptRegistration> ValidateIdentityAsync(
@@ -309,7 +309,7 @@ public sealed class ChatGptAuthentication
         var handler = new JsonWebTokenHandler();
         if (string.IsNullOrWhiteSpace(idToken) || !handler.CanReadToken(idToken))
         {
-            throw new InvalidOperationException("Az OpenAI nem adott érvényes azonosító tokent.");
+            throw new InvalidOperationException("OpenAI did not return a valid identity token.");
         }
 
         var keys = new JsonWebKeySet(await _httpClient.GetStringAsync(discovery.JwksUri, cancellationToken));
@@ -331,7 +331,7 @@ public sealed class ChatGptAuthentication
             || !token.TryGetPayloadValue<string>("nonce", out var returnedNonce) || returnedNonce != nonce
             || (token.Audiences.Skip(1).Any() && (!token.TryGetPayloadValue<string>("azp", out var presenter) || presenter != clientId)))
         {
-            throw new InvalidOperationException("Az OpenAI-fiók azonosító tokenjét nem sikerült ellenőrizni.");
+            throw new InvalidOperationException("The OpenAI identity token could not be verified.");
         }
 
         token.TryGetPayloadValue<string>("email", out var email);
@@ -421,7 +421,7 @@ public sealed class ChatGptAuthentication
         }
         catch (Win32Exception)
         {
-            throw new InvalidOperationException("A ChatGPT-bejelentkezéshez nem sikerült megnyitni az alapértelmezett böngészőt.");
+            throw new ChatGptAuthenticationException(ChatGptAuthenticationError.BrowserUnavailable);
         }
     }
 }

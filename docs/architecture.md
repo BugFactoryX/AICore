@@ -27,6 +27,8 @@ The API [composition root](../Presentation/AICore.API/DependencyInjection/Servic
 
 ## Startup and request execution
 
+[`ApiStartup`](../Presentation/AICore.API/Startup/ApiStartup.cs) starts the web host or dispatches an administrative command. [`ServiceRegistration`](../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) coordinates dependency injection for both paths. The catalog import uses only the Elasticsearch client and its settings. ChatGPT sign-in and sign-out use the authentication client. Model discovery also resolves the configured active connection.
+
 1. The API loads the shared settings, validates the module and connection files, and resolves the active module and its connection. The same selection supplies the metadata endpoint and the chat execution path.
 2. The console reads the selected module, provider, and model from the API when it opens its menu. The chat request carries prompt text. The API's startup selection controls where it is routed.
 3. `ChatFeature` maps the request to `ChatPrompt`. `PromptOrchestrator` resolves the configured implementation by ID and delegates to it through `IChatModule`.

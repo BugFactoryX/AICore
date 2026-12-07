@@ -9,6 +9,7 @@ global using System.Text.Json;
 global using System.Threading;
 global using System.Threading.Tasks;
 
+global using Microsoft.AspNetCore.Http.Connections.Client;
 global using Microsoft.AspNetCore.SignalR;
 global using Microsoft.AspNetCore.SignalR.Client;
 global using Microsoft.Extensions.Configuration;

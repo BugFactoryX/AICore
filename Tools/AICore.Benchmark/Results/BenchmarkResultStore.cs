@@ -131,6 +131,11 @@ internal sealed class BenchmarkResultStore
         await using var file = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096,
             FileOptions.Asynchronous | FileOptions.WriteThrough);
         var line = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(checkpoint, JsonOptions) + "\n");
+        if (file.Length + line.Length > MaxResultBytes)
+        {
+            throw new BenchmarkRunException(BenchmarkError.StorageFailure);
+        }
+
         await file.WriteAsync(line, cancellationToken);
         await file.FlushAsync(cancellationToken);
     }

@@ -34,7 +34,7 @@ internal sealed class ChatGptSessionStore(string directory)
             }
             catch (IOException exception) when (attempt >= 16)
             {
-                throw new InvalidOperationException("A helyi ChatGPT-munkamenet tárolója foglalt vagy nem érhető el.", exception);
+                throw new InvalidOperationException("The local ChatGPT session store is busy or unavailable.", exception);
             }
             catch (IOException)
             {
@@ -64,11 +64,11 @@ internal sealed class ChatGptSessionStore(string directory)
             }
 
             return JsonSerializer.Deserialize<ChatGptSession>(bytes)
-                ?? throw new InvalidOperationException("A helyi ChatGPT-munkamenet nem olvasható.");
+                ?? throw new InvalidOperationException("The local ChatGPT session could not be read.");
         }
         catch (Exception exception) when (exception is CryptographicException or JsonException)
         {
-            throw new InvalidOperationException("A helyi ChatGPT-munkamenet nem olvasható.", exception);
+            throw new InvalidOperationException("The local ChatGPT session could not be read.", exception);
         }
         finally
         {
@@ -119,7 +119,7 @@ internal sealed class ChatGptSessionStore(string directory)
     {
         if ((File.GetUnixFileMode(path) & ~allowed) != 0 || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
         {
-            throw new InvalidOperationException("A helyi ChatGPT-munkamenethez csak a felhasználó férhet hozzá.");
+            throw new InvalidOperationException("The local ChatGPT session must be accessible only to its owner.");
         }
     }
 }

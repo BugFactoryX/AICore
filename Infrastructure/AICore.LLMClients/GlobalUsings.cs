@@ -25,6 +25,7 @@ global using Microsoft.IdentityModel.Tokens;
 
 global using AICore.LLMClients.Clients.Ollama.Mappers;
 global using AICore.LLMClients.Clients.Ollama.Models;
+global using AICore.LLMClients.Clients.OpenAI;
 global using AICore.LLMClients.Clients.OpenAI.Mappers;
 global using AICore.LLMClients.Clients.OpenAI.Models;
 global using AICore.LLMClients.Configurations;

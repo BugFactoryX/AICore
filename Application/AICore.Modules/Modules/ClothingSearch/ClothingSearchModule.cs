@@ -4,10 +4,22 @@ public sealed class ClothingSearchModule(ILLMClient llmClient, IClothingProductS
 {
     public const string ModuleId = "ClothingSearch";
     private const int MaxInputLength = 2048;
+    private const string ResultsLabel = "TALÁLAT:";
+    private const string NoResults = "NINCS";
     private static readonly JsonSerializerOptions WireOptions = new(JsonSerializerDefaults.Web);
 
     private static readonly string PromptPath = Path.Combine(
         AppContext.BaseDirectory, "Modules", "ClothingSearch", "Prompts", "clothing-search.system-prompt.md");
+
+    private readonly string _noProductsMessage = "A fiktív katalógusban nincs megfelelő termék.";
+    private readonly string _resultsHeading = "Fiktív katalógus találatai";
+
+    public ClothingSearchModule(ILLMClient llmClient, IClothingProductSearch productSearch, string clarifySearchMessage,
+        string noProductsMessage, string resultsHeading) : this(llmClient, productSearch, clarifySearchMessage)
+    {
+        _noProductsMessage = noProductsMessage;
+        _resultsHeading = resultsHeading;
+    }
 
     public string Id => ModuleId;
 
@@ -23,7 +35,7 @@ public sealed class ClothingSearchModule(ILLMClient llmClient, IClothingProductS
         var systemPrompt = (await File.ReadAllTextAsync(PromptPath, cancellationToken)).TrimEnd();
         if (string.IsNullOrWhiteSpace(systemPrompt))
         {
-            throw new InvalidOperationException("A ClothingSearch rendszerpromptja üres.");
+            throw new InvalidOperationException("The Clothing Search system prompt is empty.");
         }
 
         var facets = await productSearch.GetFacetsAsync(cancellationToken);
@@ -45,12 +57,12 @@ public sealed class ClothingSearchModule(ILLMClient llmClient, IClothingProductS
 
         if (products.Count == 0)
         {
-            return new ChatResponseDto("A fiktív katalógusban nincs megfelelő termék.\nTALÁLAT: NINCS");
+            return new ChatResponseDto($"{_noProductsMessage}\n{ResultsLabel} {NoResults}");
         }
 
         var details = products.Select(product =>
             $"- {product.ProductId} · {product.Brand} {product.Audience} {product.ProductType} · {product.Color} · {product.Size}");
         var ids = string.Join(", ", products.Select(product => product.ProductId));
-        return new ChatResponseDto($"Fiktív katalógus találatai\n{string.Join('\n', details)}\nTALÁLAT: {ids}");
+        return new ChatResponseDto($"{_resultsHeading}\n{string.Join('\n', details)}\n{ResultsLabel} {ids}");
     }
 }

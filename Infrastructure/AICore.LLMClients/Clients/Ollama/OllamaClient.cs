@@ -20,7 +20,7 @@ public sealed class OllamaClient(HttpClient httpClient, LlmConnectionOptions con
         var answer = result.ToDto();
         if (answer is null || string.IsNullOrWhiteSpace(answer.Text))
         {
-            throw new InvalidOperationException("Az Ollama üres választ adott.");
+            throw new InvalidOperationException("Ollama returned an empty response.");
         }
 
         return answer;

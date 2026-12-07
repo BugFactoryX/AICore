@@ -11,6 +11,8 @@ public sealed class ClothingCatalogImporter(ElasticsearchClient client, string c
             throw new InvalidDataException("The clothing catalog must contain at least one product.");
         }
 
+        // The import has no entry limit, and the bulk response must retain submission order.
+        var knownIds = new HashSet<string>(products.Count, StringComparer.Ordinal);
         var identifiers = new List<string>(products.Count);
         var operations = new BulkOperationsCollection();
         foreach (var product in products)
@@ -21,7 +23,7 @@ public sealed class ClothingCatalogImporter(ElasticsearchClient client, string c
                 throw new InvalidDataException("The clothing catalog contains an invalid product ID or field value.");
             }
 
-            if (identifiers.Contains(product.ProductId, StringComparer.Ordinal))
+            if (!knownIds.Add(product.ProductId))
             {
                 throw new InvalidDataException("The clothing catalog contains a duplicate product ID.");
             }

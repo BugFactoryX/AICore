@@ -45,18 +45,18 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
                     var text = answer.ToString();
                     if (string.IsNullOrWhiteSpace(text))
                     {
-                        throw new InvalidOperationException("Az OpenAI üres választ adott.");
+                        throw new InvalidOperationException("OpenAI returned an empty response.");
                     }
 
                     return new LlmResponseDto(text);
                 case "response.failed":
                 case "response.incomplete":
                 case "error":
-                    throw new InvalidOperationException("Az OpenAI nem tudta befejezni a választ.");
+                    throw new InvalidOperationException("OpenAI did not complete the response.");
             }
         }
 
-        throw new InvalidOperationException("Az OpenAI adatfolyama a válasz befejezése előtt megszakadt.");
+        throw new InvalidOperationException("The OpenAI stream ended before the response completed.");
     }
 
     public async Task<IReadOnlyList<ChatGptModelDto>> ListModelsAsync(CancellationToken cancellationToken)
@@ -73,7 +73,7 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
         var catalog = await response.Content.ReadFromJsonAsync<ChatGptModelCatalog>(requestTimeout.Token);
         if (catalog?.Models is null)
         {
-            throw new InvalidOperationException("Az OpenAI érvénytelen modellkatalógust adott vissza.");
+            throw new InvalidOperationException("OpenAI returned an invalid model catalog.");
         }
 
         return catalog.Models
@@ -130,18 +130,9 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
         var code = SafeIdentifier(error?.Error?.Code);
         var parameter = SafeIdentifier(error?.Error?.Param);
         var requestId = response.Headers.TryGetValues("x-request-id", out var requestIds) ? SafeIdentifier(requestIds.FirstOrDefault()) : null;
-        var hint = code switch
-        {
-            "subscription_sharing_user_not_eligible" => "Ehhez a fiókhoz vagy munkaterülethez nem érhető el a ChatGPT-csomag használata.",
-            "subscription_sharing_usage_limit_exceeded" => "Elérted a használati korlátot. https://chatgpt.com/settings/usage",
-            _ when response.StatusCode == HttpStatusCode.Unauthorized => "Jelentkezz ki, majd kapcsold újra a ChatGPT-fiókot.",
-            _ when response.StatusCode == HttpStatusCode.Forbidden => "Ellenőrizd a kiválasztott fiókot és a hozzáférési engedélyeit.",
-            _ when response.StatusCode == HttpStatusCode.NotFound => "Ellenőrizd az elérhető modelleket és az llm-connections.json beállítását.",
-            _ => string.Empty
-        };
         var diagnostics = string.Join(", ", new[] { code, parameter, requestId }.Where(value => value is not null));
         var detail = diagnostics.Length == 0 ? string.Empty : $" ({diagnostics})";
-        return new HttpRequestException($"OpenAI HTTP {(int)response.StatusCode}{detail}. {hint}".TrimEnd(), null, response.StatusCode);
+        return new HttpRequestException($"OpenAI HTTP {(int)response.StatusCode}{detail}.", null, response.StatusCode);
     }
 
     private static string? SafeIdentifier(string? value)

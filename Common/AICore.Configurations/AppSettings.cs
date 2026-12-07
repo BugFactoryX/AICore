@@ -2,7 +2,11 @@ namespace AICore.Configurations;
 
 public static class AppSettings
 {
-    public static IConfigurationRoot Load()
+    public static IConfigurationRoot Load() => Load(requireApi: true);
+
+    public static IConfigurationRoot LoadForAdministration() => Load(requireApi: false);
+
+    private static IConfigurationRoot Load(bool requireApi)
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Configurations", "appsettings.json"));
         try
@@ -10,10 +14,7 @@ public static class AppSettings
             using var json = JsonDocument.Parse(file, new JsonDocumentOptions { AllowDuplicateProperties = false });
             var root = json.RootElement;
             if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty(ApiOptions.SectionName, out var api) || api.ValueKind != JsonValueKind.Object
-                || api.GetPropertyCount() != 1
-                || !api.TryGetProperty(nameof(ApiOptions.BaseUrl), out var url) || url.ValueKind != JsonValueKind.String
-                || !Uri.TryCreate(url.GetString(), UriKind.RelativeOrAbsolute, out _))
+                || (requireApi && !HasApiConfiguration(root)))
             {
                 throw new JsonException();
             }
@@ -52,4 +53,10 @@ public static class AppSettings
             throw new InvalidDataException("appsettings.json contains invalid or unknown settings.");
         }
     }
+
+    private static bool HasApiConfiguration(JsonElement root) =>
+        root.TryGetProperty(ApiOptions.SectionName, out var api) && api.ValueKind == JsonValueKind.Object
+        && api.GetPropertyCount() == 1
+        && api.TryGetProperty(nameof(ApiOptions.BaseUrl), out var url) && url.ValueKind == JsonValueKind.String
+        && Uri.TryCreate(url.GetString(), UriKind.RelativeOrAbsolute, out _);
 }

@@ -11,7 +11,9 @@
 | `llm-connections.json` | API | A list of `LlmConnectionOptions` under `LLMConnections` |
 | `Benchmarks/Profiles/*.json` | Benchmark CLI, MCP | `BenchmarkOptions` under `BenchmarkProfile` |
 
-[`AppSettings.Load()`](../Common/AICore.Configurations/AppSettings.cs) reads shared settings relative to `AppContext.BaseDirectory`. The [API composition root](../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) loads the backend files from the same directory. The loaders check the JSON structure and reject duplicate properties. Direct bindings use the owning type's `SectionName`. Nested `Chat` and `Indices` models bind through their parent. The Benchmark loader reads packaged profiles separately from host settings.
+[`AppSettings.Load()`](../Common/AICore.Configurations/AppSettings.cs) reads shared settings relative to `AppContext.BaseDirectory`. [`ChatConfiguration`](../Presentation/AICore.API/Startup/ChatConfiguration.cs) loads the backend files from the same directory for the web API and `--chatgpt-models`. The loaders check the JSON structure and reject duplicate properties. Direct bindings use the owning type's `SectionName`. Nested `Chat` and `Indices` models bind through their parent. The Benchmark loader reads packaged profiles separately from host settings.
+
+The import command requires the `Elasticsearch` section. Sign-in and sign-out can run without the chat or search configuration. Shared localization settings supply the display culture when available.
 
 The [sample catalog](../Common/AICore.Configurations/Data/clothing-products.json) stays in `Data/` in the checkout. Pass its path explicitly to the import command when preparing a local Elasticsearch catalog.
 

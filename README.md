@@ -140,7 +140,7 @@ AICore.sln       Solution entry point
    cd AICore
    ```
 
-3. In `active-modules.json`, set `ActiveModules.Chat[0].ConnectionId` to `OllamaConnectionQwen3` for this walkthrough. With Ollama running at `http://localhost:11434`, pull the model. Start the server with `ollama serve` if needed. [Configuration files](#configuration)
+3. This walkthrough uses the shipped `OllamaConnectionQwen3` connection. With Ollama running at `http://localhost:11434`, pull the model. Start the server with `ollama serve` if needed. [Configuration files](#configuration)
 
    ```sh
    ollama pull qwen3:8b
