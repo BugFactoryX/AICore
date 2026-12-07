@@ -1,29 +1,50 @@
 namespace AICore.API.Hubs;
 
-public sealed class ChatHub(ChatFeature chatFeature) : Hub
+public sealed class ChatHub(PromptOrchestrator orchestrator, ILogger<ChatHub> logger) : Hub
 {
+    internal const string FailureLogTemplate = "Chat {ChatId} failed ({FailureType}, HTTP status {StatusCode}).";
+
     [HubMethodName(ApiEndpoints.ChatMethod)]
     public async Task<ChatResponseDto> ChatAsync(ChatRequestDto? request)
     {
-        if (request is null || string.IsNullOrWhiteSpace(request.Prompt))
-        {
-            return new ChatResponseDto(string.Empty) { ErrorCode = ChatErrorCode.InvalidPrompt };
-        }
-
+        var correlationId = Guid.NewGuid();
+        using var scope = logger.BeginScope("ChatId={ChatId}", correlationId);
+        var started = Stopwatch.GetTimestamp();
         var cancellationToken = Context.ConnectionAborted;
         try
         {
-            return await chatFeature.ExecuteAsync(request, cancellationToken);
+            if (request is null || string.IsNullOrWhiteSpace(request.Prompt))
+            {
+                logger.LogInformation("Chat input validation rejected the request.");
+                return Failure(ChatErrorCode.InvalidPrompt, correlationId);
+            }
+
+            var response = await orchestrator.ExecuteAsync(request, cancellationToken);
+            logger.LogInformation("Chat completed with result code {ErrorCode}.", response.ErrorCode);
+            return response with { CorrelationId = correlationId };
         }
-        catch (Exception exception) when ((exception is OperationCanceledException or TimeoutException)
-            && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return new ChatResponseDto(string.Empty) { ErrorCode = ChatErrorCode.ProviderTimeout };
+            logger.LogInformation("Chat was cancelled by the caller.");
+            throw;
         }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException or IOException
-            or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        catch (Exception exception) when (exception is OperationCanceledException or TimeoutException)
         {
-            return new ChatResponseDto(string.Empty) { ErrorCode = ChatErrorCode.RequestFailed };
+            logger.LogWarning("Chat timed out ({FailureType}).", exception.GetType().Name);
+            return Failure(ChatErrorCode.ProviderTimeout, correlationId);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(FailureLogTemplate, correlationId, exception.GetType().Name,
+                (exception as HttpRequestException)?.StatusCode);
+            return Failure(ChatErrorCode.RequestFailed, correlationId);
+        }
+        finally
+        {
+            logger.LogInformation("Chat processing ended after {DurationMs} ms.", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
     }
+
+    private static ChatResponseDto Failure(ChatErrorCode code, Guid correlationId) =>
+        new(string.Empty) { ErrorCode = code, CorrelationId = correlationId };
 }

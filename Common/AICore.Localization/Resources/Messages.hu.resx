@@ -73,9 +73,6 @@
   <data name="ActiveModules.MissingConnectionId" xml:space="preserve">
     <value>Minden chatmodulhoz adj meg egy nem üres ConnectionId mezőt az active-modules.json fájlban.</value>
   </data>
-  <data name="ActiveModules.DuplicateId" xml:space="preserve">
-    <value>A chatmodulok azonosítóinak egyedinek kell lenniük az active-modules.json fájlban.</value>
-  </data>
   <data name="ActiveModules.Multiple" xml:space="preserve">
     <value>Az active-modules.json fájlban csak egy chatmodul lehet aktív.</value>
   </data>
@@ -84,9 +81,6 @@
   </data>
   <data name="ActiveModules.ConnectionNotFound" xml:space="preserve">
     <value>A kiválasztott chatmodul olyan kapcsolatra hivatkozik, amely nem szerepel az llm-connections.json fájlban.</value>
-  </data>
-  <data name="ActiveModules.ConnectionDisabled" xml:space="preserve">
-    <value>A kiválasztott chatmodul az llm-connections.json fájlban kikapcsolt kapcsolatra hivatkozik.</value>
   </data>
   <data name="ChatGptContinueInBrowser" xml:space="preserve">
     <value>Folytasd a ChatGPT-bejelentkezést a böngésződben.</value>
@@ -156,5 +150,11 @@
   </data>
   <data name="ClothingSearchResults" xml:space="preserve">
     <value>Fiktív katalógus találatai</value>
+  </data>
+  <data name="ChatBackendError" xml:space="preserve">
+    <value>Az API nem tudta befejezni a beszélgetési kérést. A kérés azonosítójával kereshető ki a hiba az API naplójából.</value>
+  </data>
+  <data name="ChatCorrelationId" xml:space="preserve">
+    <value>Kérésazonosító {0}</value>
   </data>
 </root>

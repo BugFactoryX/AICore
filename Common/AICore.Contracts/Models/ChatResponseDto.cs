@@ -3,4 +3,7 @@ namespace AICore.Contracts.Models;
 public sealed record ChatResponseDto(string Text)
 {
     public ChatErrorCode? ErrorCode { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? CorrelationId { get; init; }
 }

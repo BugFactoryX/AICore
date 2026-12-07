@@ -1,33 +1,92 @@
 namespace AICore.LLMClients.Clients.OpenAI;
 
-public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions configuration, ChatGptAuthentication authentication) : ILLMClient
+public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions configuration, ChatGptAuthentication authentication,
+    ILogger<OpenAiClient> logger) : ILLMClient
 {
-    public static bool IsPlanEndpoint(Uri? endpoint)
-    {
-        return endpoint is { IsAbsoluteUri: true }
-            && (endpoint.AbsoluteUri == ChatGptAuthentication.Resource || endpoint.AbsoluteUri == ChatGptAuthentication.Resource + "/");
-    }
+    private const int MaxResponseCharacters = 128 * 1024;
+    private static readonly TimeSpan ModelDiscoveryTimeout = TimeSpan.FromSeconds(30);
+
+    public static bool IsPlanEndpoint(Uri? endpoint) =>
+        endpoint is { IsAbsoluteUri: true }
+        && (endpoint.AbsoluteUri == ChatGptAuthentication.Resource || endpoint.AbsoluteUri == ChatGptAuthentication.Resource + "/");
 
     public async Task<LlmResponseDto> ChatAsync(LlmRequestDto request, CancellationToken cancellationToken)
     {
-        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        requestTimeout.CancelAfter(TimeSpan.FromSeconds(configuration.TimeoutSeconds
-            ?? throw new InvalidOperationException("The active LLM connection requires a timeout.")));
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(configuration.TimeoutSeconds));
+        var started = Stopwatch.GetTimestamp();
 
-        using var message = new HttpRequestMessage(HttpMethod.Post, "responses")
+        try
         {
-            Content = JsonContent.Create(new OpenAiChatRequest(configuration.ModelId, request.SystemPrompt,
-                [new OpenAiInputMessage("user", request.UserPrompt)], Store: false, Stream: true,
-                MaxOutputTokens: configuration.UseChatGPT ? null : configuration.MaxTokens,
-                Temperature: configuration.UseChatGPT ? null : configuration.Temperature))
-        };
-        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+            using var message = new HttpRequestMessage(HttpMethod.Post, "responses")
+            {
+                Content = JsonContent.Create(request.ToOpenAiRequest(configuration))
+            };
+            message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
 
-        using var response = await SendAsync(message, requestTimeout.Token);
-        using var stream = await response.Content.ReadAsStreamAsync(requestTimeout.Token);
+            using var response = await SendAsync(message, deadline.Token);
+            using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+            var text = await ReadResponseAsync(stream, deadline.Token);
+            return new LlmResponseDto(text);
+        }
+        finally
+        {
+            logger.LogInformation("OpenAI response operation ended after {DurationMs} ms.", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        }
+    }
+
+    public async Task<IReadOnlyList<ChatGptModelDto>> ListModelsAsync(CancellationToken cancellationToken)
+    {
+        if (!configuration.UseChatGPT)
+        {
+            throw new InvalidOperationException("ChatGPT model discovery requires UseChatGPT.");
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(ModelDiscoveryTimeout);
+        using var message = new HttpRequestMessage(HttpMethod.Get, "models");
+        using var response = await SendAsync(message, deadline.Token);
+        var catalog = await response.Content.ReadFromJsonAsync<ChatGptModelCatalog>(deadline.Token)
+            ?? throw new JsonException("OpenAI returned an empty model catalog.");
+
+        return (catalog.Models ?? throw new JsonException("OpenAI returned an invalid model catalog."))
+            .Where(model => model?.Visibility == "list" && !string.IsNullOrWhiteSpace(model.Slug))
+            .Select(model => model.ToDto()).ToArray();
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken cancellationToken)
+    {
+        var key = configuration.ApiKey;
+        if (configuration.UseChatGPT)
+        {
+            if (!IsPlanEndpoint(httpClient.BaseAddress) || key.Length > 0)
+            {
+                throw new InvalidOperationException("ChatGPT plan usage requires the official OpenAI endpoint and no API key.");
+            }
+
+            key = await authentication.GetAccessTokenAsync(cancellationToken);
+        }
+
+        if (key.Length > 0)
+        {
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        }
+
+        var response = await httpClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (response.IsSuccessStatusCode)
+        {
+            return response;
+        }
+
+        var status = response.StatusCode;
+        response.Dispose();
+        throw new HttpRequestException("The OpenAI request failed.", null, status);
+    }
+
+    private static async Task<string> ReadResponseAsync(Stream stream, CancellationToken cancellationToken)
+    {
         var answer = new StringBuilder();
-
-        await foreach (var item in SseParser.Create(stream).EnumerateAsync(requestTimeout.Token))
+        await foreach (var item in SseParser.Create(stream).EnumerateAsync(cancellationToken))
         {
             if (item.Data == "[DONE]")
             {
@@ -39,107 +98,28 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
             {
                 case "response.output_text.delta":
                 case "response.refusal.delta":
-                    answer.Append(update?.Delta);
+                    if (update?.Delta is { } delta)
+                    {
+                        if (delta.Length > MaxResponseCharacters - answer.Length)
+                        {
+                            throw new InvalidDataException("The OpenAI response exceeded the supported text size.");
+                        }
+
+                        answer.Append(delta);
+                    }
                     break;
                 case "response.completed":
                     var text = answer.ToString();
-                    if (string.IsNullOrWhiteSpace(text))
-                    {
-                        throw new InvalidOperationException("OpenAI returned an empty response.");
-                    }
-
-                    return new LlmResponseDto(text);
+                    return string.IsNullOrWhiteSpace(text)
+                        ? throw new InvalidDataException("OpenAI returned an empty response.")
+                        : text;
                 case "response.failed":
                 case "response.incomplete":
                 case "error":
-                    throw new InvalidOperationException("OpenAI did not complete the response.");
+                    throw new InvalidDataException("OpenAI did not complete the response.");
             }
         }
 
-        throw new InvalidOperationException("The OpenAI stream ended before the response completed.");
-    }
-
-    public async Task<IReadOnlyList<ChatGptModelDto>> ListModelsAsync(CancellationToken cancellationToken)
-    {
-        if (!configuration.UseChatGPT)
-        {
-            throw new InvalidOperationException("ChatGPT model discovery requires UseChatGPT.");
-        }
-
-        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        requestTimeout.CancelAfter(TimeSpan.FromSeconds(30));
-        using var message = new HttpRequestMessage(HttpMethod.Get, "models");
-        using var response = await SendAsync(message, requestTimeout.Token);
-        var catalog = await response.Content.ReadFromJsonAsync<ChatGptModelCatalog>(requestTimeout.Token);
-        if (catalog?.Models is null)
-        {
-            throw new InvalidOperationException("OpenAI returned an invalid model catalog.");
-        }
-
-        return catalog.Models
-            .Where(model => model?.Visibility == "list" && !string.IsNullOrWhiteSpace(model.Slug))
-            .Select(model => model.ToDto())
-            .ToArray();
-    }
-
-    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken cancellationToken)
-    {
-        var token = configuration.ApiKey;
-        if (configuration.UseChatGPT)
-        {
-            if (!IsPlanEndpoint(httpClient.BaseAddress) || token.Length > 0)
-            {
-                throw new InvalidOperationException("ChatGPT plan usage requires the official OpenAI endpoint and no API key.");
-            }
-
-            token = await authentication.GetAccessTokenAsync(cancellationToken);
-        }
-
-        if (token.Length > 0)
-        {
-            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        }
-
-        var response = await httpClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        if (response.IsSuccessStatusCode)
-        {
-            return response;
-        }
-
-        using (response)
-        {
-            throw configuration.UseChatGPT
-                ? await CreateHttpErrorAsync(response, cancellationToken)
-                : new HttpRequestException($"OpenAI HTTP {(int)response.StatusCode}.", null, response.StatusCode);
-        }
-    }
-
-    private static async Task<HttpRequestException> CreateHttpErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        OpenAiErrorResponse? error = null;
-        try
-        {
-            await response.Content.LoadIntoBufferAsync(64 * 1024, cancellationToken);
-            error = await response.Content.ReadFromJsonAsync<OpenAiErrorResponse>(cancellationToken);
-        }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException)
-        {
-            // Some API errors only carry a status code.
-        }
-
-        var code = SafeIdentifier(error?.Error?.Code);
-        var parameter = SafeIdentifier(error?.Error?.Param);
-        var requestId = response.Headers.TryGetValues("x-request-id", out var requestIds) ? SafeIdentifier(requestIds.FirstOrDefault()) : null;
-        var diagnostics = string.Join(", ", new[] { code, parameter, requestId }.Where(value => value is not null));
-        var detail = diagnostics.Length == 0 ? string.Empty : $" ({diagnostics})";
-        return new HttpRequestException($"OpenAI HTTP {(int)response.StatusCode}{detail}.", null, response.StatusCode);
-    }
-
-    private static string? SafeIdentifier(string? value)
-    {
-        return value is { Length: > 0 and <= 128 }
-            && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-' or '.')
-            ? value
-            : null;
+        throw new InvalidDataException("The OpenAI stream ended before the response completed.");
     }
 }

@@ -2,7 +2,6 @@
   "LLMConnections": [
     {
       "Id": "OllamaConnectionQwen3",
-      "Enabled": true,
       "Provider": "Ollama",
       "Endpoint": "http://localhost:11434",
       "ModelId": "qwen3:8b",
@@ -14,10 +13,9 @@
     },
     {
       "Id": "OpenAI",
-      "Enabled": false,
       "Provider": "OpenAI",
       "Endpoint": "https://api.openai.com/v1/",
-      "ModelId": "gpt-6.1-sol",
+      "ModelId": "gpt-6.1-terra",
       "ApiKey": "",
       "UseChatGPT": true,
       "TimeoutSeconds": 300

@@ -20,9 +20,7 @@ global using System.Threading;
 global using System.Threading.Tasks;
 global using System.Web;
 
-global using Microsoft.IdentityModel.JsonWebTokens;
-global using Microsoft.IdentityModel.Tokens;
-
+global using AICore.LLMClients.Clients.Ollama;
 global using AICore.LLMClients.Clients.Ollama.Mappers;
 global using AICore.LLMClients.Clients.Ollama.Models;
 global using AICore.LLMClients.Clients.OpenAI;
@@ -31,3 +29,8 @@ global using AICore.LLMClients.Clients.OpenAI.Models;
 global using AICore.LLMClients.Configurations;
 global using AICore.Modules.Abstractions;
 global using AICore.Modules.Models;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Logging;
+global using Microsoft.Extensions.Options;
+global using Microsoft.IdentityModel.JsonWebTokens;
+global using Microsoft.IdentityModel.Tokens;

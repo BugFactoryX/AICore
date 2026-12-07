@@ -4,6 +4,8 @@
 
 AICore is a .NET platform for building and evaluating AI workflows. Its 12-project Clean Architecture separates task-specific modules from model providers, search adapters, and client tools. The included Clothing Search module turns natural-language requests into validated product queries.
 
+[Ollama Quick Start](#quick-start) · [OpenAI – ChatGPT OAuth Quick Start](#chatgpt-oauth-quick-start)
+
 ## Technology Stack & Badges
 
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)
@@ -23,7 +25,7 @@ The stack includes .NET 10 and C#, ASP.NET Core with OpenAPI and SignalR, Spectr
 
 ## System Architecture
 
-The ASP.NET Core API is the composition root. The diagram shows runtime calls. Application owns the model and product-search contracts, and Infrastructure supplies the adapters. Common provides shared configuration, wire DTOs, and localization. [Project dependencies](docs/architecture.md#project-dependencies)
+The ASP.NET Core API is the composition root. Modules own prompt orchestration. BusinessLogic owns deterministic catalog rules and the search contract. Infrastructure owns the LLM factory and external adapters. The diagram shows runtime calls. [Project dependencies](docs/architecture.md#project-dependencies)
 
 ```mermaid
 flowchart LR
@@ -31,9 +33,10 @@ flowchart LR
     Agent["MCP client"] -->|stdio| MCP["AICore.MCP"]
     MCP --> Benchmark["AICore.Benchmark"]
     Benchmark -->|REST and SignalR| API
-    API --> App["Application · Chat and modules"]
-    App -->|ILLMClient| LLM["AICore.LLMClients"]
-    App -->|IClothingProductSearch| Search["AICore.Elasticsearch"]
+    API --> Modules["AICore.Modules"]
+    Modules --> Business["AICore.BusinessLogic"]
+    Modules -->|ILLMClient| LLM["AICore.LLMClients"]
+    Modules -->|Catalog search port| Search["AICore.Elasticsearch"]
     LLM --> Provider["Ollama or OpenAI"]
     Search --> Catalog["Elasticsearch catalog"]
 ```
@@ -41,11 +44,11 @@ flowchart LR
 ## AI Execution Flow
 
 1. Clients discover the active module and model with `GET /api/modules/active`. They send a prompt to the `Chat` method on the SignalR hub at `/hubs/chat`.
-2. `ChatFeature` maps the request to a domain `ChatPrompt`. `PromptOrchestrator` dispatches it to the configured module.
-3. Clothing Search reads catalog field values from Elasticsearch, passes them to the model, and validates the extracted conditions before looking up products.
-4. The hub returns one typed response. Regular chat formats the hits as text. `/extract <request>` returns a versioned JSON result in the same response, with conditions, validation issues, and matched product IDs.
+2. The hub calls `PromptOrchestrator` in `AICore.Modules`, which selects the configured module. `ChatFeature` maps the request to a domain `ChatPrompt` and invokes that module.
+3. Clothing Search obtains the intent and conditions in one model call. Product-search requests go through the search plugin and feature. BusinessLogic validates catalog conditions before the Elasticsearch product lookup.
+4. The hub returns one typed response with a correlation ID. Chat can return a conversation reply, a localized clarification, or formatted catalog hits. `/extract <request>` returns a versioned JSON result in the same response, with conditions, validation issues, and matched product IDs.
 
-[API reference](docs/api-reference.md) · [Clothing Search module](docs/ai/modules.md#clothing-search)
+[API reference](docs/api-reference.md) · [Chat execution](docs/ai/orchestration.md) · [Clothing Search](docs/ai/modules.md#clothing-search)
 
 ## LLM Providers & Authentication
 
@@ -54,20 +57,85 @@ flowchart LR
 | Ollama | Native `POST /api/chat` | Unauthenticated local access or an API key |
 | OpenAI | Responses API | API key or browser-based ChatGPT OAuth for eligible accounts |
 
-Each connection selects one model. For API-key mode, set `UseChatGPT` to `false` and supply `LLMConnections__<ConnectionId>__ApiKey` to the API process from a local secret store. Keep `ApiKey` empty in tracked JSON. API keys and ChatGPT OAuth are mutually exclusive. A connection with an empty key and `UseChatGPT` set to `false` sends requests without authentication. [Provider setup](docs/ai/llm-providers.md)
+Each connection selects one model. For API-key mode, set `UseChatGPT` to `false` and supply `LLMConnections__<ConnectionId>__ApiKey` to the API process from a local secret store. Keep `ApiKey` empty in tracked JSON. See the [provider guide](docs/ai/llm-providers.md) for authentication modes.
 
-For ChatGPT OAuth, enable and select the OpenAI connection, set `UseChatGPT` to `true`, leave `ApiKey` empty, and rebuild. Run the commands under the same OS account that runs the API. Sign-in opens the browser, and the API stores the session locally and refreshes access tokens.
+<a name="chatgpt-oauth-quick-start"></a>
 
-```sh
-dotnet run --project Presentation/AICore.API -c Release --no-build -- --chatgpt-login
-dotnet run --project Presentation/AICore.API -c Release --no-build -- --chatgpt-models
-```
+## OpenAI – ChatGPT OAuth Quick Start
 
-Set `ModelId` to an available model from the list and rebuild before starting the API. Use the sign-out command when you finish the session.
+Use your ChatGPT account without an API key. Open PowerShell in the checkout directory that contains `AICore.sln`. You need the .NET 10 SDK, an eligible ChatGPT account, and a local Elasticsearch instance at `http://localhost:9200` without authentication for the Clothing Search demo.
 
-```sh
-dotnet run --project Presentation/AICore.API -c Release --no-build -- --chatgpt-logout
-```
+1. In [`Common/AICore.Configurations/Configurations/llm-connections.json`](Common/AICore.Configurations/Configurations/llm-connections.json), replace the existing entry with `"Id": "OpenAI"` using the OpenAI object below. Keep any other entries in `LLMConnections`. The active module selects the connection it uses.
+
+   ```json
+   {
+     "LLMConnections": [
+       {
+         "Id": "OpenAI",
+         "Provider": "OpenAI",
+         "Endpoint": "https://api.openai.com/v1/",
+         "ModelId": "gpt-6.2-sol",
+         "ApiKey": "",
+         "UseChatGPT": true,
+         "TimeoutSeconds": 300
+       }
+     ]
+   }
+   ```
+
+   `ModelId` is the model to request. `UseChatGPT` enables browser-based OAuth. Leave `ApiKey` empty and make sure `LLMConnections__OpenAI__ApiKey` is unset in the environment used to run the API. `TimeoutSeconds` limits the model call, including reading the response.
+
+2. Set [`Common/AICore.Configurations/Configurations/active-modules.json`](Common/AICore.Configurations/Configurations/active-modules.json) as shown. `ConnectionId` selects the LLM connection used by the active `ClothingSearch` module.
+
+   ```json
+   {
+     "ActiveModules": {
+       "Chat": [
+         {
+           "Id": "ClothingSearch",
+           "ConnectionId": "OpenAI"
+         }
+       ]
+     }
+   }
+   ```
+
+3. Stop any running API with Ctrl+C before running these commands. On Windows, the running process can lock DLLs that `dotnet run` needs to rebuild. Run sign-in and the API as the same OS user. Sign in through the browser that opens and allow ChatGPT plan access. AICore stores the session locally for that OS user and reuses it on subsequent starts while it remains valid. If you already have a valid session, proceed to model discovery.
+
+   ```powershell
+   dotnet run --project ".\Presentation\AICore.API\AICore.API.csproj" -- --chatgpt-login
+   ```
+
+4. List the models available to that ChatGPT account. Set `ModelId` to an ID from the command output. `gpt-6.2-sol` is an example. The command is the source for your account's current list. Use a test chat to verify generation with the chosen model. [Model discovery](docs/ai/llm-providers.md#model-discovery)
+
+   ```powershell
+   dotnet run --project ".\Presentation\AICore.API\AICore.API.csproj" -- --chatgpt-models
+   ```
+
+5. Rebuild the solution to copy the settings to the Release output. For a fresh local catalog, run the import command with Elasticsearch running.
+
+   ```powershell
+   dotnet build .\AICore.sln -c Release
+   dotnet ".\Presentation\AICore.API\bin\Release\net10.0\AICore.API.dll" --import-clothing-catalog ".\Common\AICore.Configurations\Data\clothing-products.json"
+   ```
+
+6. Start the API and Console from the solution root in separate PowerShell terminals.
+
+   ```powershell
+   # API
+   dotnet run --project ".\Presentation\AICore.API\AICore.API.csproj" -c Release --no-build
+
+   # Console
+   dotnet run --project ".\Tools\AICore.Console\AICore.Console.csproj" -c Release --no-build
+   ```
+
+   Confirm that the Console shows **Provider** `OpenAI` and **Model** set to your selected ID. Select **Chat** (**Beszélgetés** in Hungarian) and send the following prompt. With the imported sample catalog, the expected match is `DEMO-01`.
+
+   ```text
+   Fekete férfi Nike pólót keresek XL méretben.
+   ```
+
+See the [OAuth session and model guide](docs/ai/llm-providers.md#chatgpt-oauth) for consent, sign-out, and account limits.
 
 ## Elasticsearch Integration
 
@@ -140,7 +208,7 @@ AICore.sln       Solution entry point
    cd AICore
    ```
 
-3. This walkthrough uses the shipped `OllamaConnectionQwen3` connection. With Ollama running at `http://localhost:11434`, pull the model. Start the server with `ollama serve` if needed. [Configuration files](#configuration)
+3. Select `OllamaConnectionQwen3` in `ActiveModules.Chat[0].ConnectionId` for this walkthrough. With Ollama running at `http://localhost:11434`, pull the model. Start the server with `ollama serve` if needed. [Configuration files](#configuration)
 
    ```sh
    ollama pull qwen3:8b
@@ -174,17 +242,17 @@ AICore.sln       Solution entry point
 | [llm-connections.json](Common/AICore.Configurations/Configurations/llm-connections.json) | Provider, endpoint, model, authentication, and generation settings |
 | [Benchmark profiles](Tools/AICore.Benchmark/Benchmarks/Profiles/) | Dataset selection, repetitions, parallelism, and time limits |
 
-Rebuild after editing source settings so they are copied to the output. Local application data retains the legacy `IACore/ChatGPT` and `IACore/Benchmark` directories for existing sessions and benchmark results. [Configuration guide](docs/configuration.md)
+Rebuild after editing source settings so they are copied to the output. Local application data retains the legacy `IACore/ChatGPT` and `IACore/Benchmark` directories for existing sessions and benchmark results. [Configuration guide](docs/configuration.md) · [API diagnostics](docs/configuration.md#api-diagnostics)
 
 ## Documentation
 
 - [Getting Started](docs/getting-started.md) and [Configuration](docs/configuration.md)
 - [Architecture](docs/architecture.md) and [API Reference](docs/api-reference.md)
-- [LLM Providers](docs/ai/llm-providers.md) and [AI Modules](docs/ai/modules.md)
+- [Prompt Orchestration](docs/ai/orchestration.md), [AI Modules](docs/ai/modules.md), and [LLM Providers](docs/ai/llm-providers.md)
 - [Benchmarking and MCP](docs/benchmarking.md) and [Engineering Guidelines](docs/engineering-guidelines.md)
 
 ## Current Limitations
 
 - The API binds to loopback without client authentication and serves one configured chat module and model connection per process. Chat returns a single response per invocation. [API reference](docs/api-reference.md)
-- The supplied OpenAI connection is disabled. ChatGPT OAuth depends on account eligibility, model availability, and provider usage limits. [OpenAI preview limits](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
+- ChatGPT OAuth depends on account eligibility, model availability, and provider usage limits. [OpenAI preview limits](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
 - Benchmarks measure the complete API path. Provider-only latency, token counts, and time to first token are unavailable. Partially recorded runs remain readable. Resuming them requires measurement conditions the API does not expose. [Metrics](docs/benchmarking.md#read-and-compare-results) · [Resume behavior](docs/benchmarking.md#storage-and-resume)

@@ -73,9 +73,6 @@
   <data name="ActiveModules.MissingConnectionId" xml:space="preserve">
     <value>Each chat module needs a non-empty ConnectionId in active-modules.json.</value>
   </data>
-  <data name="ActiveModules.DuplicateId" xml:space="preserve">
-    <value>Chat module IDs must be unique in active-modules.json.</value>
-  </data>
   <data name="ActiveModules.Multiple" xml:space="preserve">
     <value>Only one chat module can be active in active-modules.json.</value>
   </data>
@@ -84,9 +81,6 @@
   </data>
   <data name="ActiveModules.ConnectionNotFound" xml:space="preserve">
     <value>The selected chat module refers to a connection that is missing from llm-connections.json.</value>
-  </data>
-  <data name="ActiveModules.ConnectionDisabled" xml:space="preserve">
-    <value>The selected chat module refers to a disabled connection in llm-connections.json.</value>
   </data>
   <data name="ChatGptContinueInBrowser" xml:space="preserve">
     <value>Continue with ChatGPT in your browser.</value>
@@ -156,5 +150,11 @@
   </data>
   <data name="ClothingSearchResults" xml:space="preserve">
     <value>Demo catalog results</value>
+  </data>
+  <data name="ChatBackendError" xml:space="preserve">
+    <value>The API could not complete this chat request. Use the request ID to locate the failure in the API log.</value>
+  </data>
+  <data name="ChatCorrelationId" xml:space="preserve">
+    <value>Request ID {0}</value>
   </data>
 </root>

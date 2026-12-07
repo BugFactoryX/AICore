@@ -116,12 +116,12 @@ These rules apply to collection code throughout the repository.
 | Area | Responsibility |
 | --- | --- |
 | `Domain/AICore.Domain` | Domain models and business rules. |
-| `Application/AICore.BusinessLogic` | Application features and mapping at the use-case boundary. |
-| `Application/AICore.Modules` | Module contracts and implementations. `PromptOrchestrator` selects and invokes the configured `IChatModule`. Clothing Search validates extraction and owns the provider-independent `IClothingProductSearch` contract. Provider integrations use the application contract `ILLMClient`. |
+| `Application/AICore.BusinessLogic` | Deterministic business rules, catalog models, and the `IClothingProductSearch` contract. |
+| `Application/AICore.Modules` | Prompt orchestration, AI feature dispatch, and module implementations. Clothing Search extracts intent and uses BusinessLogic for catalog decisions. Provider integrations use the application contract `ILLMClient`. |
 | `Common/AICore.Configurations` | Runtime JSON, `AppSettings.Load`, API, localization, and Elasticsearch options, and the sample import catalog. The project packages `appsettings.json` and has no outgoing solution project references. |
 | `Common/AICore.Contracts` | Shared API routes and exchange DTOs, including the versioned Clothing Search extraction result. The project has no outgoing project references. |
 | `Common/AICore.Localization` | UI resource keys and translations. The project has no outgoing project references. Domain, application, and infrastructure do not reference it. |
-| `Infrastructure/AICore.LLMClients` | Provider-specific client implementations and mappings. |
+| `Infrastructure/AICore.LLMClients` | Connection resolution, provider clients and mappings, and ChatGPT OAuth. |
 | `Infrastructure/AICore.Elasticsearch` | Translates clothing search conditions into Elastic SDK requests, reads facets and products, and owns the explicit catalog import and index mapping. |
 | `Presentation/AICore.API` | REST, SignalR, API startup, administrative CLI, and the backend composition root. [`ServiceRegistration`](../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) coordinates registration. [`ChatConfiguration`](../Presentation/AICore.API/Startup/ChatConfiguration.cs) loads and validates the module-to-connection selection. |
 | `Tools/AICore.Console` | Localized console presentation and REST/SignalR clients. Its composition root registers the console components. |

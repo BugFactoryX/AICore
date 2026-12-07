@@ -2,40 +2,34 @@ namespace AICore.API.DependencyInjection;
 
 internal static class LlmClientRegistration
 {
-    private static readonly TimeSpan ChatGptHttpTimeout = TimeSpan.FromSeconds(30);
-
-    public static void Register(IServiceCollection services)
+    public static void Register(IServiceCollection services, IConfiguration settings)
     {
         RegisterAuthentication(services);
-        services.AddHttpClient(nameof(ILLMClient), (provider, client) =>
+        services.AddTransient<LLMClientFactory>();
+
+        foreach (var section in settings.GetRequiredSection(LlmConnectionOptions.SectionName).GetChildren())
         {
-            var connection = provider.GetRequiredService<LlmConnectionOptions>();
-            var endpoint = connection.Endpoint;
-            client.BaseAddress = endpoint.AbsoluteUri.EndsWith('/') ? endpoint : new Uri($"{endpoint.AbsoluteUri}/");
-            // The OpenAI adapter owns a deadline that also covers reading the response stream.
-            client.Timeout = LlmConnectionValidation.IsOpenAi(connection)
-                ? Timeout.InfiniteTimeSpan
-                : TimeSpan.FromSeconds(connection.TimeoutSeconds
-                    ?? throw new InvalidOperationException("The active LLM connection requires a timeout."));
-        })
-            .ConfigurePrimaryHttpMessageHandler(provider => new HttpClientHandler
+            var id = section[nameof(LlmConnectionOptions.Id)];
+            if (string.IsNullOrWhiteSpace(id))
             {
-                AllowAutoRedirect = false,
-                UseCookies = false,
-                UseProxy = !provider.GetRequiredService<LlmConnectionOptions>().Endpoint.IsLoopback
-            })
-            .RemoveAllLoggers()
-            .AddTypedClient<OllamaClient>()
-            .AddTypedClient<OpenAiClient>();
-        services.AddTransient<ILLMClient>(provider =>
-            LlmConnectionValidation.IsOpenAi(provider.GetRequiredService<LlmConnectionOptions>())
-                ? provider.GetRequiredService<OpenAiClient>()
-                : provider.GetRequiredService<OllamaClient>());
+                continue;
+            }
+
+            services.AddHttpClient(LLMClientFactory.GetHttpClientName(id), (provider, client) =>
+                provider.GetRequiredService<LLMClientFactory>().ConfigureHttpClient(client, id))
+                .ConfigurePrimaryHttpMessageHandler(provider => new HttpClientHandler
+                {
+                    AllowAutoRedirect = false,
+                    UseCookies = false,
+                    UseProxy = !provider.GetRequiredService<LLMClientFactory>().GetConnection(id).Endpoint.IsLoopback
+                })
+                .RemoveAllLoggers();
+        }
     }
 
     public static void RegisterAuthentication(IServiceCollection services)
     {
-        services.AddHttpClient<ChatGptAuthentication>(client => client.Timeout = ChatGptHttpTimeout)
+        services.AddHttpClient<ChatGptAuthentication>(client => client.Timeout = ChatGptAuthentication.HttpTimeout)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
             .RemoveAllLoggers();
     }

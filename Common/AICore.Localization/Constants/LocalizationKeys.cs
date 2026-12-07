@@ -6,6 +6,8 @@ public static class LocalizationKeys
     public const string ApiStatus = nameof(ApiStatus);
     public const string ApiConnected = nameof(ApiConnected);
     public const string ApiUnavailable = nameof(ApiUnavailable);
+    public const string ChatBackendError = nameof(ChatBackendError);
+    public const string ChatCorrelationId = nameof(ChatCorrelationId);
     public const string ChatConnectionFailed = nameof(ChatConnectionFailed);
     public const string ActiveModule = nameof(ActiveModule);
     public const string Provider = nameof(Provider);
@@ -48,9 +50,7 @@ public static class LocalizationKeys
     public const string ActiveModulesEmpty = "ActiveModules.Empty";
     public const string ActiveModulesMissingId = "ActiveModules.MissingId";
     public const string ActiveModulesMissingConnectionId = "ActiveModules.MissingConnectionId";
-    public const string ActiveModulesDuplicateId = "ActiveModules.DuplicateId";
     public const string ActiveModulesMultiple = "ActiveModules.Multiple";
     public const string ActiveModulesNotRegistered = "ActiveModules.NotRegistered";
     public const string ActiveModulesConnectionNotFound = "ActiveModules.ConnectionNotFound";
-    public const string ActiveModulesConnectionDisabled = "ActiveModules.ConnectionDisabled";
 }

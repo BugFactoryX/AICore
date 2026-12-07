@@ -1,6 +1,7 @@
 namespace AICore.Elasticsearch.ClothingSearch;
 
-public sealed class ClothingProductSearch(ElasticsearchClient client, string clothingIndex, bool enabled) : IClothingProductSearch
+public sealed class ClothingProductSearch(ElasticsearchClient client, string clothingIndex, bool enabled,
+    ILogger<ClothingProductSearch> logger) : IClothingProductSearch
 {
     private const int ResultLimit = 20;
     private const int FacetLimit = 128;
@@ -10,7 +11,7 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
         // The SDK represents named aggregations as a dictionary in the request protocol.
         var aggregations = ClothingFields.Filterable.ToDictionary(field => field,
             field => (Aggregation)new TermsAggregation { Field = field, Size = FacetLimit }, StringComparer.Ordinal);
-        var response = await SearchAsync(new SearchRequest(clothingIndex) { Size = 0, Aggregations = aggregations }, cancellationToken);
+        var response = await SearchAsync(new SearchRequest(clothingIndex) { Size = 0, Aggregations = aggregations }, nameof(GetFacetsAsync), cancellationToken);
         var facets = new List<ClothingFacet>();
         foreach (var field in ClothingFields.Filterable)
         {
@@ -82,7 +83,7 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
                 new SortOptions { Field = new FieldSort { Field = ClothingFields.ProductId, Order = SortOrder.Asc } }
             ]
         };
-        var response = await SearchAsync(request, cancellationToken);
+        var response = await SearchAsync(request, nameof(FindAsync), cancellationToken);
         var products = new List<ClothingProduct>(response.Hits.Count);
         foreach (var hit in response.Hits)
         {
@@ -98,7 +99,7 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
         return products;
     }
 
-    private async Task<SearchResponse<ClothingProduct>> SearchAsync(SearchRequest request, CancellationToken cancellationToken)
+    private async Task<SearchResponse<ClothingProduct>> SearchAsync(SearchRequest request, string operation, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!enabled)
@@ -107,6 +108,7 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
         }
 
         request.AllowPartialSearchResults = false;
+        var started = Stopwatch.GetTimestamp();
         SearchResponse<ClothingProduct> response;
         try
         {
@@ -116,6 +118,10 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
         {
             cancellationToken.ThrowIfCancellationRequested();
             throw new HttpRequestException(ElasticsearchResponses.UnsupportedProductMessage);
+        }
+        finally
+        {
+            logger.LogInformation("Elasticsearch {Operation} ended after {DurationMs} ms.", operation, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
 
         response.EnsureSuccess(cancellationToken);

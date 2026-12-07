@@ -7,6 +7,7 @@ public sealed class ChatGptAuthentication
     private const string DynamicClientId = "dynamic_agent_client";
     private const string RequestedScope = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 
+    public static readonly TimeSpan HttpTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan SignInTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan FinalizationTimeout = TimeSpan.FromSeconds(10);
 

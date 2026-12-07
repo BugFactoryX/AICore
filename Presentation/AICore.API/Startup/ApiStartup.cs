@@ -88,7 +88,7 @@ internal static class ApiStartup
             ContentRootPath = AppContext.BaseDirectory
         });
         using var backend = await ChatConfiguration.LoadAsync(cancellationToken);
-        ApiLogging.Register(builder.Services);
+        ApiLogging.Register(builder);
         ServiceRegistration.Register(builder, settings, backend);
 
         await using var app = builder.Build();

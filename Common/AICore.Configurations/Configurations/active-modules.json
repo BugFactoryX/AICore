@@ -3,7 +3,7 @@
     "Chat": [
       {
         "Id": "ClothingSearch",
-        "ConnectionId": "OllamaConnectionQwen3"
+        "ConnectionId": "OpenAI"
       }
     ]
   }

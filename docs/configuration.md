@@ -34,28 +34,27 @@ The API binds and validates the `Elasticsearch` section. The supplied configurat
 
 The explicit [catalog import command](getting-started.md#import-the-clothing-catalog) creates the index if needed and checks its mapping. The mapping uses one shard, zero replicas, and six keyword fields named `productId`, `productType`, `brand`, `audience`, `color`, and `size`. The `productType.text` subfield holds the analyzed product type. The import uses bulk create with `productId` as the Elasticsearch document ID. Normal API startup leaves the catalog untouched. Elasticsearch supplies all runtime catalog values and hits.
 
-The demo returns up to 20 hits per request. A search reports an error if a field has more than 128 distinct catalog values, so the model receives a complete vocabulary for each accepted request.
+The demo returns up to 20 hits per request. A filtered search reports an error if a field has more than 128 distinct catalog values. The application uses those facets to validate the extracted values after the model call.
 
 ## Active module and model connection
 
-In `active-modules.json`, `ActiveModules.Chat` contains exactly one object with `Id` and `ConnectionId`. `Id` must identify a module registered in the API. `ConnectionId` must identify an enabled entry in `LLMConnections`. The API compares IDs without regard to case.
+In `active-modules.json`, `ActiveModules.Chat` contains exactly one object with `Id` and `ConnectionId`. `Id` must identify a module registered in the API. `ConnectionId` must identify an entry in `LLMConnections`. The API compares IDs without regard to case.
 
-Each `LLMConnections` entry describes one model endpoint.
+Each `LLMConnections` entry describes one model endpoint. For an older published copy, remove the former `Enabled` property from its LLM connections. A connection is selected only through `ActiveModules.Chat[0].ConnectionId`. Startup validates every entry with typed Options and the Infrastructure connection rules without contacting providers. Module activation binds one connection for the host. The Infrastructure factory resolves that ID case-insensitively and uses its provider and model settings. Resolving metadata alone does not construct an LLM client or read the OAuth session. [Factory resolution](ai/llm-providers.md#connection-resolution)
 
 | Field | Validation or use |
 | --- | --- |
 | `Id` | Required non-empty connection ID, unique without regard to case. |
-| `Enabled` | Boolean. The active module must select an enabled connection. |
-| `Provider` | Required. Enabled entries use `Ollama` or `OpenAI`. |
+| `Provider` | Required. Use `Ollama` or `OpenAI`. |
 | `Endpoint` | Required absolute HTTP or HTTPS URL with no credentials, query, or fragment. |
 | `ModelId` | Required, non-empty ID of the model used by this connection. |
 | `ApiKey` | Keep the JSON field empty. If authorized for the target, supply the key through approved configuration for `LLMConnections:<Id>:ApiKey`. Non-loopback endpoints require HTTPS when using a key. |
 | `UseChatGPT` | Enables the ChatGPT plan OAuth mode. It requires the official Responses endpoint and is mutually exclusive with API keys. |
-| `Temperature` | Required for enabled Ollama connections. OpenAI API-key or unauthenticated connections may omit it. Any value must be finite and non-negative. Omit for ChatGPT plan usage. |
-| `MaxTokens` | Required for enabled Ollama connections. OpenAI API-key or unauthenticated connections may omit it. Any value must be a positive integer. Omit for ChatGPT plan usage. |
-| `TimeoutSeconds` | Required positive integer for enabled connections, within the HTTP client's limit. Also validated when present on disabled entries. |
+| `Temperature` | Required for Ollama connections. OpenAI API-key or unauthenticated connections may omit it. Any value must be finite and non-negative. Omit for ChatGPT plan usage. |
+| `MaxTokens` | Required for Ollama connections. OpenAI API-key or unauthenticated connections may omit it. Any value must be a positive integer. Omit for ChatGPT plan usage. |
+| `TimeoutSeconds` | Required positive integer within the HTTP client's limit. |
 
-The default `ClothingSearch` module selects `OllamaConnectionQwen3`. That connection uses `qwen3:8b` at `http://localhost:11434` with temperature `0.2`, a `2048`-token generation limit, and a `300`-second timeout.
+The supplied `ClothingSearch` configuration selects connection `OpenAI` with model `gpt-6.1-terra` and `UseChatGPT` enabled. The alternative `OllamaConnectionQwen3` uses `qwen3:8b` at `http://localhost:11434` with temperature `0.2`, a `2048`-token generation limit, and a `300`-second timeout.
 
 When reusing an older output copy, update any `LLMConnections` entry that still uses `AuthenticationType` to the current `ApiKey` and `UseChatGPT` shape. `Elasticsearch.AuthenticationType` is a separate setting and remains `None` for the supported local catalog.
 
@@ -63,7 +62,17 @@ For API-key mode, set `UseChatGPT` to `false` and inject `LLMConnections__<Id>__
 
 To switch models, update `ModelId` to a model available at the selected provider endpoint. To keep both configurations, add a connection with a unique ID to the existing `LLMConnections` array and select it through `ActiveModules.Chat[0].ConnectionId`. After restarting the API, use [active-module metadata](api-reference.md#rest-endpoints) to confirm the provider and model.
 
-See [provider usage and browser sign-in](ai/llm-providers.md#openai--chatgpt) and the [Engineering Guidelines](engineering-guidelines.md#configuration-hard-rules).
+### OpenAI with ChatGPT OAuth
+
+`ActiveModules.Chat[0].ConnectionId` selects the connection for both chat and `--chatgpt-models`. An OpenAI OAuth connection uses `https://api.openai.com/v1/` with `UseChatGPT` set to `true`. Leave `ApiKey` empty, omit `Temperature` and `MaxTokens`, and leave the connection's API-key override unset. `TimeoutSeconds` applies to response generation, including reading the stream. Model discovery has a separate 30-second timeout.
+
+Rebuild after selecting a model so the API reads the updated output copy. See the [copyable OpenAI configuration](../README.md#chatgpt-oauth-quick-start), the [OAuth session guide](ai/llm-providers.md#chatgpt-oauth), and the [Engineering Guidelines](engineering-guidelines.md#configuration-hard-rules).
+
+## API diagnostics
+
+Console logging includes a `ChatId` scope on every chat event. The API returns the same ID in `correlationId`, and the Console displays it for chat errors. Use the ID to trace the selected connection, intent, provider and Elasticsearch timings, result counts, and sanitized failures.
+
+Sentry export requires an approved destination. Set `Sentry__Enabled=true` and supply the HTTPS DSN from approved local or deployment configuration in `Sentry__Dsn`. With either missing, diagnostics stay in Console logging. The export accepts the API's explicit chat failure event and rebuilds it from the sanitized message. Prompts, provider responses, credentials, request data, and breadcrumbs are excluded.
 
 ## Legacy compatibility identifiers
 

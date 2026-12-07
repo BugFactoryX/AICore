@@ -10,25 +10,30 @@ internal static class ServiceRegistration
             .Bind(settings.GetSection(LocalizationOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
         ChatConfiguration.Register(services, backend, builder.Configuration, requireRegisteredModule: true);
-        LlmClientRegistration.Register(services);
+        LlmClientRegistration.Register(services, backend);
         ElasticsearchRegistration.Register(services, settings, importCatalog: false);
 
+        services.AddTransient<ILLMClient>(provider => provider.GetRequiredService<LLMClientFactory>()
+            .Resolve(provider.GetRequiredService<ActiveModuleOptions>().ConnectionId));
+        services.AddTransient<ClothingExtraction>();
+        services.AddTransient<ClothingSearchFeature>();
+        services.AddTransient<ClothingSearchPlugin>();
         services.AddKeyedTransient<IChatModule>(ClothingSearchModule.ModuleId.ToUpperInvariant(), (provider, _) =>
         {
             var culture = provider.GetRequiredService<IOptions<LocalizationOptions>>().Value.GetCulture();
-            return new ClothingSearchModule(provider.GetRequiredService<ILLMClient>(),
-                provider.GetRequiredService<IClothingProductSearch>(),
+            return ActivatorUtilities.CreateInstance<ClothingSearchModule>(provider,
                 Messages.GetForCulture(LocalizationKeys.ClothingSearchClarifyIntent, culture),
                 Messages.GetForCulture(LocalizationKeys.ClothingSearchNoProducts, culture),
                 Messages.GetForCulture(LocalizationKeys.ClothingSearchResults, culture));
         });
-        services.AddTransient(provider => new PromptOrchestrator(provider.GetKeyedServices<IChatModule>(KeyedService.AnyKey),
-            provider.GetRequiredService<IOptionsMonitor<ActiveModulesOptions>>().CurrentValue));
+        services.AddTransient(provider => new PromptOrchestrator(provider.GetRequiredService<ChatFeature>(),
+            provider.GetRequiredService<ActiveModuleOptions>(), moduleId => provider.GetRequiredKeyedService<IChatModule>(moduleId.ToUpperInvariant()),
+            provider.GetRequiredService<ILogger<PromptOrchestrator>>()));
         services.AddSingleton(provider =>
         {
-            var connection = provider.GetRequiredService<LlmConnectionOptions>();
-            var moduleId = provider.GetRequiredService<PromptOrchestrator>().ActiveModuleId;
-            return new ActiveModuleDto(moduleId, connection.Provider, connection.ModelId);
+            var active = provider.GetRequiredService<ActiveModuleOptions>();
+            var connection = provider.GetRequiredService<LLMClientFactory>().GetConnection(active.ConnectionId);
+            return new ActiveModuleDto(active.Id, connection.Provider, connection.ModelId);
         });
         services.AddTransient<ChatFeature>();
         services.AddControllers();
@@ -46,7 +51,7 @@ internal static class ServiceRegistration
                 break;
             case ApiCommandKind.ChatGptModels when backend is not null:
                 ChatConfiguration.Register(services, backend, builder.Configuration, requireRegisteredModule: false);
-                LlmClientRegistration.Register(services);
+                LlmClientRegistration.Register(services, backend);
                 break;
             case ApiCommandKind.ChatGptLogin or ApiCommandKind.ChatGptConsent or ApiCommandKind.ChatGptDifferentAccount
                 or ApiCommandKind.ChatGptLogout:

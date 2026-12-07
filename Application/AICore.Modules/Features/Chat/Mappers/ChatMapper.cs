@@ -1,4 +1,4 @@
-namespace AICore.BusinessLogic.Features.Chat.Mappers;
+namespace AICore.Modules.Features.Chat.Mappers;
 
 internal static class ChatMapper
 {

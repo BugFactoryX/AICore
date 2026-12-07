@@ -1,7 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="../AICore.Modules/AICore.Modules.csproj" />
     <ProjectReference Include="../../Common/AICore.Contracts/AICore.Contracts.csproj" />
-    <ProjectReference Include="../../Domain/AICore.Domain/AICore.Domain.csproj" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,4 @@
-namespace AICore.Modules.Modules.ClothingSearch.Catalog;
+namespace AICore.BusinessLogic.Features.ClothingSearch.Catalog;
 
 public static class ClothingFields
 {

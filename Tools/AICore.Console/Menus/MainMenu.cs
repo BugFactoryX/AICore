@@ -44,9 +44,14 @@ internal sealed class MainMenu(ModulesApiClient modulesApiClient, ChatHubClient 
                 {
                     ChatErrorCode.InvalidPrompt => LocalizationKeys.EmptyPrompt,
                     ChatErrorCode.ProviderTimeout => LocalizationKeys.RequestTimeout,
-                    _ => LocalizationKeys.RequestFailed
+                    _ => LocalizationKeys.ChatBackendError
                 };
                 AnsiConsole.MarkupLine($"[red]{Markup.Escape(Messages.Get(key))}[/]");
+                if (answer.CorrelationId is { } correlationId)
+                {
+                    AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.ChatCorrelationId, correlationId));
+                }
+
                 return;
             }
 

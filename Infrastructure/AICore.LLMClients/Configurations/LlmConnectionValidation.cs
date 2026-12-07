@@ -2,11 +2,14 @@ namespace AICore.LLMClients.Configurations;
 
 public static class LlmConnectionValidation
 {
+    public const string OpenAiProvider = "OpenAI";
     private const string OllamaProvider = "Ollama";
-    private const string OpenAiProvider = "OpenAI";
 
     public static bool IsOpenAi(LlmConnectionOptions connection) =>
         string.Equals(connection.Provider, OpenAiProvider, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsOllama(LlmConnectionOptions connection) =>
+        string.Equals(connection.Provider, OllamaProvider, StringComparison.OrdinalIgnoreCase);
 
     public static string? FindError(IReadOnlyList<LlmConnectionOptions> connections)
     {
@@ -20,10 +23,10 @@ public static class LlmConnectionValidation
             }
 
             var isOpenAi = IsOpenAi(connection);
-            var isOllama = string.Equals(connection.Provider, OllamaProvider, StringComparison.OrdinalIgnoreCase);
-            if (string.IsNullOrWhiteSpace(connection.Provider) || (connection.Enabled && !isOpenAi && !isOllama))
+            var isOllama = IsOllama(connection);
+            if (!isOpenAi && !isOllama)
             {
-                return "Enabled LLM connections must use the Ollama or OpenAI provider.";
+                return "LLM connections must use the Ollama or OpenAI provider.";
             }
 
             if (string.IsNullOrWhiteSpace(connection.ModelId))
@@ -37,9 +40,9 @@ public static class LlmConnectionValidation
                 return "llm-connections.json requires absolute HTTP(S) endpoints without credentials, queries or fragments.";
             }
 
-            if (connection.TimeoutSeconds is <= 0 or > int.MaxValue / 1000 || (connection.Enabled && connection.TimeoutSeconds is null))
+            if (connection.TimeoutSeconds is <= 0 or > int.MaxValue / 1000)
             {
-                return "TimeoutSeconds must be positive, within the HTTP client limit, and present for enabled connections.";
+                return "TimeoutSeconds must be positive and within the HTTP client limit.";
             }
 
             if (connection.ApiKey.Length > 0)
@@ -76,9 +79,9 @@ public static class LlmConnectionValidation
                 return "Temperature must be finite and non-negative, and MaxTokens must be positive.";
             }
 
-            if (connection.Enabled && isOllama && (connection.Temperature is null || connection.MaxTokens is null))
+            if (isOllama && (connection.Temperature is null || connection.MaxTokens is null))
             {
-                return "An enabled Ollama connection requires finite, non-negative Temperature and positive MaxTokens.";
+                return "An Ollama connection requires finite, non-negative Temperature and positive MaxTokens.";
             }
         }
 

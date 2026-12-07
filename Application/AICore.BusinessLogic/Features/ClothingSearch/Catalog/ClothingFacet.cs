@@ -1,3 +1,3 @@
-namespace AICore.Modules.Modules.ClothingSearch.Catalog;
+namespace AICore.BusinessLogic.Features.ClothingSearch.Catalog;
 
 public sealed record ClothingFacet(string Field, IReadOnlyList<string> Values);

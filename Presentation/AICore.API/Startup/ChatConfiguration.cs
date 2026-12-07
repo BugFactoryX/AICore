@@ -58,12 +58,8 @@ internal static class ChatConfiguration
             .Validate<IServiceProviderIsKeyedService, IOptionsMonitor<List<LlmConnectionOptions>>>((active, modules, connections) =>
                 ValidateActiveModules(active, requireRegisteredModule ? modules : null, connections))
             .ValidateOnStart();
-        services.AddSingleton(provider =>
-        {
-            var active = provider.GetRequiredService<IOptionsMonitor<ActiveModulesOptions>>().CurrentValue.Chat[0];
-            return provider.GetRequiredService<IOptionsMonitor<List<LlmConnectionOptions>>>().CurrentValue.Single(connection =>
-                string.Equals(connection.Id, active.ConnectionId, StringComparison.OrdinalIgnoreCase));
-        });
+        services.AddSingleton(provider => provider.GetRequiredService<IOptionsMonitor<ActiveModulesOptions>>().CurrentValue.Chat[0]);
+
     }
 
     private static bool ValidateActiveModules(ActiveModulesOptions configuration, IServiceProviderIsKeyedService? modules,
@@ -74,33 +70,21 @@ internal static class ChatConfiguration
             throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesEmpty);
         }
 
-        var ids = new List<string>(configuration.Chat.Count);
-        foreach (var module in configuration.Chat)
-        {
-            if (string.IsNullOrWhiteSpace(module.Id))
-            {
-                throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMissingId);
-            }
-
-            if (string.IsNullOrWhiteSpace(module.ConnectionId))
-            {
-                throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMissingConnectionId);
-            }
-
-            if (ids.Contains(module.Id, StringComparer.OrdinalIgnoreCase))
-            {
-                throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesDuplicateId);
-            }
-
-            ids.Add(module.Id);
-        }
-
         if (configuration.Chat.Count > 1)
         {
             throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMultiple);
         }
 
         var active = configuration.Chat[0];
+        if (string.IsNullOrWhiteSpace(active.Id))
+        {
+            throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMissingId);
+        }
+
+        if (string.IsNullOrWhiteSpace(active.ConnectionId))
+        {
+            throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMissingConnectionId);
+        }
         if (modules is not null && !modules.IsKeyedService(typeof(IChatModule), active.Id.ToUpperInvariant()))
         {
             throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesNotRegistered);
@@ -111,11 +95,6 @@ internal static class ChatConfiguration
         if (connection is null)
         {
             throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesConnectionNotFound);
-        }
-
-        if (!connection.Enabled)
-        {
-            throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesConnectionDisabled);
         }
 
         return true;
@@ -172,9 +151,9 @@ internal static class ChatConfiguration
         foreach (var connection in section.EnumerateArray())
         {
             if (connection.ValueKind != JsonValueKind.Object
-                || !connection.TryGetProperty(nameof(LlmConnectionOptions.Enabled), out _)
                 || !connection.TryGetProperty(nameof(LlmConnectionOptions.ApiKey), out _)
                 || !connection.TryGetProperty(nameof(LlmConnectionOptions.UseChatGPT), out _)
+                || !connection.TryGetProperty(nameof(LlmConnectionOptions.TimeoutSeconds), out _)
                 || requiredTextFields.Any(field => !connection.TryGetProperty(field, out _)))
             {
                 return false;
@@ -184,7 +163,7 @@ internal static class ChatConfiguration
             {
                 var valid = property.Name switch
                 {
-                    nameof(LlmConnectionOptions.Enabled) or nameof(LlmConnectionOptions.UseChatGPT) =>
+                    nameof(LlmConnectionOptions.UseChatGPT) =>
                         property.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                     nameof(LlmConnectionOptions.ApiKey) => property.Value.ValueKind == JsonValueKind.String
                         && property.Value.GetString() == string.Empty,

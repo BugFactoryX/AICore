@@ -1,6 +1,6 @@
 # Getting Started
 
-Use the [Quick Start](../README.md#quick-start) to build the solution and run the first chat from a checkout. This guide covers Release publishing and local verification.
+Follow the [Ollama Quick Start](../README.md#quick-start) for the shipped local connection or the [OpenAI – ChatGPT OAuth Quick Start](../README.md#chatgpt-oauth-quick-start) to configure and run the app with your ChatGPT account. Both walkthroughs use the same local Elasticsearch catalog. This guide covers Release publishing and local verification.
 
 ## Import the clothing catalog
 
@@ -58,8 +58,8 @@ curl -fsS http://127.0.0.1:5000/openapi/v1.json
 ```
 
 - Health should return HTTP 200. This confirms the API is listening.
-- Active modules should return one entry for `ClothingSearch`, `Ollama`, and `qwen3:8b` when using the supplied configuration.
-- OpenAPI should describe the REST endpoints. Use the [example console prompt](../README.md#quick-start) to check the SignalR and model path.
+- Active modules should return one entry for `ClothingSearch` and the selected provider and `ModelId`. Expect `OpenAI` with the supplied configuration or `Ollama` and `qwen3:8b` after selecting the local connection. The Console menu displays these same values.
+- OpenAPI should describe the REST endpoints. Send the example prompt from your provider's Quick Start to verify the SignalR and model path separately from metadata and model discovery.
 
 To check localization, set `Localization.DefaultCulture` in the console output copy of `Configurations/appsettings.json` to `en` or `ru` and restart the console. The sample catalogue and system prompt are independent of this setting.
 
@@ -68,7 +68,7 @@ To check localization, set `Localization.DefaultCulture` in the console output c
 | Build cannot restore packages | Check access to nuget.org. [NuGet.Config](../NuGet.Config) maps the required package families, and [Directory.Packages.props](../Directory.Packages.props) pins their versions through Central Package Management. |
 | API stops during startup | Check the packaged JSON files and startup output. The API validates its loopback address, the active module, and the selected connection before listening. |
 | Console cannot reach the API | Check the health endpoint and confirm both hosts use the same `Api.BaseUrl`. |
-| Metadata works but chat fails | Confirm Elasticsearch is reachable and the [catalog import](#import-the-clothing-catalog) succeeded for the configured index. Verify that Ollama is running and that the configured `ModelId` appears in `ollama list`. Check the [chat error codes](api-reference.md#errors-and-cancellation). |
+| Metadata works but chat fails | Confirm Elasticsearch is reachable and the [catalog import](#import-the-clothing-catalog) succeeded for the configured index. For Ollama, check the server and run `ollama list`. For OAuth, stop the API and rerun `--chatgpt-models` as the API's OS user. Follow the [OAuth session guide](ai/llm-providers.md#chatgpt-oauth) if the command reports a sign-in or consent error. Check the [chat error codes](api-reference.md#errors-and-cancellation). |
 
 ## Benchmark the chat path
 

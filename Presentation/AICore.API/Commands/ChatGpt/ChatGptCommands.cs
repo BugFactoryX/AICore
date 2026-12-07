@@ -19,13 +19,15 @@ internal static class ChatGptCommands
         switch (kind)
         {
             case ApiCommandKind.ChatGptModels:
-                if (!services.GetRequiredService<LlmConnectionOptions>().UseChatGPT)
+                var connectionId = services.GetRequiredService<ActiveModuleOptions>().ConnectionId;
+                var factory = services.GetRequiredService<LLMClientFactory>();
+                if (!factory.GetConnection(connectionId).UseChatGPT || factory.Resolve(connectionId) is not OpenAiClient openAi)
                 {
                     Console.Error.WriteLine(Messages.Get(LocalizationKeys.ChatGptConnectionRequired));
                     return 1;
                 }
 
-                var models = await services.GetRequiredService<OpenAiClient>().ListModelsAsync(cancellationToken);
+                var models = await openAi.ListModelsAsync(cancellationToken);
                 foreach (var model in models)
                 {
                     Console.WriteLine($"{model.Id}\t{model.DisplayName}");

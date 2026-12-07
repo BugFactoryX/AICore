@@ -1,15 +1,11 @@
 namespace AICore.Modules.Orchestration;
 
-public sealed class PromptOrchestrator(IEnumerable<IChatModule> modules, ActiveModulesOptions configuration)
+public sealed class PromptOrchestrator(ChatFeature chatFeature, ActiveModuleOptions activeModule, Func<string, IChatModule> resolveModule,
+    ILogger<PromptOrchestrator> logger)
 {
-    private readonly IChatModule _activeModule = modules.SingleOrDefault(module =>
-        string.Equals(module.Id, configuration.Chat[0].Id, StringComparison.OrdinalIgnoreCase))
-        ?? throw new ActiveModulesConfigurationException("ActiveModules.NotRegistered");
-
-    public string ActiveModuleId => _activeModule.Id;
-
-    public Task<ChatResponseDto> ExecuteAsync(ChatPrompt prompt, CancellationToken cancellationToken)
+    public Task<ChatResponseDto> ExecuteAsync(ChatRequestDto request, CancellationToken cancellationToken)
     {
-        return _activeModule.ExecuteAsync(prompt, cancellationToken);
+        logger.LogInformation("Dispatching chat for module {ModuleId} via connection {ConnectionId}.", activeModule.Id, activeModule.ConnectionId);
+        return chatFeature.ExecuteAsync(request, resolveModule(activeModule.Id), cancellationToken);
     }
 }

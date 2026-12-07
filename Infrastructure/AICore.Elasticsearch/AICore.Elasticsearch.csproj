@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="../../Application/AICore.Modules/AICore.Modules.csproj" />
+    <ProjectReference Include="../../Application/AICore.BusinessLogic/AICore.BusinessLogic.csproj" />
     <PackageReference Include="Elastic.Clients.Elasticsearch" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 </Project>

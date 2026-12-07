@@ -32,7 +32,7 @@ Connect a SignalR client to `/hubs/chat` and invoke `Chat` with one `ChatRequest
 }
 ```
 
-The invocation returns one `ChatResponseDto` with `text` and a nullable `errorCode`. On success, ordinary Clothing Search chat puts the formatted catalog result or clarification message in `text` and sets `errorCode` to `null`. A chat request carries one prompt, with no conversation history in the contract.
+The invocation returns one `ChatResponseDto` with `text`, a nullable `errorCode`, and an optional `correlationId` UUID. Use the ID to find the request in [API diagnostics](configuration.md#api-diagnostics). On success, ordinary Clothing Search chat puts a conversation reply, formatted catalog result, or clarification message in `text` and sets `errorCode` to `null`. A chat request carries one prompt, with no conversation history in the contract.
 
 When Clothing Search is active, a prompt beginning with `/extract ` uses the same invocation and response envelope. The `text` field then contains a JSON-encoded [`ExtractionResponseDto`](../Common/AICore.Contracts/Models/Extraction/ExtractionResponseDto.cs) with `version`, `conditions`, `matchedIds`, and `issues`. Each issue has a string `code` on the wire and a typed [`ExtractionIssueCode`](../Common/AICore.Contracts/Models/Extraction/ExtractionIssueCode.cs) representation in C#. See [Clothing Search](ai/modules.md#clothing-search) for the application behavior.
 

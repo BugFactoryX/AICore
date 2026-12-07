@@ -41,7 +41,7 @@ internal static class ElasticsearchRegistration
             {
                 var settings = provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value;
                 return new ClothingProductSearch(provider.GetRequiredService<ElasticsearchClient>(),
-                    settings.Indices.ClothingProducts, settings.Enabled);
+                    settings.Indices.ClothingProducts, settings.Enabled, provider.GetRequiredService<ILogger<ClothingProductSearch>>());
             });
         }
     }
