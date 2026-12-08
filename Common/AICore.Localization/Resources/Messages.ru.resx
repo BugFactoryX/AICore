@@ -10,6 +10,9 @@
   <data name="ActiveModule" xml:space="preserve">
     <value>Активный модуль  {0}</value>
   </data>
+  <data name="SelectModule" xml:space="preserve">
+    <value>Выберите модуль чата</value>
+  </data>
   <data name="Provider" xml:space="preserve">
     <value>Поставщик        {0}</value>
   </data>
@@ -73,8 +76,8 @@
   <data name="ActiveModules.MissingConnectionId" xml:space="preserve">
     <value>Укажите непустое поле ConnectionId для каждого модуля чата в файле active-modules.json.</value>
   </data>
-  <data name="ActiveModules.Multiple" xml:space="preserve">
-    <value>В файле active-modules.json может быть только один активный модуль чата.</value>
+  <data name="ActiveModules.DuplicateId" xml:space="preserve">
+    <value>Идентификаторы модулей чата в active-modules.json должны быть уникальными.</value>
   </data>
   <data name="ActiveModules.NotRegistered" xml:space="preserve">
     <value>Модуль чата, выбранный в файле active-modules.json, не зарегистрирован.</value>
@@ -96,6 +99,9 @@
   </data>
   <data name="ChatGptConnectionRequired" xml:space="preserve">
     <value>Чтобы просмотреть модели ChatGPT, выберите подключение OpenAI с параметром UseChatGPT, установленным в true.</value>
+  </data>
+  <data name="ClothingSearchHelp" xml:space="preserve">
+    <value>Помогу найти одежду. Укажите нужный вид товара, размер, цвет или бренд.</value>
   </data>
   <data name="ClothingSearchClarifyIntent" xml:space="preserve">
     <value>Критерии поиска неясны. Уточните, какой товар вы ищете.</value>
@@ -153,6 +159,9 @@
   </data>
   <data name="ChatBackendError" xml:space="preserve">
     <value>API не завершил запрос чата. Используйте идентификатор запроса, чтобы найти ошибку в журнале API.</value>
+  </data>
+  <data name="ChatModuleUnavailable" xml:space="preserve">
+    <value>Выберите доступный модуль чата.</value>
   </data>
   <data name="ChatCorrelationId" xml:space="preserve">
     <value>Идентификатор запроса {0}</value>

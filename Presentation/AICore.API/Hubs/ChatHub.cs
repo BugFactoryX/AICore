@@ -28,9 +28,11 @@ public sealed class ChatHub(PromptOrchestrator orchestrator, ILogger<ChatHub> lo
             logger.LogInformation("Chat was cancelled by the caller.");
             throw;
         }
-        catch (Exception exception) when (exception is OperationCanceledException or TimeoutException)
+        catch (Exception exception) when (exception is OperationCanceledException or TimeoutException
+            or HttpRequestException { StatusCode: HttpStatusCode.RequestTimeout or HttpStatusCode.GatewayTimeout })
         {
-            logger.LogWarning("Chat timed out ({FailureType}).", exception.GetType().Name);
+            logger.LogWarning("Chat timed out ({FailureType}, HTTP status {StatusCode}).", exception.GetType().Name,
+                (exception as HttpRequestException)?.StatusCode);
             return Failure(ChatErrorCode.ProviderTimeout, correlationId);
         }
         catch (Exception exception)

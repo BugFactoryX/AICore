@@ -35,11 +35,7 @@ internal static class StructuredExtractionEvaluator
             expected.MatchedIds, actual.MatchedIds, actual.Issues);
     }
 
-    private static string[] GetFieldValues(ExtractionConditionDto[] conditions, ExtractionConditionDto field) =>
-        conditions.Where(item => item.Kind == field.Kind && item.Field == field.Field)
-            .Select(item => item.Value).Order(StringComparer.Ordinal).ToArray();
-
-    private static ExtractionResponseDto ReadResponse(string response)
+    public static ExtractionResponseDto ReadResponse(string response)
     {
         if (response.Length > MaxEnvelopeLength)
         {
@@ -58,6 +54,10 @@ internal static class StructuredExtractionEvaluator
             return Invalid(ExtractionIssueCode.InvalidJson);
         }
     }
+
+    private static string[] GetFieldValues(ExtractionConditionDto[] conditions, ExtractionConditionDto field) =>
+        conditions.Where(item => item.Kind == field.Kind && item.Field == field.Field)
+            .Select(item => item.Value).Order(StringComparer.Ordinal).ToArray();
 
     private static bool HasValidValues(ExtractionConditionDto[] conditions, string[] ids) =>
         conditions is { Length: <= MaxConditions } && ids is { Length: <= MaxConditions }

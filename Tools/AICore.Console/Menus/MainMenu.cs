@@ -4,13 +4,16 @@ internal sealed class MainMenu(ModulesApiClient modulesApiClient, ChatHubClient 
 {
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        var module = await modulesApiClient.GetActiveModuleAsync(cancellationToken);
+        var modules = await modulesApiClient.GetActiveModulesAsync(cancellationToken);
         var welcome = Markup.Escape(Messages.Get(LocalizationKeys.Welcome));
         AnsiConsole.Write(new Panel(new Markup($"[bold]AICore[/]\n{welcome}")).Border(BoxBorder.Double));
         AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.ApiStatus, Messages.Get(LocalizationKeys.ApiConnected)));
-        AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.ActiveModule, module.ModuleId));
-        AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.Provider, module.Provider));
-        AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.Model, module.ModelId));
+        if (modules is [var active])
+        {
+            AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.ActiveModule, active.ModuleId));
+            AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.Provider, active.Provider));
+            AnsiConsole.WriteLine(Messages.Get(LocalizationKeys.Model, active.ModelId));
+        }
         AnsiConsole.WriteLine();
 
         var menu = new SelectionPrompt<MainMenuOption>()
@@ -20,11 +23,16 @@ internal sealed class MainMenu(ModulesApiClient modulesApiClient, ChatHubClient 
             .DefaultValue(MainMenuOption.Chat);
         while (await menu.ShowAsync(AnsiConsole.Console, cancellationToken) == MainMenuOption.Chat)
         {
-            await ChatAsync(cancellationToken);
+            var module = modules.Length == 1 ? modules[0] : await new SelectionPrompt<ActiveModuleDto>()
+                .Title(Markup.Escape(Messages.Get(LocalizationKeys.SelectModule)))
+                .UseConverter(choice => Markup.Escape($"{choice.ModuleId} ({choice.Provider}, {choice.ModelId})"))
+                .AddChoices(modules)
+                .ShowAsync(AnsiConsole.Console, cancellationToken);
+            await ChatAsync(module.ModuleId, cancellationToken);
         }
     }
 
-    private async Task ChatAsync(CancellationToken cancellationToken)
+    private async Task ChatAsync(string moduleId, CancellationToken cancellationToken)
     {
         var emptyPrompt = Messages.Get(LocalizationKeys.EmptyPrompt);
         var input = new TextPrompt<string>(Messages.Get(LocalizationKeys.EnterPrompt))
@@ -37,13 +45,15 @@ internal sealed class MainMenu(ModulesApiClient modulesApiClient, ChatHubClient 
 
         try
         {
-            var answer = await chatHubClient.ChatAsync(new ChatRequestDto(prompt), cancellationToken);
+            var request = new ChatRequestDto(prompt) { ModuleId = moduleId };
+            var answer = await chatHubClient.ChatAsync(request, cancellationToken);
             if (answer.ErrorCode is { } errorCode)
             {
                 var key = errorCode switch
                 {
                     ChatErrorCode.InvalidPrompt => LocalizationKeys.EmptyPrompt,
                     ChatErrorCode.ProviderTimeout => LocalizationKeys.RequestTimeout,
+                    ChatErrorCode.InvalidModule => LocalizationKeys.ChatModuleUnavailable,
                     _ => LocalizationKeys.ChatBackendError
                 };
                 AnsiConsole.MarkupLine($"[red]{Markup.Escape(Messages.Get(key))}[/]");

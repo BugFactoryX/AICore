@@ -19,12 +19,22 @@ internal static class ChatGptCommands
         switch (kind)
         {
             case ApiCommandKind.ChatGptModels:
-                var connectionId = services.GetRequiredService<ActiveModuleOptions>().ConnectionId;
+            {
+                var activeModules = services.GetRequiredService<IReadOnlyList<ActiveModuleOptions>>();
                 var factory = services.GetRequiredService<LLMClientFactory>();
-                if (!factory.GetConnection(connectionId).UseChatGPT || factory.Resolve(connectionId) is not OpenAiClient openAi)
+                var connection = activeModules.Select(module => factory.GetConnection(module.ConnectionId))
+                    .FirstOrDefault(candidate => candidate.UseChatGPT);
+                if (connection is null)
                 {
                     Console.Error.WriteLine(Messages.Get(LocalizationKeys.ChatGptConnectionRequired));
                     return 1;
+                }
+
+                var client = factory.Resolve(connection.Id);
+                using var lifetime = client as IDisposable;
+                if (client is not OpenAiClient openAi)
+                {
+                    throw new InvalidOperationException("The selected ChatGPT connection did not resolve to an OpenAI client.");
                 }
 
                 var models = await openAi.ListModelsAsync(cancellationToken);
@@ -34,6 +44,7 @@ internal static class ChatGptCommands
                 }
 
                 return 0;
+            }
             case ApiCommandKind.ChatGptLogout:
                 var signOut = await services.GetRequiredService<ChatGptAuthentication>().SignOutAsync(cancellationToken);
                 Console.WriteLine(Messages.Get(signOut.RevocationConfirmed

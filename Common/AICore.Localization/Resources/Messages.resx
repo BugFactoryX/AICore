@@ -10,6 +10,9 @@
   <data name="ActiveModule" xml:space="preserve">
     <value>Active module  {0}</value>
   </data>
+  <data name="SelectModule" xml:space="preserve">
+    <value>Choose a chat module</value>
+  </data>
   <data name="Provider" xml:space="preserve">
     <value>Provider       {0}</value>
   </data>
@@ -73,8 +76,8 @@
   <data name="ActiveModules.MissingConnectionId" xml:space="preserve">
     <value>Each chat module needs a non-empty ConnectionId in active-modules.json.</value>
   </data>
-  <data name="ActiveModules.Multiple" xml:space="preserve">
-    <value>Only one chat module can be active in active-modules.json.</value>
+  <data name="ActiveModules.DuplicateId" xml:space="preserve">
+    <value>Chat module IDs must be unique in active-modules.json.</value>
   </data>
   <data name="ActiveModules.NotRegistered" xml:space="preserve">
     <value>The chat module selected in active-modules.json is not registered.</value>
@@ -96,6 +99,9 @@
   </data>
   <data name="ChatGptConnectionRequired" xml:space="preserve">
     <value>Select an OpenAI connection with UseChatGPT enabled to list your ChatGPT models.</value>
+  </data>
+  <data name="ClothingSearchHelp" xml:space="preserve">
+    <value>I can help you find clothing. Tell me the type, size, color, or brand you are looking for.</value>
   </data>
   <data name="ClothingSearchClarifyIntent" xml:space="preserve">
     <value>The search criteria are unclear. Please specify what product you are looking for.</value>
@@ -153,6 +159,9 @@
   </data>
   <data name="ChatBackendError" xml:space="preserve">
     <value>The API could not complete this chat request. Use the request ID to locate the failure in the API log.</value>
+  </data>
+  <data name="ChatModuleUnavailable" xml:space="preserve">
+    <value>Choose an available chat module.</value>
   </data>
   <data name="ChatCorrelationId" xml:space="preserve">
     <value>Request ID {0}</value>

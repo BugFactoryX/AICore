@@ -30,7 +30,6 @@ global using AICore.Localization.Constants;
 global using AICore.Localization.Resources;
 global using AICore.Modules.Abstractions;
 global using AICore.Modules.Configurations;
-global using AICore.Modules.Features.Chat;
 global using AICore.Modules.Modules.ClothingSearch;
 global using AICore.Modules.Modules.ClothingSearch.Extraction;
 global using AICore.Modules.Modules.ClothingSearch.Plugins;

@@ -1,6 +1,6 @@
 namespace AICore.LLMClients.Clients.Ollama;
 
-public sealed class OllamaClient(HttpClient httpClient, LlmConnectionOptions configuration, ILogger<OllamaClient> logger) : ILLMClient
+public sealed class OllamaClient(HttpClient httpClient, LlmConnectionOptions configuration, ILogger<OllamaClient> logger) : ILLMClient, IDisposable
 {
     public async Task<LlmResponseDto> ChatAsync(LlmRequestDto request, CancellationToken cancellationToken)
     {
@@ -32,4 +32,6 @@ public sealed class OllamaClient(HttpClient httpClient, LlmConnectionOptions con
             logger.LogInformation("Ollama response operation ended after {DurationMs} ms.", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
     }
+
+    public void Dispose() => httpClient.Dispose();
 }

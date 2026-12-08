@@ -5,7 +5,7 @@ internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<Ap
     internal const string HttpClientName = "BenchmarkApi";
     internal const int MaxMetadataBytes = 64 * 1024;
 
-    public async Task<ActiveModuleDto> GetActiveTargetAsync(int timeoutSeconds, CancellationToken cancellationToken)
+    public async Task<ActiveModuleDto> GetActiveTargetAsync(string moduleId, int timeoutSeconds, CancellationToken cancellationToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
@@ -17,8 +17,9 @@ internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<Ap
             using var metadata = await client.GetAsync(ApiEndpoints.ActiveModules, HttpCompletionOption.ResponseContentRead, deadline.Token);
             metadata.EnsureSuccessStatusCode();
             var modules = await metadata.Content.ReadFromJsonAsync<ActiveModuleDto[]>(deadline.Token);
-            if (modules is [ActiveModuleDto target] && !string.IsNullOrWhiteSpace(target.ModuleId)
-                && !string.IsNullOrWhiteSpace(target.Provider) && !string.IsNullOrWhiteSpace(target.ModelId))
+            var matches = modules?.Where(module => module is not null
+                && string.Equals(module.ModuleId, moduleId, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+            if (matches is [var target] && !string.IsNullOrWhiteSpace(target.Provider) && !string.IsNullOrWhiteSpace(target.ModelId))
             {
                 return target;
             }

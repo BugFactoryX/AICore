@@ -20,7 +20,8 @@ public static class ClothingCatalog
     public static ExtractionConditionDto? FindCanonicalCondition(ExtractionConditionDto condition, IReadOnlyList<ClothingFacet> facets)
     {
         var values = facets.FirstOrDefault(facet => facet.Field == condition.Field)?.Values;
-        var canonical = values?.FirstOrDefault(value => string.Equals(value, condition.Value, StringComparison.OrdinalIgnoreCase));
+        var normalizedValue = condition.Value.Normalize();
+        var canonical = values?.FirstOrDefault(value => string.Equals(value.Normalize(), normalizedValue, StringComparison.OrdinalIgnoreCase));
         return canonical is null ? null : condition with { Value = canonical };
     }
 }

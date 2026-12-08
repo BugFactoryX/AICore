@@ -29,8 +29,14 @@ internal static class ChatConfiguration
         }
     }
 
-    public static void Register(IServiceCollection services, IConfiguration settings, IConfiguration credentials, bool requireRegisteredModule)
+    public static IReadOnlyList<ActiveModuleOptions> Register(IServiceCollection services, IConfiguration settings, IConfiguration credentials)
     {
+        var active = settings.GetRequiredSection(ActiveModulesOptions.SectionName)
+            .Get<ActiveModulesOptions>(options => options.ErrorOnUnknownConfiguration = true)
+            ?? throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesInvalid);
+        ValidateActiveModules(active.Chat);
+        var activeModules = active.Chat.AsReadOnly();
+
         services.AddOptions<List<LlmConnectionOptions>>()
             .Bind(settings.GetRequiredSection(LlmConnectionOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .PostConfigure(connections =>
@@ -49,55 +55,46 @@ internal static class ChatConfiguration
                     throw new OptionsValidationException(Options.DefaultName, typeof(List<LlmConnectionOptions>), [failure]);
                 }
 
+                if (activeModules.Any(module => !connections.Exists(connection =>
+                    string.Equals(connection.Id, module.ConnectionId, StringComparison.OrdinalIgnoreCase))))
+                {
+                    throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesConnectionNotFound);
+                }
+
                 return true;
             })
             .ValidateOnStart();
 
-        services.AddOptions<ActiveModulesOptions>()
-            .Bind(settings.GetRequiredSection(ActiveModulesOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
-            .Validate<IServiceProviderIsKeyedService, IOptionsMonitor<List<LlmConnectionOptions>>>((active, modules, connections) =>
-                ValidateActiveModules(active, requireRegisteredModule ? modules : null, connections))
-            .ValidateOnStart();
-        services.AddSingleton(provider => provider.GetRequiredService<IOptionsMonitor<ActiveModulesOptions>>().CurrentValue.Chat[0]);
-
+        return activeModules;
     }
 
-    private static bool ValidateActiveModules(ActiveModulesOptions configuration, IServiceProviderIsKeyedService? modules,
-        IOptionsMonitor<List<LlmConnectionOptions>> connections)
+    private static void ValidateActiveModules(IReadOnlyList<ActiveModuleOptions> activeModules)
     {
-        if (configuration.Chat.Count == 0)
+        if (activeModules.Count == 0)
         {
             throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesEmpty);
         }
 
-        if (configuration.Chat.Count > 1)
+        var ids = new List<string>(activeModules.Count);
+        foreach (var module in activeModules)
         {
-            throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMultiple);
-        }
+            if (string.IsNullOrWhiteSpace(module.Id))
+            {
+                throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMissingId);
+            }
 
-        var active = configuration.Chat[0];
-        if (string.IsNullOrWhiteSpace(active.Id))
-        {
-            throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMissingId);
-        }
+            if (string.IsNullOrWhiteSpace(module.ConnectionId))
+            {
+                throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMissingConnectionId);
+            }
 
-        if (string.IsNullOrWhiteSpace(active.ConnectionId))
-        {
-            throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesMissingConnectionId);
-        }
-        if (modules is not null && !modules.IsKeyedService(typeof(IChatModule), active.Id.ToUpperInvariant()))
-        {
-            throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesNotRegistered);
-        }
+            if (ids.Contains(module.Id, StringComparer.OrdinalIgnoreCase))
+            {
+                throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesDuplicateId);
+            }
 
-        var connection = connections.CurrentValue.Find(candidate =>
-            string.Equals(candidate.Id, active.ConnectionId, StringComparison.OrdinalIgnoreCase));
-        if (connection is null)
-        {
-            throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesConnectionNotFound);
+            ids.Add(module.Id);
         }
-
-        return true;
     }
 
     private static async Task AddValidatedSectionAsync(ConfigurationManager settings, string fileName, string sectionName,

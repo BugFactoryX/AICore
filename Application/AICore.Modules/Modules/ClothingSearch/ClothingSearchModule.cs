@@ -1,7 +1,7 @@
 namespace AICore.Modules.Modules.ClothingSearch;
 
 public sealed class ClothingSearchModule(ClothingExtraction extraction, ClothingSearchPlugin plugin, ILogger<ClothingSearchModule> logger,
-    string clarifySearchMessage, string noProductsMessage, string resultsHeading) : IChatModule
+    string helpMessage, string clarifySearchMessage, string noProductsMessage, string resultsHeading) : IChatModule
 {
     public const string ModuleId = "ClothingSearch";
     private const int MaxInputLength = 2048;
@@ -29,7 +29,7 @@ public sealed class ClothingSearchModule(ClothingExtraction extraction, Clothing
                     [new(intent.Issue ?? ExtractionIssueCode.UncertainIntent)]));
             }
 
-            return new ChatResponseDto(intent.Reply ?? clarifySearchMessage);
+            return new ChatResponseDto(intent.Intent == ClothingIntent.Conversation ? helpMessage : clarifySearchMessage);
         }
 
         var result = await plugin.SearchAsync(input, intent, cancellationToken);

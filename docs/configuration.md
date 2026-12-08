@@ -38,9 +38,9 @@ The demo returns up to 20 hits per request. A filtered search reports an error i
 
 ## Active module and model connection
 
-In `active-modules.json`, `ActiveModules.Chat` contains exactly one object with `Id` and `ConnectionId`. `Id` must identify a module registered in the API. `ConnectionId` must identify an entry in `LLMConnections`. The API compares IDs without regard to case.
+In `active-modules.json`, `ActiveModules.Chat` contains one or more objects with `Id` and `ConnectionId`. Each `Id` must identify a module registered in the API and be unique in the list. Each `ConnectionId` must identify an entry in `LLMConnections`. The API compares IDs without regard to case.
 
-Each `LLMConnections` entry describes one model endpoint. For an older published copy, remove the former `Enabled` property from its LLM connections. A connection is selected only through `ActiveModules.Chat[0].ConnectionId`. Startup validates every entry with typed Options and the Infrastructure connection rules without contacting providers. Module activation binds one connection for the host. The Infrastructure factory resolves that ID case-insensitively and uses its provider and model settings. Resolving metadata alone does not construct an LLM client or read the OAuth session. [Factory resolution](ai/llm-providers.md#connection-resolution)
+Each `LLMConnections` entry describes one model connection. Activate modules and assign connections through `ActiveModules.Chat`. For an older published copy, remove the former `Enabled` property from its LLM connections. Before serving requests, the API validates the connection Options and uses the Infrastructure factory to construct a client for each active module. Construction and metadata access require no provider calls or OAuth session reads. Restart the API to apply binding changes. [Factory resolution](ai/llm-providers.md#connection-resolution)
 
 | Field | Validation or use |
 | --- | --- |
@@ -60,11 +60,11 @@ When reusing an older output copy, update any `LLMConnections` entry that still 
 
 For API-key mode, set `UseChatGPT` to `false` and inject `LLMConnections__<Id>__ApiKey` into the API process from your local secret store. For example, the supplied OpenAI connection reads `LLMConnections__OpenAI__ApiKey`. The ID identifies the connection independently of its position in the array. Keep the actual key outside the JSON and shell command history. Restart the API after changing a key. An empty key with `UseChatGPT` set to `false` sends requests without an authorization header.
 
-To switch models, update `ModelId` to a model available at the selected provider endpoint. To keep both configurations, add a connection with a unique ID to the existing `LLMConnections` array and select it through `ActiveModules.Chat[0].ConnectionId`. After restarting the API, use [active-module metadata](api-reference.md#rest-endpoints) to confirm the provider and model.
+To switch models, update `ModelId` to a model available at the selected provider endpoint. To keep both configurations, add a connection with a unique ID to the existing `LLMConnections` array and set that ID on the module's `ConnectionId`. After restarting the API, use [active-module metadata](api-reference.md#rest-endpoints) to confirm the provider and model.
 
 ### OpenAI with ChatGPT OAuth
 
-`ActiveModules.Chat[0].ConnectionId` selects the connection for both chat and `--chatgpt-models`. An OpenAI OAuth connection uses `https://api.openai.com/v1/` with `UseChatGPT` set to `true`. Leave `ApiKey` empty, omit `Temperature` and `MaxTokens`, and leave the connection's API-key override unset. `TimeoutSeconds` applies to response generation, including reading the stream. Model discovery has a separate 30-second timeout.
+Each chat module uses its configured `ConnectionId`. `--chatgpt-models` uses the first active connection with `UseChatGPT` set to `true`. OAuth connections share the local ChatGPT account session. An OpenAI OAuth connection uses `https://api.openai.com/v1/` with `UseChatGPT` set to `true`. Leave `ApiKey` empty, omit `Temperature` and `MaxTokens`, and leave the connection's API-key override unset. `TimeoutSeconds` applies to response generation, including reading the stream. Model discovery has a separate 30-second timeout.
 
 Rebuild after selecting a model so the API reads the updated output copy. See the [copyable OpenAI configuration](../README.md#chatgpt-oauth-quick-start), the [OAuth session guide](ai/llm-providers.md#chatgpt-oauth), and the [Engineering Guidelines](engineering-guidelines.md#configuration-hard-rules).
 

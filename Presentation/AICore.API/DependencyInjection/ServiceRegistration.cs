@@ -9,33 +9,20 @@ internal static class ServiceRegistration
         services.AddOptions<LocalizationOptions>()
             .Bind(settings.GetSection(LocalizationOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
-        ChatConfiguration.Register(services, backend, builder.Configuration, requireRegisteredModule: true);
+        var activeModules = ChatConfiguration.Register(services, backend, builder.Configuration);
         LlmClientRegistration.Register(services, backend);
         ElasticsearchRegistration.Register(services, settings, importCatalog: false);
+        RegisterChatModules(services, activeModules);
 
-        services.AddTransient<ILLMClient>(provider => provider.GetRequiredService<LLMClientFactory>()
-            .Resolve(provider.GetRequiredService<ActiveModuleOptions>().ConnectionId));
-        services.AddTransient<ClothingExtraction>();
-        services.AddTransient<ClothingSearchFeature>();
-        services.AddTransient<ClothingSearchPlugin>();
-        services.AddKeyedTransient<IChatModule>(ClothingSearchModule.ModuleId.ToUpperInvariant(), (provider, _) =>
-        {
-            var culture = provider.GetRequiredService<IOptions<LocalizationOptions>>().Value.GetCulture();
-            return ActivatorUtilities.CreateInstance<ClothingSearchModule>(provider,
-                Messages.GetForCulture(LocalizationKeys.ClothingSearchClarifyIntent, culture),
-                Messages.GetForCulture(LocalizationKeys.ClothingSearchNoProducts, culture),
-                Messages.GetForCulture(LocalizationKeys.ClothingSearchResults, culture));
-        });
-        services.AddTransient(provider => new PromptOrchestrator(provider.GetRequiredService<ChatFeature>(),
-            provider.GetRequiredService<ActiveModuleOptions>(), moduleId => provider.GetRequiredKeyedService<IChatModule>(moduleId.ToUpperInvariant()),
-            provider.GetRequiredService<ILogger<PromptOrchestrator>>()));
         services.AddSingleton(provider =>
         {
-            var active = provider.GetRequiredService<ActiveModuleOptions>();
-            var connection = provider.GetRequiredService<LLMClientFactory>().GetConnection(active.ConnectionId);
-            return new ActiveModuleDto(active.Id, connection.Provider, connection.ModelId);
+            var factory = provider.GetRequiredService<LLMClientFactory>();
+            return activeModules.Select(active =>
+            {
+                var connection = factory.GetConnection(active.ConnectionId);
+                return new ActiveModuleDto(active.Id, connection.Provider, connection.ModelId);
+            }).ToArray();
         });
-        services.AddTransient<ChatFeature>();
         services.AddControllers();
         services.AddSignalR(options => options.EnableDetailedErrors = false);
         services.AddOpenApi();
@@ -50,7 +37,7 @@ internal static class ServiceRegistration
                 ElasticsearchRegistration.Register(services, settings, importCatalog: true);
                 break;
             case ApiCommandKind.ChatGptModels when backend is not null:
-                ChatConfiguration.Register(services, backend, builder.Configuration, requireRegisteredModule: false);
+                services.AddSingleton(ChatConfiguration.Register(services, backend, builder.Configuration));
                 LlmClientRegistration.Register(services, backend);
                 break;
             case ApiCommandKind.ChatGptLogin or ApiCommandKind.ChatGptConsent or ApiCommandKind.ChatGptDifferentAccount
@@ -60,6 +47,49 @@ internal static class ServiceRegistration
             default:
                 throw new InvalidOperationException("The selected command configuration is missing.");
         }
+    }
+
+    private static void RegisterChatModules(IServiceCollection services, IReadOnlyList<ActiveModuleOptions> activeModules)
+    {
+        foreach (var active in activeModules)
+        {
+            services.AddKeyedSingleton<ILLMClient>(active.Id.ToUpperInvariant(), (provider, _) =>
+                provider.GetRequiredService<LLMClientFactory>().Resolve(active.ConnectionId));
+        }
+
+        if (activeModules.Any(active => string.Equals(active.Id, ClothingSearchModule.ModuleId, StringComparison.OrdinalIgnoreCase)))
+        {
+            services.AddSingleton<ClothingSearchPlugin>();
+            services.AddKeyedSingleton<IChatModule>(ClothingSearchModule.ModuleId.ToUpperInvariant(), (provider, key) =>
+            {
+                var culture = provider.GetRequiredService<IOptions<LocalizationOptions>>().Value.GetCulture();
+                var llmClient = provider.GetRequiredKeyedService<ILLMClient>(key);
+                var extraction = new ClothingExtraction(llmClient, provider.GetRequiredService<ILogger<ClothingExtraction>>());
+                return ActivatorUtilities.CreateInstance<ClothingSearchModule>(provider, extraction,
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchHelp, culture),
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchClarifyIntent, culture),
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchNoProducts, culture),
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchResults, culture));
+            });
+        }
+
+        services.AddSingleton<IReadOnlyList<IChatModule>>(provider =>
+        {
+            var modules = new List<IChatModule>(activeModules.Count);
+            foreach (var active in activeModules)
+            {
+                var module = provider.GetKeyedService<IChatModule>(active.Id.ToUpperInvariant());
+                if (module is null || !string.Equals(module.Id, active.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ActiveModulesConfigurationException(LocalizationKeys.ActiveModulesNotRegistered);
+                }
+
+                modules.Add(module);
+            }
+
+            return modules.AsReadOnly();
+        });
+        services.AddSingleton<PromptOrchestrator>();
     }
 
     private static void RegisterListener(WebApplicationBuilder builder, IConfiguration settings)

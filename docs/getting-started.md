@@ -58,7 +58,7 @@ curl -fsS http://127.0.0.1:5000/openapi/v1.json
 ```
 
 - Health should return HTTP 200. This confirms the API is listening.
-- Active modules should return one entry for `ClothingSearch` and the selected provider and `ModelId`. Expect `OpenAI` with the supplied configuration or `Ollama` and `qwen3:8b` after selecting the local connection. The Console menu displays these same values.
+- With the supplied single-module configuration, the active-module endpoint should return one entry for `ClothingSearch` and its provider and `ModelId`. Expect `OpenAI` with the supplied configuration or `Ollama` and `qwen3:8b` after selecting the local connection. The Console menu displays these same values.
 - OpenAPI should describe the REST endpoints. Send the example prompt from your provider's Quick Start to verify the SignalR and model path separately from metadata and model discovery.
 
 To check localization, set `Localization.DefaultCulture` in the console output copy of `Configurations/appsettings.json` to `en` or `ru` and restart the console. The sample catalogue and system prompt are independent of this setting.
@@ -66,7 +66,7 @@ To check localization, set `Localization.DefaultCulture` in the console output c
 | Symptom | Check |
 | --- | --- |
 | Build cannot restore packages | Check access to nuget.org. [NuGet.Config](../NuGet.Config) maps the required package families, and [Directory.Packages.props](../Directory.Packages.props) pins their versions through Central Package Management. |
-| API stops during startup | Check the packaged JSON files and startup output. The API validates its loopback address, the active module, and the selected connection before listening. |
+| API stops during startup | Check the packaged JSON files and startup output. The API validates its loopback address, active modules, and connection assignments before listening. |
 | Console cannot reach the API | Check the health endpoint and confirm both hosts use the same `Api.BaseUrl`. |
 | Metadata works but chat fails | Confirm Elasticsearch is reachable and the [catalog import](#import-the-clothing-catalog) succeeded for the configured index. For Ollama, check the server and run `ollama list`. For OAuth, stop the API and rerun `--chatgpt-models` as the API's OS user. Follow the [OAuth session guide](ai/llm-providers.md#chatgpt-oauth) if the command reports a sign-in or consent error. Check the [chat error codes](api-reference.md#errors-and-cancellation). |
 

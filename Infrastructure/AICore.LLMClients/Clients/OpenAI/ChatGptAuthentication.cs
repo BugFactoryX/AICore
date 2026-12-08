@@ -1,6 +1,6 @@
 namespace AICore.LLMClients.Clients.OpenAI;
 
-public sealed class ChatGptAuthentication
+public sealed class ChatGptAuthentication : IDisposable
 {
     internal const string Resource = "https://api.openai.com/v1";
     private const string Issuer = "https://auth.openai.com";
@@ -106,6 +106,8 @@ public sealed class ChatGptAuthentication
         return new ChatGptSignOutDto(confirmed);
     }
 
+    public void Dispose() => _httpClient.Dispose();
+
     internal async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken)
     {
         using var sessionLock = await _store.AcquireAsync(cancellationToken);
@@ -120,6 +122,7 @@ public sealed class ChatGptAuthentication
             return session.Credentials.AccessToken;
         }
 
+        using var exchange = new CancellationTokenSource();
         using var finalization = new CancellationTokenSource();
         try
         {
@@ -128,8 +131,10 @@ public sealed class ChatGptAuthentication
             {
                 Content = new ChatGptRefreshTokenRequest(session.Registration.ClientId, session.Credentials.RefreshToken, Resource).ToFormContent()
             };
-            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            // A completed refresh can rotate the credentials. Read and save it within one local deadline.
+            cancellationToken.ThrowIfCancellationRequested();
+            // The token may rotate before headers arrive. Preserve a bounded window for both exchange and local save.
+            exchange.CancelAfter(HttpTimeout);
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, exchange.Token);
             finalization.CancelAfter(FinalizationTimeout);
             var tokens = await ReadTokensAsync(response, finalization.Token);
             var scope = tokens.Scope ?? session.Credentials.Scope;
@@ -142,9 +147,10 @@ public sealed class ChatGptAuthentication
             return credentials?.AccessToken
                 ?? throw new ChatGptAuthenticationException(ChatGptAuthenticationError.SessionExpired);
         }
-        catch (OperationCanceledException exception) when ((finalization.IsCancellationRequested && exception.CancellationToken == finalization.Token)
-            || (!cancellationToken.IsCancellationRequested && exception.InnerException is TimeoutException))
+        catch (OperationCanceledException exception) when (exchange.IsCancellationRequested || finalization.IsCancellationRequested
+            || exception.InnerException is TimeoutException)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             throw new TimeoutException("The ChatGPT token refresh timed out.", exception);
         }
     }
@@ -278,9 +284,9 @@ public sealed class ChatGptAuthentication
                 return await response.Content.ReadFromJsonAsync<ChatGptTokenResponse>(cancellationToken)
                     ?? throw new InvalidOperationException("OpenAI returned an empty OAuth response.");
             }
-            catch (JsonException)
+            catch (JsonException exception)
             {
-                throw new InvalidOperationException("OpenAI returned an invalid OAuth token response.");
+                throw new InvalidOperationException("OpenAI returned an invalid OAuth token response.", exception);
             }
         }
 

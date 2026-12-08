@@ -43,9 +43,9 @@ flowchart LR
 
 ## AI Execution Flow
 
-1. Clients discover the active module and model with `GET /api/modules/active`. They send a prompt to the `Chat` method on the SignalR hub at `/hubs/chat`.
-2. The hub calls `PromptOrchestrator` in `AICore.Modules`, which selects the configured module. `ChatFeature` maps the request to a domain `ChatPrompt` and invokes that module.
-3. Clothing Search obtains the intent and conditions in one model call. Product-search requests go through the search plugin and feature. BusinessLogic validates catalog conditions before the Elasticsearch product lookup.
+1. Clients discover active modules and their models with `GET /api/modules/active`. They invoke `Chat` at `/hubs/chat` with a prompt and specify the module ID when multiple modules are active.
+2. The hub calls `PromptOrchestrator` in `AICore.Modules`. The orchestrator constructs a domain `ChatPrompt` and directly invokes one of the modules bound to its LLM client during API startup.
+3. Clothing Search obtains the intent and conditions in one model call. For product searches, its plugin uses the BusinessLogic catalog rules and performs the Elasticsearch lookup through the catalog port.
 4. The hub returns one typed response with a correlation ID. Chat can return a conversation reply, a localized clarification, or formatted catalog hits. `/extract <request>` returns a versioned JSON result in the same response, with conditions, validation issues, and matched product IDs.
 
 [API reference](docs/api-reference.md) · [Chat execution](docs/ai/orchestration.md) · [Clothing Search](docs/ai/modules.md#clothing-search)
@@ -145,7 +145,7 @@ Load the JSON catalog explicitly with the import command in [Quick Start](#quick
 
 ## Benchmark & MCP
 
-The benchmark engine runs versioned fixtures through the public API, using REST for metadata and SignalR for chat. `clothing-smoke` checks matching product IDs. `clothing-extraction` scores the structured response at field level and scores product matches separately. Runs record end-to-end latency, throughput, outcomes, and evaluation coverage. Results are saved as JSON and Markdown.
+The benchmark engine runs versioned fixtures through the public API, using REST for metadata and SignalR for chat. `clothing-smoke` checks product IDs from the versioned `/extract` result. `clothing-extraction` scores the structured response at field level and scores product matches separately. Runs record end-to-end latency, throughput, outcomes, and evaluation coverage. Results are saved as JSON and Markdown.
 
 After the Release build, list CLI profiles and publish the local stdio server for the project's `aicore_benchmark` Codex registration. In a trusted Codex session, call `list_benchmarks` to confirm discovery. [Benchmark guide](docs/benchmarking.md) · [Codex project configuration](.codex/config.toml)
 
@@ -238,7 +238,7 @@ AICore.sln       Solution entry point
 | File | Responsibility |
 | --- | --- |
 | [appsettings.json](Common/AICore.Configurations/Configurations/appsettings.json) | Loopback API address, culture, and local Elasticsearch settings |
-| [active-modules.json](Common/AICore.Configurations/Configurations/active-modules.json) | Active chat module and connection ID |
+| [active-modules.json](Common/AICore.Configurations/Configurations/active-modules.json) | Active chat modules and their connection IDs |
 | [llm-connections.json](Common/AICore.Configurations/Configurations/llm-connections.json) | Provider, endpoint, model, authentication, and generation settings |
 | [Benchmark profiles](Tools/AICore.Benchmark/Benchmarks/Profiles/) | Dataset selection, repetitions, parallelism, and time limits |
 
@@ -253,6 +253,7 @@ Rebuild after editing source settings so they are copied to the output. Local ap
 
 ## Current Limitations
 
-- The API binds to loopback without client authentication and serves one configured chat module and model connection per process. Chat returns a single response per invocation. [API reference](docs/api-reference.md)
+- The solution has no test project. Build and targeted external regression probes provide separate verification results.
+- The API binds to loopback without client authentication. The repository ships Clothing Search. Chat returns a single response per invocation. [API reference](docs/api-reference.md)
 - ChatGPT OAuth depends on account eligibility, model availability, and provider usage limits. [OpenAI preview limits](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
 - Benchmarks measure the complete API path. Provider-only latency, token counts, and time to first token are unavailable. Partially recorded runs remain readable. Resuming them requires measurement conditions the API does not expose. [Metrics](docs/benchmarking.md#read-and-compare-results) · [Resume behavior](docs/benchmarking.md#storage-and-resume)

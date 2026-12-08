@@ -1,8 +1,8 @@
 # Benchmarking and MCP
 
-The [Benchmark CLI](../Tools/AICore.Benchmark/) and [MCP host](../Tools/AICore.MCP/) share the same run service. The service checks API health and active-module metadata over REST and invokes `Chat` over SignalR with WebSockets. Both transports use the loopback API address with automatic redirects and proxies disabled.
+The [Benchmark CLI](../Tools/AICore.Benchmark/) and [MCP host](../Tools/AICore.MCP/) share the same run service. The service checks API health and finds the profile's module in the active-module metadata over REST. It sends that module ID when invoking `Chat` over SignalR with WebSockets. Both transports use the loopback API address with automatic redirects and proxies disabled.
 
-Both hosts load `Api.BaseUrl` from their packaged `Configurations/appsettings.json` through the Benchmark registration. The API alone loads the backend connection files and selects the model and Elasticsearch index. See the [configuration inventory](configuration.md#file-locations).
+Both hosts load `Api.BaseUrl` from their packaged `Configurations/appsettings.json` through the Benchmark registration. The API alone loads the backend connection files and binds each module to its configured model and the product search to its Elasticsearch index. See the [configuration inventory](configuration.md#file-locations).
 
 ## Benchmark CLI
 
@@ -26,9 +26,9 @@ dotnet run --project Tools/AICore.Benchmark -- resume YOUR_RUN_ID
 
 The [`clothing-smoke` profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-smoke.json) uses the [six-case Hungarian dataset](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-search.hu.v1.json). It runs one warmup request and two repetitions per selected case, with one worker by default and a limit of two. It allows five seconds each for metadata and connection setup, 60 seconds per case, and 600 seconds per run. Both entry points load the shipped fixtures from `Benchmarks/Profiles` and `Benchmarks/Datasets` beside the executable.
 
-The [Clothing Search evaluator](../Tools/AICore.Benchmark/Execution/Evaluation/ClothingSearchEvaluator.cs) scores one `TALÁLAT:` line containing a comma-separated set of catalogue IDs or `NINCS` for no match. Missing or ambiguous result lines leave the response unscored and reduce evaluation coverage. A module without a registered evaluator still produces operational metrics.
+The Clothing Search evaluator sends smoke prompts through `/extract` and scores the application-owned `matchedIds` array. It leaves malformed or uncertain results unscored. A required condition that the catalog does not support can still yield a verified empty result. Existing results keep their original evaluator revision. The smoke evaluator now records `clothing-search/2`. A module without a registered evaluator still produces operational metrics. [Clothing Search evaluator](../Tools/AICore.Benchmark/Execution/Evaluation/ClothingSearchEvaluator.cs)
 
-The [structured profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-extraction.json) uses the [fixed extraction dataset](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-extraction.hu.v1.json). Each request uses the ClothingSearch application command `/extract <request>` through the same SignalR chat contract. Both profiles measure model extraction and Elasticsearch lookup through the API. Ordinary chat formats the hits as text and `/extract` returns them in the versioned structured result.
+The [structured profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-extraction.json) uses the [fixed extraction dataset](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-extraction.hu.v1.json). Each request uses the ClothingSearch application command `/extract <request>` through the same SignalR chat contract. Both profiles measure model extraction and Elasticsearch lookup through the API. Ordinary chat formats the hits as text. Both benchmark profiles use the versioned structured result.
 
 The extraction result separates `conditions`, `matchedIds`, and `issues`. A condition has a kind (`required`, `preferred`, or `excluded`), a field, and a canonical value. The catalog supports product type, brand, audience, color, and size. Category, material, fit, style, and price can be added when catalog data supports them. The model returns search intent and conditions in one response. The application checks each proposed condition against its quoted evidence and the catalog. A validation issue suppresses matching. The catalog applies the accepted conditions and ranks results using preferences.
 
@@ -54,7 +54,7 @@ Open a new Codex session in the trusted project. Use `list_benchmarks` to verify
 | `get_failed_cases` | Reads a page of failed or unscored attempts and extraction metrics by `runId`, with an optional case filter. |
 | `compare_benchmarks` | Compares saved baseline and candidate runs, including field accuracy and case changes. |
 
-Use the returned `runId` to poll status and fetch results. Starting or resuming a run can send dataset prompts to an external provider through the API and incur costs. The open-world tool annotation describes that effect. The API's configured active connection controls the provider, and the benchmark limits requests to the packaged profile and dataset. On shutdown the host requests cancellation and waits for run finalization.
+Use the returned `runId` to poll status and fetch results. Starting or resuming a run can send dataset prompts to an external provider through the API and incur costs. The open-world tool annotation describes that effect. The profile's target module uses its API-configured connection. The benchmark limits requests to the packaged profile and dataset. On shutdown the host requests cancellation and waits for run finalization.
 
 ## Storage and resume
 

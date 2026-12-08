@@ -100,6 +100,9 @@ internal static class ApiStartup
         app.MapOpenApi();
         app.MapControllers();
         app.MapHub<ChatHub>(ApiEndpoints.ChatHub);
+        var modules = app.Services.GetRequiredService<IReadOnlyList<IChatModule>>();
+        app.Logger.LogInformation("Active chat modules ({ModuleCount}): {ModuleIds}.", modules.Count,
+            string.Join(", ", modules.Select(module => module.Id)));
         await app.StartAsync(cancellationToken);
         await app.WaitForShutdownAsync(cancellationToken);
         return 0;

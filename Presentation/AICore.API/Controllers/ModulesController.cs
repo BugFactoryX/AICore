@@ -1,8 +1,8 @@
 namespace AICore.API.Controllers;
 
 [ApiController]
-public sealed class ModulesController(ActiveModuleDto activeModule) : ControllerBase
+public sealed class ModulesController(ActiveModuleDto[] activeModules) : ControllerBase
 {
     [HttpGet(ApiEndpoints.ActiveModules)]
-    public ActiveModuleDto[] GetActive() => [activeModule];
+    public ActiveModuleDto[] GetActive() => activeModules;
 }

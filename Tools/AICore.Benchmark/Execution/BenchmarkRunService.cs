@@ -313,11 +313,7 @@ public sealed class BenchmarkRunService : IHostedService
             try
             {
                 deadline.Token.ThrowIfCancellationRequested();
-                var target = await _client.GetActiveTargetAsync(profile.ConnectionTimeoutSeconds, deadline.Token);
-                if (!string.Equals(target.ModuleId, profile.ModuleId, StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new BenchmarkRunException(BenchmarkError.TargetUnavailable);
-                }
+                var target = await _client.GetActiveTargetAsync(profile.ModuleId, profile.ConnectionTimeoutSeconds, deadline.Token);
 
                 if (run.Target is { } previous)
                 {

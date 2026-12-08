@@ -46,12 +46,10 @@ public sealed class ClothingExtraction(ILLMClient llmClient, ILogger<ClothingExt
             var result = JsonSerializer.Deserialize<ClothingIntentResult>(response, ModelJson);
             var valid = result switch
             {
-                { Intent: ClothingIntent.Conversation, Conditions.Length: 0, AllProducts: false, Reply: { } reply } =>
-                    !string.IsNullOrWhiteSpace(reply),
-                { Intent: ClothingIntent.ProductSearch, Conditions.Length: > 0 and <= MaxConditions, AllProducts: false, Reply: null } =>
+                { Intent: ClothingIntent.Conversation or ClothingIntent.Clarification, Conditions.Length: 0, AllProducts: false } =>
                     true,
-                { Intent: ClothingIntent.ProductSearch, Conditions.Length: 0, AllProducts: true, Reply: null } => true,
-                { Intent: ClothingIntent.Clarification, Conditions.Length: 0, AllProducts: false, Reply: null } => true,
+                { Intent: ClothingIntent.ProductSearch, Conditions.Length: > 0 and <= MaxConditions, AllProducts: false } => true,
+                { Intent: ClothingIntent.ProductSearch, Conditions.Length: 0, AllProducts: true } => true,
                 _ => false
             };
             return valid && result is not null

@@ -45,13 +45,13 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
                 if (connection is null)
                 {
                     connection = await client.ConnectAsync(profile.ConnectionTimeoutSeconds, cancellationToken);
-                    var activeTarget = await client.GetActiveTargetAsync(profile.ConnectionTimeoutSeconds, cancellationToken);
+                    var activeTarget = await client.GetActiveTargetAsync(target.ModuleId, profile.ConnectionTimeoutSeconds, cancellationToken);
                     EnsureTargetMatches(target, activeTarget);
                 }
 
                 await AppendCheckpointAsync(runId, work.Checkpoint, journalWriter, cancellationToken);
 
-                var result = await MeasureAsync(connection, work, evaluator, profile.CaseTimeoutSeconds, cancellationToken);
+                var result = await MeasureAsync(connection, work, evaluator, target.ModuleId, profile.CaseTimeoutSeconds, cancellationToken);
                 // Once attempted, persist the outcome independently of the caller's cancellation.
                 using var finalization = new CancellationTokenSource(BenchmarkLimits.FinalizationTimeout);
                 try
@@ -99,15 +99,17 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
     }
 
     private async Task<BenchmarkCaseCheckpoint> MeasureAsync(HubConnection connection, BenchmarkCaseWork work,
-        IBenchmarkEvaluator? evaluator, int timeoutSeconds, CancellationToken cancellationToken)
+        IBenchmarkEvaluator? evaluator, string moduleId, int timeoutSeconds, CancellationToken cancellationToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+        var request = work.Case.ExpectedExtraction is null && evaluator is not null
+            ? evaluator.CreateRequest(work.Case) : new ChatRequestDto(work.Case.Prompt);
         var started = Stopwatch.GetTimestamp();
         ChatResponseDto? response;
         try
         {
-            response = await client.ChatAsync(connection, new ChatRequestDto(work.Case.Prompt), deadline.Token);
+            response = await client.ChatAsync(connection, request with { ModuleId = moduleId }, deadline.Token);
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
