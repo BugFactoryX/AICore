@@ -73,6 +73,16 @@ internal static class BenchmarkReport
             conditions.Add(BenchmarkComparisonCondition.TargetMismatch);
         }
 
+        var baselineRevision = baseline.Target?.RuntimeRevision;
+        var candidateRevision = candidate.Target?.RuntimeRevision;
+        var promptChanged = baselineRevision is not null && candidateRevision is not null
+            && baselineRevision.PromptSha256 != candidateRevision.PromptSha256;
+        if (baselineRevision is not null && candidateRevision is not null
+            && (baselineRevision with { PromptSha256 = candidateRevision.PromptSha256 }) != candidateRevision)
+        {
+            conditions.Add(BenchmarkComparisonCondition.RuntimeRevisionMismatch);
+        }
+
         var comparable = conditions.Count == 0;
         var complete = HasCompleteSamples(baseline, baseSamples) && HasCompleteSamples(candidate, candidateSamples)
             && baseSamples.Select(item => (item.CaseId, item.Repetition))
@@ -88,7 +98,14 @@ internal static class BenchmarkReport
             conditions.Add(BenchmarkComparisonCondition.RecordedIdentityUnavailable);
         }
 
-        conditions.Add(BenchmarkComparisonCondition.EffectiveSettingsAndPromptRevisionUnverified);
+        if (baselineRevision is null || candidateRevision is null)
+        {
+            conditions.Add(BenchmarkComparisonCondition.EffectiveSettingsAndPromptRevisionUnverified);
+        }
+        else if (promptChanged)
+        {
+            conditions.Add(BenchmarkComparisonCondition.PromptRevisionChanged);
+        }
         var improved = new List<string>();
         var regressed = new List<string>();
         if (comparable && complete)
@@ -109,7 +126,8 @@ internal static class BenchmarkReport
         }
 
         var comparability = !comparable ? BenchmarkComparability.Incompatible
-            : !complete ? BenchmarkComparability.Incomplete : BenchmarkComparability.Qualified;
+            : !complete ? BenchmarkComparability.Incomplete
+            : conditions.Count > 0 ? BenchmarkComparability.Qualified : BenchmarkComparability.Comparable;
         return new BenchmarkComparisonDto(baseline.Request.RequestId, candidate.Request.RequestId,
             JsonNamingPolicy.CamelCase.ConvertName(comparability.ToString()),
             conditions.Select(condition => JsonNamingPolicy.CamelCase.ConvertName(condition.ToString())).ToArray(),
@@ -160,7 +178,7 @@ internal static class BenchmarkReport
     private static BenchmarkExtractionMetricsDto? ExtractionMetrics(BenchmarkRunSnapshot run, BenchmarkCaseCheckpoint[] measured)
     {
         var evaluated = measured.Select(item => item.Extraction).OfType<BenchmarkExtractionResultDto>().ToArray();
-        if (evaluated.Length == 0 && run.EvaluatorRevision != StructuredExtractionEvaluator.Revision)
+        if (evaluated.Length == 0 && run.EvaluatorRevision is not (StructuredExtractionEvaluator.Revision or StructuredExtractionEvaluator.LegacyRevision))
         {
             return null;
         }

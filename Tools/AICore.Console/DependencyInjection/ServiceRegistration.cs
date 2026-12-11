@@ -34,6 +34,7 @@ internal static class ServiceRegistration
             }).Build();
         });
         services.AddTransient<ChatHubClient>();
+        services.AddTransient<ChatPage>();
         services.AddTransient<MainMenu>();
 
         return services.BuildServiceProvider();

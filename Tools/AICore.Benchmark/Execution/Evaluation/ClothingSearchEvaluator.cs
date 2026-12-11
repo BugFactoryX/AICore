@@ -5,7 +5,7 @@ internal sealed class ClothingSearchEvaluator : IBenchmarkEvaluator
     private const string ExtractCommand = "/extract ";
 
     public string ModuleId => "ClothingSearch";
-    public string Revision => "clothing-search/2";
+    public string Revision => "clothing-search/3";
 
     public ChatRequestDto CreateRequest(BenchmarkCase testCase) =>
         new(testCase.Prompt.StartsWith(ExtractCommand, StringComparison.Ordinal) ? testCase.Prompt : ExtractCommand + testCase.Prompt);
@@ -24,7 +24,7 @@ internal sealed class ClothingSearchEvaluator : IBenchmarkEvaluator
             return BenchmarkScore.Unscored;
         }
 
-        return result.MatchedIds.Length == expectedIds.Length && expectedIds.All(id => result.MatchedIds.Contains(id, StringComparer.OrdinalIgnoreCase))
+        return result.MatchedIds.SequenceEqual(expectedIds, StringComparer.OrdinalIgnoreCase)
             ? BenchmarkScore.Correct : BenchmarkScore.Incorrect;
     }
 }

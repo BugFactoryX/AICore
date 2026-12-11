@@ -5,5 +5,15 @@ public enum ChatErrorCode
     InvalidPrompt = 1,
     ProviderTimeout = 2,
     RequestFailed = 3,
-    InvalidModule = 4
+    InvalidModule = 4,
+    InvalidApiKey = 5,
+    AuthenticationRequired = 6,
+    PermissionDenied = 7,
+    ModelNotFound = 8,
+    InsufficientQuota = 9,
+    RateLimit = 10,
+    ProviderUnavailable = 11,
+    InvalidProviderResponse = 12,
+    NetworkError = 13,
+    Refusal = 14
 }

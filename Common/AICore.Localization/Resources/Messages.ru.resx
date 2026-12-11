@@ -106,23 +106,8 @@
   <data name="ClothingSearchClarifyIntent" xml:space="preserve">
     <value>Критерии поиска неясны. Уточните, какой товар вы ищете.</value>
   </data>
-  <data name="CatalogCommandUsage" xml:space="preserve">
-    <value>Использование: AICore.API {0} &lt;путь-к-json-каталогу&gt;</value>
-  </data>
   <data name="ChatGptCommandUsage" xml:space="preserve">
     <value>Использование: AICore.API {0} [{1}|{2}] | {3} | {4}</value>
-  </data>
-  <data name="CatalogImportDisabled" xml:space="preserve">
-    <value>Импорт каталога одежды в Elasticsearch отключён.</value>
-  </data>
-  <data name="CatalogImportCompleted" xml:space="preserve">
-    <value>Импорт каталога одежды завершён.</value>
-  </data>
-  <data name="CatalogInvalidProducts" xml:space="preserve">
-    <value>Каталог одежды содержит неверные данные о товарах или неверный JSON.</value>
-  </data>
-  <data name="CatalogImportFailed" xml:space="preserve">
-    <value>Не удалось импортировать каталог одежды. {0}</value>
   </data>
   <data name="ChatGptCommandFailed" xml:space="preserve">
     <value>Не удалось выполнить команду ChatGPT. {0}</value>
@@ -165,5 +150,137 @@
   </data>
   <data name="ChatCorrelationId" xml:space="preserve">
     <value>Идентификатор запроса {0}</value>
+  </data>
+  <data name="ChatConnectionTimedOut" xml:space="preserve">
+    <value>Время ожидания подключения к чату истекло.</value>
+  </data>
+  <data name="ChatHubConnecting" xml:space="preserve">
+    <value>подключение</value>
+  </data>
+  <data name="ChatHubReconnecting" xml:space="preserve">
+    <value>повторное подключение</value>
+  </data>
+  <data name="ChatHubDisconnected" xml:space="preserve">
+    <value>нет подключения</value>
+  </data>
+  <data name="ChatYou" xml:space="preserve">
+    <value>Вы</value>
+  </data>
+  <data name="ChatDraftHint" xml:space="preserve">
+    <value>Введите сообщение…</value>
+  </data>
+  <data name="ChatEmpty" xml:space="preserve">
+    <value>В разговоре пока нет сообщений.</value>
+  </data>
+  <data name="ChatEmptyAnswer" xml:space="preserve">
+    <value>Нет ответа для отображения.</value>
+  </data>
+  <data name="ChatWaiting" xml:space="preserve">
+    <value>Готовится ответ…</value>
+  </data>
+  <data name="ChatCancelling" xml:space="preserve">
+    <value>Отмена запроса…</value>
+  </data>
+  <data name="ChatCancelled" xml:space="preserve">
+    <value>Запрос отменён.</value>
+  </data>
+  <data name="ChatReceived" xml:space="preserve">
+    <value>Ответ получен</value>
+  </data>
+  <data name="ChatWarning" xml:space="preserve">
+    <value>Предупреждение</value>
+  </data>
+  <data name="ChatErrorCode" xml:space="preserve">
+    <value>Код ошибки {0}</value>
+  </data>
+  <data name="ChatElapsed" xml:space="preserve">
+    <value>{0:0.0} с</value>
+  </data>
+  <data name="ChatHelp" xml:space="preserve">
+    <value>Справка</value>
+  </data>
+  <data name="ChatHelpText" xml:space="preserve">
+    <value>Enter отправляет сообщение. Стрелки влево/вправо и Home/End перемещают курсор.
+PgUp/PgDn прокручивают страницу. Shift+PgUp/PgDn прокручивают три строки.
+Ctrl+Home/End переходят к первому или последнему сообщению.
+Esc отменяет текущий запрос или возвращает к предыдущему экрану.
+
+F1  /help      Показать сочетания клавиш
+F2  /metrics   Показать количество запросов и время, измеренное в консоли
+F3  /details   Показать сведения о последнем запросе
+F4  /history   Просмотреть текущий разговор
+F5  /new       Очистить локальный разговор
+F10 /exit      Вернуться в главное меню
+
+Чтобы отправить сообщение, начинающееся с /, введите // в начале.</value>
+  </data>
+  <data name="ChatSummary" xml:space="preserve">
+    <value>Сводка</value>
+  </data>
+  <data name="ChatSummaryCounts" xml:space="preserve">
+    <value>Запросы {0} · Ответы {1} · Ошибки {2} · Отменено {3}</value>
+  </data>
+  <data name="ChatMeanElapsed" xml:space="preserve">
+    <value>Среднее время запроса по измерениям консоли {0:0.0} с</value>
+  </data>
+  <data name="ChatDetails" xml:space="preserve">
+    <value>Подробности</value>
+  </data>
+  <data name="ChatHistory" xml:space="preserve">
+    <value>История разговора</value>
+  </data>
+  <data name="ChatCleared" xml:space="preserve">
+    <value>Локальный разговор очищен.</value>
+  </data>
+  <data name="ChatControls" xml:space="preserve">
+    <value>Enter Отправить · F1 Справка · F2 Сводка · F3 Подробности · F4 История · F5 Новый чат · F10 Меню</value>
+  </data>
+  <data name="ChatCompactControls" xml:space="preserve">
+    <value>Enter Отправить · F1 Справка · F10 Меню</value>
+  </data>
+  <data name="ChatSendControls" xml:space="preserve">
+    <value>Esc Отмена · PgUp/PgDn · Ctrl+Home/End</value>
+  </data>
+  <data name="ChatBackControls" xml:space="preserve">
+    <value>Esc Назад · PgUp/PgDn · Ctrl+Home/End · F10 Меню</value>
+  </data>
+  <data name="ChatScrollEarlier" xml:space="preserve">
+    <value>PgUp для просмотра предыдущих сообщений</value>
+  </data>
+  <data name="ChatScrollLatest" xml:space="preserve">
+    <value>PgUp/PgDn прокрутка · Ctrl+End в конец списка</value>
+  </data>
+  <data name="CatalogImportRetired" xml:space="preserve">
+    <value>Команда импорта каталога {0} удалена. Выделенный каталог заполняется при запуске API.</value>
+  </data>
+  <data name="ChatInvalidApiKey" xml:space="preserve">
+    <value>Провайдер отклонил ключ API.</value>
+  </data>
+  <data name="ChatAuthenticationRequired" xml:space="preserve">
+    <value>Для продолжения войдите в аккаунт или настройте аутентификацию у провайдера.</value>
+  </data>
+  <data name="ChatPermissionDenied" xml:space="preserve">
+    <value>Провайдер отказал в доступе к этой операции.</value>
+  </data>
+  <data name="ChatModelNotFound" xml:space="preserve">
+    <value>Настроенная модель недоступна для этого подключения.</value>
+  </data>
+  <data name="ChatInsufficientQuota" xml:space="preserve">
+    <value>Провайдер сообщил о недостатке средств или ограничении оплаты.</value>
+  </data>
+  <data name="ChatRateLimit" xml:space="preserve">
+    <value>Слишком много запросов к провайдеру. Повторите попытку позже.</value>
+  </data>
+  <data name="ChatProviderUnavailable" xml:space="preserve">
+    <value>Провайдер временно недоступен.</value>
+  </data>
+  <data name="ChatInvalidProviderResponse" xml:space="preserve">
+    <value>Провайдер вернул некорректный или неполный ответ.</value>
+  </data>
+  <data name="ChatNetworkError" xml:space="preserve">
+    <value>Сетевая ошибка прервала связь с провайдером.</value>
+  </data>
+  <data name="ChatRefusal" xml:space="preserve">
+    <value>Провайдер отказался отвечать на этот запрос.</value>
   </data>
 </root>

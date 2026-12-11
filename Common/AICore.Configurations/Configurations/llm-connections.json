@@ -17,7 +17,7 @@
       "Endpoint": "https://api.openai.com/v1/",
       "ModelId": "gpt-6.1-terra",
       "ApiKey": "",
-      "UseChatGPT": true,
+      "UseChatGPT": false,
       "TimeoutSeconds": 300
     }
   ]

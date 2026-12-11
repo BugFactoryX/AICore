@@ -4,5 +4,6 @@ internal enum BenchmarkComparability
 {
     Incompatible,
     Incomplete,
-    Qualified
+    Qualified,
+    Comparable
 }

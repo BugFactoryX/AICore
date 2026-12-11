@@ -1,14 +1,13 @@
 namespace AICore.Benchmark.Results;
 
-internal sealed class BenchmarkResultStore
+internal sealed class BenchmarkResultStore(LocalDataPaths paths)
 {
     private const int MaxResultBytes = 1024 * 1024;
     private const int WindowsReplaceRetries = 8;
     private const int WindowsAccessDenied = unchecked((int)0x80070005);
     private const int WindowsSharingViolation = unchecked((int)0x80070020);
-    private const int WindowsLockViolation = unchecked((int)0x80070021);
-    private const int LinuxWouldBlock = 11;
-    private const int BsdWouldBlock = 35;
+    private const string PublishedDirectory = "published";
+    private const string RunSnapshot = "run.json";
     private const string MarkdownReport = "report.md";
     private const string JsonReport = "summary.json";
     private static readonly TimeSpan ReplaceRetryDelay = TimeSpan.FromMilliseconds(25);
@@ -18,7 +17,7 @@ internal sealed class BenchmarkResultStore
     };
     private static readonly JsonSerializerOptions ReportOptions = new(JsonOptions) { WriteIndented = true };
 
-    private readonly string _root = ResolveRoot();
+    private readonly string _root = paths.BenchmarkDirectory;
 
     public FileStream AcquireSlot()
     {
@@ -48,7 +47,15 @@ internal sealed class BenchmarkResultStore
 
     public async Task<BenchmarkRunSnapshot?> ReadRunAsync(Guid runId, CancellationToken cancellationToken)
     {
-        var bytes = await ReadSharedAsync(Path.Combine(RunDirectory(runId), "run.json"), cancellationToken);
+        var directory = RunDirectory(runId);
+        var published = Path.Combine(directory, PublishedDirectory);
+        LocalDataAccess.ValidateDirectory(published);
+        LocalDataAccess.ValidateFile(Path.Combine(directory, MarkdownReport));
+        LocalDataAccess.ValidateFile(Path.Combine(directory, JsonReport));
+        LocalDataAccess.ValidateFile(Path.Combine(published, MarkdownReport));
+        LocalDataAccess.ValidateFile(Path.Combine(published, JsonReport));
+        var bytes = await ReadSharedAsync(Path.Combine(published, RunSnapshot), cancellationToken)
+            ?? await ReadSharedAsync(Path.Combine(directory, RunSnapshot), cancellationToken);
         if (bytes is null)
         {
             return null;
@@ -64,7 +71,7 @@ internal sealed class BenchmarkResultStore
     }
 
     public Task SaveRunAsync(BenchmarkRunSnapshot run, CancellationToken cancellationToken) =>
-        WriteAtomicAsync(Path.Combine(RunDirectory(run.Request.RequestId), "run.json"),
+        WriteAtomicAsync(Path.Combine(RunDirectory(run.Request.RequestId), RunSnapshot),
             JsonSerializer.SerializeToUtf8Bytes(run, ReportOptions), cancellationToken);
 
     public async Task<Dictionary<int, BenchmarkCaseCheckpoint>> ReadCasesAsync(Guid runId, CancellationToken cancellationToken,
@@ -114,7 +121,7 @@ internal sealed class BenchmarkResultStore
         if (expectedWork is not null && checkpoints.Count == 0 && validLength < bytes.Length)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            EnsureRegularFile(path);
+            LocalDataAccess.ValidateFile(path);
             await using var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read, 4096,
                 FileOptions.Asynchronous | FileOptions.WriteThrough);
             file.SetLength(validLength);
@@ -127,7 +134,7 @@ internal sealed class BenchmarkResultStore
     public async Task AppendAsync(Guid runId, BenchmarkCaseCheckpoint checkpoint, CancellationToken cancellationToken)
     {
         var path = Path.Combine(RunDirectory(runId), "cases.jsonl");
-        EnsureRegularFile(path);
+        LocalDataAccess.ValidateFile(path);
         await using var file = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096,
             FileOptions.Asynchronous | FileOptions.WriteThrough);
         var line = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(checkpoint, JsonOptions) + "\n");
@@ -146,23 +153,48 @@ internal sealed class BenchmarkResultStore
         var cases = await ReadCasesAsync(runId, cancellationToken);
         var result = BenchmarkReport.Create(run, cases.Values);
         var directory = RunDirectory(runId);
-        await WriteAtomicAsync(Path.Combine(directory, MarkdownReport),
-            Encoding.UTF8.GetBytes(BenchmarkReport.ToMarkdown(result)), cancellationToken);
-        await WriteAtomicAsync(Path.Combine(directory, JsonReport),
-            JsonSerializer.SerializeToUtf8Bytes(result, ReportOptions), cancellationToken);
-        await SaveRunAsync(run, cancellationToken);
+        var staging = Path.Combine(directory, $"report-{Guid.NewGuid():N}.tmp");
+        CreatePrivateDirectory(staging);
+        try
+        {
+            await WriteAtomicAsync(Path.Combine(staging, MarkdownReport),
+                Encoding.UTF8.GetBytes(BenchmarkReport.ToMarkdown(result)), cancellationToken);
+            await WriteAtomicAsync(Path.Combine(staging, JsonReport),
+                JsonSerializer.SerializeToUtf8Bytes(result, ReportOptions), cancellationToken);
+            await WriteAtomicAsync(Path.Combine(staging, RunSnapshot),
+                JsonSerializer.SerializeToUtf8Bytes(run, ReportOptions), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            // Same-volume rename commits the snapshot and both reports together.
+            Directory.Move(staging, Path.Combine(directory, PublishedDirectory));
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+            {
+                DeleteReportDirectory(staging);
+            }
+        }
     }
 
     public void DiscardReports(Guid runId)
     {
         var directory = RunDirectory(runId);
+        var published = Path.Combine(directory, PublishedDirectory);
+        LocalDataAccess.ValidateDirectory(published);
+        if (Directory.Exists(published))
+        {
+            var retired = Path.Combine(directory, $"report-{Guid.NewGuid():N}.tmp");
+            Directory.Move(published, retired);
+            DeleteReportDirectory(retired);
+        }
+
         try
         {
-            File.Delete(Path.Combine(directory, MarkdownReport));
+            DeletePrivateFile(Path.Combine(directory, MarkdownReport));
         }
         finally
         {
-            File.Delete(Path.Combine(directory, JsonReport));
+            DeletePrivateFile(Path.Combine(directory, JsonReport));
         }
     }
 
@@ -174,40 +206,14 @@ internal sealed class BenchmarkResultStore
         }
 
         var path = Path.Combine(_root, runId.ToString("N"));
-        if (Directory.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
-        {
-            throw new BenchmarkRunException(BenchmarkError.StorageFailure);
-        }
-
+        LocalDataAccess.ValidateDirectory(_root);
+        LocalDataAccess.ValidateDirectory(path);
         return path;
-    }
-
-    private static string ResolveRoot()
-    {
-        var configured = Environment.GetEnvironmentVariable("IACORE_BENCHMARK_DATA_ROOT");
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var directory = configured ?? (local.Length > 0 ? Path.Combine(local, "IACore", "Benchmark") : string.Empty);
-        if (!Path.IsPathFullyQualified(directory) || (OperatingSystem.IsWindows() && directory.StartsWith(@"\\", StringComparison.Ordinal)))
-        {
-            throw new BenchmarkRunException(BenchmarkError.StorageFailure);
-        }
-
-        var root = Path.GetFullPath(directory);
-        for (var parent = new DirectoryInfo(root); parent is not null; parent = parent.Parent)
-        {
-            var repositoryMarker = Path.Combine(parent.FullName, ".git");
-            if (File.Exists(repositoryMarker) || Directory.Exists(repositoryMarker)
-                || (parent.Exists && parent.Attributes.HasFlag(FileAttributes.ReparsePoint)))
-            {
-                throw new BenchmarkRunException(BenchmarkError.StorageFailure);
-            }
-        }
-
-        return root;
     }
 
     private static void CreatePrivateDirectory(string path)
     {
+        LocalDataAccess.ValidateDirectory(path);
         if (OperatingSystem.IsWindows())
         {
             Directory.CreateDirectory(path);
@@ -216,26 +222,21 @@ internal sealed class BenchmarkResultStore
         {
             var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
             Directory.CreateDirectory(path, mode);
-            if ((File.GetUnixFileMode(path) & ~mode) != 0)
-            {
-                throw new BenchmarkRunException(BenchmarkError.StorageFailure);
-            }
         }
+
+        LocalDataAccess.ValidateDirectory(path);
     }
 
     private static FileStream? OpenLease(string path, bool observeOnly = false)
     {
-        EnsureRegularFile(path);
         try
         {
+            LocalDataAccess.ValidateFile(path);
             return observeOnly
                 ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
                 : new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
-        catch (IOException exception) when (
-            OperatingSystem.IsWindows() && exception.HResult is WindowsSharingViolation or WindowsLockViolation
-            || OperatingSystem.IsLinux() && exception.HResult == LinuxWouldBlock
-            || (OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD()) && exception.HResult == BsdWouldBlock)
+        catch (IOException exception) when (LocalDataAccess.IsSharingViolation(exception))
         {
             return null;
         }
@@ -243,7 +244,7 @@ internal sealed class BenchmarkResultStore
 
     private static async Task<byte[]?> ReadSharedAsync(string path, CancellationToken cancellationToken)
     {
-        EnsureRegularFile(path);
+        LocalDataAccess.ValidateFile(path);
         try
         {
             await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
@@ -265,7 +266,7 @@ internal sealed class BenchmarkResultStore
 
     private static async Task WriteAtomicAsync(string destination, byte[] bytes, CancellationToken cancellationToken)
     {
-        EnsureRegularFile(destination);
+        LocalDataAccess.ValidateFile(destination);
         var temporary = $"{destination}.{Guid.NewGuid():N}.tmp";
         try
         {
@@ -298,11 +299,17 @@ internal sealed class BenchmarkResultStore
         }
     }
 
-    private static void EnsureRegularFile(string path)
+    private static void DeleteReportDirectory(string directory)
     {
-        if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
-        {
-            throw new BenchmarkRunException(BenchmarkError.StorageFailure);
-        }
+        DeletePrivateFile(Path.Combine(directory, MarkdownReport));
+        DeletePrivateFile(Path.Combine(directory, JsonReport));
+        DeletePrivateFile(Path.Combine(directory, RunSnapshot));
+        Directory.Delete(directory);
+    }
+
+    private static void DeletePrivateFile(string path)
+    {
+        LocalDataAccess.ValidateFile(path);
+        File.Delete(path);
     }
 }

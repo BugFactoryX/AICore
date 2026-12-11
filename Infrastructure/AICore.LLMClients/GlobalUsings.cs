@@ -11,7 +11,6 @@ global using System.Net.Http.Headers;
 global using System.Net.Http.Json;
 global using System.Net.ServerSentEvents;
 global using System.Net.Sockets;
-global using System.Runtime.Versioning;
 global using System.Security.Cryptography;
 global using System.Text;
 global using System.Text.Json;
@@ -21,6 +20,8 @@ global using System.Threading;
 global using System.Threading.Tasks;
 global using System.Web;
 
+global using AICore.Configurations;
+global using AICore.Contracts.Models;
 global using AICore.LLMClients.Clients.Ollama;
 global using AICore.LLMClients.Clients.Ollama.Mappers;
 global using AICore.LLMClients.Clients.Ollama.Models;

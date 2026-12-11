@@ -9,20 +9,12 @@ internal static class ServiceRegistration
         services.AddOptions<LocalizationOptions>()
             .Bind(settings.GetSection(LocalizationOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
-        var activeModules = ChatConfiguration.Register(services, backend, builder.Configuration);
+        RegisterLocalData(services, settings);
+        var activeModules = ChatConfiguration.Register(services, backend);
         LlmClientRegistration.Register(services, backend);
-        ElasticsearchRegistration.Register(services, settings, importCatalog: false);
+        ElasticsearchRegistration.Register(services, settings);
         RegisterChatModules(services, activeModules);
 
-        services.AddSingleton(provider =>
-        {
-            var factory = provider.GetRequiredService<LLMClientFactory>();
-            return activeModules.Select(active =>
-            {
-                var connection = factory.GetConnection(active.ConnectionId);
-                return new ActiveModuleDto(active.Id, connection.Provider, connection.ModelId);
-            }).ToArray();
-        });
         services.AddControllers();
         services.AddSignalR(options => options.EnableDetailedErrors = false);
         services.AddOpenApi();
@@ -33,20 +25,27 @@ internal static class ServiceRegistration
         var services = builder.Services;
         switch (kind)
         {
-            case ApiCommandKind.ImportCatalog when settings is not null:
-                ElasticsearchRegistration.Register(services, settings, importCatalog: true);
-                break;
-            case ApiCommandKind.ChatGptModels when backend is not null:
-                services.AddSingleton(ChatConfiguration.Register(services, backend, builder.Configuration));
+            case ApiCommandKind.ChatGptModels when settings is not null && backend is not null:
+                RegisterLocalData(services, settings);
+                services.AddSingleton(ChatConfiguration.Register(services, backend));
                 LlmClientRegistration.Register(services, backend);
                 break;
             case ApiCommandKind.ChatGptLogin or ApiCommandKind.ChatGptConsent or ApiCommandKind.ChatGptDifferentAccount
-                or ApiCommandKind.ChatGptLogout:
+                or ApiCommandKind.ChatGptLogout when settings is not null:
+                RegisterLocalData(services, settings);
                 LlmClientRegistration.RegisterAuthentication(services);
                 break;
             default:
                 throw new InvalidOperationException("The selected command configuration is missing.");
         }
+    }
+
+    private static void RegisterLocalData(IServiceCollection services, IConfiguration settings)
+    {
+        services.AddOptions<LocalDataOptions>()
+            .Bind(settings.GetRequiredSection(LocalDataOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+            .ValidateOnStart();
+        services.AddSingleton(provider => new LocalDataPaths(provider.GetRequiredService<IOptions<LocalDataOptions>>().Value));
     }
 
     private static void RegisterChatModules(IServiceCollection services, IReadOnlyList<ActiveModuleOptions> activeModules)
@@ -57,7 +56,8 @@ internal static class ServiceRegistration
                 provider.GetRequiredService<LLMClientFactory>().Resolve(active.ConnectionId));
         }
 
-        if (activeModules.Any(active => string.Equals(active.Id, ClothingSearchModule.ModuleId, StringComparison.OrdinalIgnoreCase)))
+        var clothing = activeModules.FirstOrDefault(active => string.Equals(active.Id, ClothingSearchModule.ModuleId, StringComparison.OrdinalIgnoreCase));
+        if (clothing is not null)
         {
             services.AddSingleton<ClothingSearchPlugin>();
             services.AddKeyedSingleton<IChatModule>(ClothingSearchModule.ModuleId.ToUpperInvariant(), (provider, key) =>
@@ -65,7 +65,10 @@ internal static class ServiceRegistration
                 var culture = provider.GetRequiredService<IOptions<LocalizationOptions>>().Value.GetCulture();
                 var llmClient = provider.GetRequiredKeyedService<ILLMClient>(key);
                 var extraction = new ClothingExtraction(llmClient, provider.GetRequiredService<ILogger<ClothingExtraction>>());
-                return ActivatorUtilities.CreateInstance<ClothingSearchModule>(provider, extraction,
+                var connection = provider.GetRequiredService<LLMClientFactory>().GetConnection(clothing.ConnectionId);
+                var runtime = new ChatRuntimeRevisionDto(clothing.Id, connection.Id, connection.Provider, connection.ModelId,
+                    connection.UseChatGPT, connection.Temperature, connection.MaxTokens, connection.TimeoutSeconds);
+                return ActivatorUtilities.CreateInstance<ClothingSearchModule>(provider, extraction, runtime,
                     Messages.GetForCulture(LocalizationKeys.ClothingSearchHelp, culture),
                     Messages.GetForCulture(LocalizationKeys.ClothingSearchClarifyIntent, culture),
                     Messages.GetForCulture(LocalizationKeys.ClothingSearchNoProducts, culture),

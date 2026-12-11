@@ -15,10 +15,8 @@ public sealed class ChatGptAuthentication : IDisposable
     private readonly ChatGptSessionStore _store;
     private readonly Action<Uri> _openBrowser;
 
-    public ChatGptAuthentication(HttpClient httpClient)
-        : this(httpClient, new ChatGptSessionStore(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
-            "IACore", "ChatGPT")), OpenBrowser)
+    public ChatGptAuthentication(HttpClient httpClient, string sessionDirectory)
+        : this(httpClient, new ChatGptSessionStore(sessionDirectory), OpenBrowser)
     {
     }
 
@@ -136,9 +134,9 @@ public sealed class ChatGptAuthentication : IDisposable
             exchange.CancelAfter(HttpTimeout);
             using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, exchange.Token);
             finalization.CancelAfter(FinalizationTimeout);
-            var tokens = await ReadTokensAsync(response, finalization.Token);
+            var tokens = await ReadTokensAsync(response, finalization.Token, refresh: true);
             var scope = tokens.Scope ?? session.Credentials.Scope;
-            var credentials = tokens.Error != "invalid_grant" && HasPlanPermission(scope)
+            var credentials = !IsUnusableRefreshToken(tokens.Error) && HasPlanPermission(scope)
                 ? CreateCredentials(tokens, scope, session.Credentials)
                 : null;
             await _store.SaveAsync(session with { Credentials = credentials }, finalization.Token);
@@ -275,7 +273,8 @@ public sealed class ChatGptAuthentication : IDisposable
         return discovery;
     }
 
-    private static async Task<ChatGptTokenResponse> ReadTokensAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static async Task<ChatGptTokenResponse> ReadTokensAsync(HttpResponseMessage response, CancellationToken cancellationToken,
+        bool refresh = false)
     {
         if (response.IsSuccessStatusCode)
         {
@@ -295,7 +294,7 @@ public sealed class ChatGptAuthentication : IDisposable
             try
             {
                 var error = await response.Content.ReadFromJsonAsync<ChatGptTokenResponse>(cancellationToken);
-                if (error?.Error == "invalid_grant")
+                if (error is not null && (error.Error == "invalid_grant" || (refresh && IsUnusableRefreshToken(error.Error))))
                 {
                     return error;
                 }
@@ -309,6 +308,9 @@ public sealed class ChatGptAuthentication : IDisposable
         response.EnsureSuccessStatusCode();
         throw new InvalidOperationException("The OpenAI OAuth token request failed.");
     }
+
+    private static bool IsUnusableRefreshToken(string? error) => error is "invalid_grant" or "invalid_refresh_token"
+        or "token_expired" or "refresh_token_expired" or "refresh_token_invalidated" or "refresh_token_reused";
 
     private async Task<ChatGptRegistration> ValidateIdentityAsync(
         ChatGptDiscovery discovery, string? idToken, string clientId, string nonce, CancellationToken cancellationToken)

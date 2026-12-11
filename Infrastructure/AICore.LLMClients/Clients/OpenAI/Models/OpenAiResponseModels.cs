@@ -12,11 +12,14 @@ internal sealed record OpenAiStreamEvent(
     [property: JsonPropertyName("output_index")] int? OutputIndex,
     [property: JsonPropertyName("content_index")] int? ContentIndex,
     OpenAiStreamResponse? Response,
-    string? Code);
+    string? Code,
+    string? Refusal);
 
-internal sealed record OpenAiStreamResponse(string? Status, OpenAiStreamError? Error,
+internal sealed record OpenAiStreamResponse(string? Status, OpenAiError? Error,
     [property: JsonPropertyName("incomplete_details")] OpenAiIncompleteDetails? IncompleteDetails);
 
-internal sealed record OpenAiStreamError(string? Code);
+internal sealed record OpenAiErrorResponse(OpenAiError? Error);
+
+internal sealed record OpenAiError(string? Code, string? Type);
 
 internal sealed record OpenAiIncompleteDetails(string? Reason);

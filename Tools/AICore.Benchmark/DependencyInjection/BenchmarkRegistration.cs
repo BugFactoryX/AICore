@@ -11,6 +11,10 @@ public static class BenchmarkRegistration
             .Bind(configuration.GetRequiredSection(ApiOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .Validate(settings => settings.HasLoopbackHttpAddress(), "Benchmark target must be an absolute loopback HTTP address.")
             .ValidateOnStart();
+        services.AddOptions<LocalDataOptions>()
+            .Bind(configuration.GetRequiredSection(LocalDataOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+            .ValidateOnStart();
+        services.AddSingleton(provider => new LocalDataPaths(provider.GetRequiredService<IOptions<LocalDataOptions>>().Value));
 
         services.AddHttpClient(BenchmarkApiClient.HttpClientName, (provider, client) =>
             {

@@ -25,7 +25,7 @@ flowchart LR
     Adapter["Elasticsearch ClothingProductSearch"] -.->|Implements| Port
 ```
 
-[`ClothingProductSearch`](../../Infrastructure/AICore.Elasticsearch/ClothingSearch/ClothingProductSearch.cs) applies exact filters and exclusions, and ranks products by optional conditions. It returns up to 20 products ordered by preference score and product ID and verifies that hits belong to the configured index. Ordinary chat formats the hits and writes a `TALÁLAT:` line. `/extract <request>` includes the product IDs in its versioned [extraction result](../api-reference.md#signalr-chat). Extraction issues suppress product lookup. The [import command](../getting-started.md#import-the-clothing-catalog) supplies the demo products to the local index.
+[`ClothingProductSearch`](../../Infrastructure/AICore.Elasticsearch/ClothingSearch/ClothingProductSearch.cs) applies exact filters and exclusions, and ranks products by optional conditions. It returns up to 20 products ordered by preference score and product ID and verifies that hits belong to the configured index. Ordinary chat formats the hits and writes a `TALÁLAT:` line. `/extract <request>` includes the product IDs in its versioned [extraction result](../api-reference.md#signalr-chat). Extraction issues suppress product lookup. The [startup seed](../getting-started.md#prepare-the-dedicated-elasticsearch-instance) supplies the demo products to an empty dedicated index.
 
 ## Add a chat module
 

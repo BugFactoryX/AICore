@@ -26,7 +26,8 @@ public static class AppSettings
                     continue;
                 }
 
-                if (section.Name == ElasticsearchOptions.SectionName && section.Value.ValueKind == JsonValueKind.Object)
+                if ((section.Name is ElasticsearchOptions.SectionName or LocalDataOptions.SectionName)
+                    && section.Value.ValueKind == JsonValueKind.Object)
                 {
                     continue;
                 }
@@ -46,7 +47,15 @@ public static class AppSettings
             }
 
             file.Position = 0;
-            return new ConfigurationBuilder().AddJsonStream(file).Build();
+            var configuration = new ConfigurationBuilder().AddJsonStream(file);
+            var dataRoot = Environment.GetEnvironmentVariable($"{LocalDataOptions.SectionName}__{nameof(LocalDataOptions.RootPath)}");
+            if (!string.IsNullOrEmpty(dataRoot))
+            {
+                var path = ConfigurationPath.Combine(LocalDataOptions.SectionName, nameof(LocalDataOptions.RootPath));
+                configuration.AddInMemoryCollection([new KeyValuePair<string, string?>(path, dataRoot)]);
+            }
+
+            return configuration.Build();
         }
         catch (Exception exception) when (exception is JsonException or FormatException)
         {

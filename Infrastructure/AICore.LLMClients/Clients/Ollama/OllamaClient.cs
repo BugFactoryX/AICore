@@ -19,13 +19,18 @@ public sealed class OllamaClient(HttpClient httpClient, LlmConnectionOptions con
             using var response = await httpClient.SendAsync(message, cancellationToken);
             response.EnsureSuccessStatusCode();
             var result = await response.Content.ReadFromJsonAsync<OllamaChatResponse>(cancellationToken);
-            var answer = result.ToDto();
+            var answer = result is { Done: true } ? result.ToDto() : null;
             if (answer is null || string.IsNullOrWhiteSpace(answer.Text))
             {
-                throw new InvalidDataException("Ollama returned an empty response.");
+                throw new LlmClientException(ChatErrorCode.InvalidProviderResponse);
             }
 
             return answer;
+        }
+        catch (JsonException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new LlmClientException(ChatErrorCode.InvalidProviderResponse);
         }
         finally
         {

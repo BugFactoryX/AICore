@@ -33,7 +33,7 @@ internal static class LlmClientRegistration
 
     public static void RegisterAuthentication(IServiceCollection services)
     {
-        services.AddHttpClient<ChatGptAuthentication>(client => client.Timeout = ChatGptAuthentication.HttpTimeout)
+        services.AddHttpClient(nameof(ChatGptAuthentication), client => client.Timeout = ChatGptAuthentication.HttpTimeout)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
                 AllowAutoRedirect = false,
@@ -41,6 +41,8 @@ internal static class LlmClientRegistration
                 PooledConnectionLifetime = PooledConnectionLifetime
             })
             .SetHandlerLifetime(Timeout.InfiniteTimeSpan)
-            .RemoveAllLoggers();
+            .RemoveAllLoggers()
+            .AddTypedClient((client, provider) =>
+                new ChatGptAuthentication(client, provider.GetRequiredService<LocalDataPaths>().ChatGptDirectory));
     }
 }

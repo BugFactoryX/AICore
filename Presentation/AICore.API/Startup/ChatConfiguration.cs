@@ -29,7 +29,7 @@ internal static class ChatConfiguration
         }
     }
 
-    public static IReadOnlyList<ActiveModuleOptions> Register(IServiceCollection services, IConfiguration settings, IConfiguration credentials)
+    public static IReadOnlyList<ActiveModuleOptions> Register(IServiceCollection services, IConfiguration settings)
     {
         var active = settings.GetRequiredSection(ActiveModulesOptions.SectionName)
             .Get<ActiveModulesOptions>(options => options.ErrorOnUnknownConfiguration = true)
@@ -39,12 +39,20 @@ internal static class ChatConfiguration
 
         services.AddOptions<List<LlmConnectionOptions>>()
             .Bind(settings.GetRequiredSection(LlmConnectionOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
-            .PostConfigure(connections =>
+            .PostConfigure<LocalDataPaths>((connections, paths) =>
             {
+                using var credentials = new ConfigurationManager();
+                LocalDataAccess.ValidateDirectory(paths.SecretsDirectory);
+                LocalDataAccess.ValidateFile(paths.SecretsFile);
+                credentials.AddJsonFile(paths.SecretsFile, optional: true, reloadOnChange: false);
+                credentials.AddEnvironmentVariables();
                 foreach (var connection in connections)
                 {
                     var path = ConfigurationPath.Combine(LlmConnectionOptions.SectionName, connection.Id, nameof(LlmConnectionOptions.ApiKey));
-                    connection.ApiKey = credentials[path] ?? string.Empty;
+                    if (credentials[path] is { } apiKey)
+                    {
+                        connection.ApiKey = apiKey;
+                    }
                 }
             })
             .Validate(connections =>

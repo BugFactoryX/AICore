@@ -6,7 +6,7 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
     private const int MaxResponseCharacters = 128 * 1024;
     private const int MaxResponseBytes = 4 * 1024 * 1024;
     private const int MaxCatalogBytes = 1024 * 1024;
-    private const int MaxErrorCodeLength = 64;
+    private const int MaxErrorBytes = 16 * 1024;
     private static readonly TimeSpan ModelDiscoveryTimeout = TimeSpan.FromSeconds(30);
     private static readonly JsonSerializerOptions StreamJson = new(JsonSerializerOptions.Web)
     {
@@ -38,6 +38,36 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
             using var bounded = new BoundedResponseStream(stream);
             var text = await ReadResponseAsync(bounded, deadline.Token);
             return new LlmResponseDto(text);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested
+            && (deadline.IsCancellationRequested || exception.InnerException is TimeoutException))
+        {
+            throw new LlmClientException(ChatErrorCode.ProviderTimeout);
+        }
+        catch (TimeoutException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new LlmClientException(ChatErrorCode.ProviderTimeout);
+        }
+        catch (ChatGptAuthenticationException exception)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new LlmClientException(exception.Error == ChatGptAuthenticationError.ConsentRequired
+                ? ChatErrorCode.PermissionDenied : ChatErrorCode.AuthenticationRequired);
+        }
+        catch (HttpRequestException exception)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new LlmClientException(ClassifyFailure(exception.StatusCode, null, null), exception.StatusCode);
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new LlmClientException(ChatErrorCode.InvalidProviderResponse);
+        }
+        catch (IOException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new LlmClientException(ChatErrorCode.NetworkError);
         }
         finally
         {
@@ -91,14 +121,19 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
             return response;
         }
 
-        var status = response.StatusCode;
-        response.Dispose();
-        throw new HttpRequestException("The OpenAI request failed.", null, status);
+        using (response)
+        {
+            var error = await ReadErrorAsync(response.Content, cancellationToken);
+            throw new LlmClientException(ClassifyFailure(response.StatusCode, error?.Code, error?.Type), response.StatusCode);
+        }
     }
 
     private static async Task<string> ReadResponseAsync(Stream stream, CancellationToken cancellationToken)
     {
         var answer = new StringBuilder();
+        OpenAiStreamEvent? textOrigin = null;
+        var refused = false;
+        var lastSequence = -1;
         var parser = SseParser.Create<OpenAiStreamEvent?>(stream, static (_, payload) =>
         {
             if (payload.SequenceEqual("[DONE]"u8))
@@ -123,21 +158,28 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
             }
 
             if (string.IsNullOrWhiteSpace(update.Type)
-                || (item.EventType != SseParser.EventTypeDefault && item.EventType != update.Type))
+                || (item.EventType != SseParser.EventTypeDefault && item.EventType != update.Type)
+                || update.SequenceNumber <= lastSequence)
             {
                 throw new InvalidDataException("OpenAI returned an invalid event type.");
+            }
+
+            if (update.SequenceNumber is { } sequence)
+            {
+                lastSequence = sequence;
             }
 
             switch (update.Type)
             {
                 case "response.output_text.delta":
-                case "response.refusal.delta":
-                    if (update is not { Delta: { } delta, SequenceNumber: >= 0, OutputIndex: >= 0, ContentIndex: >= 0 }
-                        || string.IsNullOrWhiteSpace(update.ItemId))
+                    if (update.Delta is not { } delta || !HasContentPosition(update)
+                        || (textOrigin is not null && (update.ItemId != textOrigin.ItemId
+                            || update.OutputIndex != textOrigin.OutputIndex || update.ContentIndex != textOrigin.ContentIndex)))
                     {
-                        throw new InvalidDataException("OpenAI returned an invalid text delta.");
+                        throw new InvalidDataException("OpenAI returned an invalid or unsupported text delta.");
                     }
 
+                    textOrigin ??= update;
                     if (delta.Length > MaxResponseCharacters - answer.Length)
                     {
                         throw new InvalidDataException("The OpenAI response exceeded the supported text size.");
@@ -145,10 +187,24 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
 
                     answer.Append(delta);
                     break;
+                case "response.refusal.delta":
+                case "response.refusal.done":
+                    if (!HasContentPosition(update) || (update.Delta ?? update.Refusal) is not { Length: > 0 })
+                    {
+                        throw new InvalidDataException("OpenAI returned an invalid refusal event.");
+                    }
+
+                    refused = true;
+                    break;
                 case "response.completed":
                     if (update is not { SequenceNumber: >= 0, Response: { Status: "completed", Error: null, IncompleteDetails: null } })
                     {
                         throw new InvalidDataException("OpenAI returned an invalid completion event.");
+                    }
+
+                    if (refused)
+                    {
+                        throw new LlmClientException(ChatErrorCode.Refusal);
                     }
 
                     var text = answer.ToString();
@@ -158,7 +214,9 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
                 case "response.failed":
                 case "response.incomplete":
                 case "error":
-                    throw CreateStreamFailure(update);
+                    throw new LlmClientException(ClassifyFailure(null,
+                        update.Response?.Error?.Code ?? update.Response?.IncompleteDetails?.Reason ?? update.Code,
+                        update.Response?.Error?.Type ?? update.Type));
             }
         }
 
@@ -166,18 +224,50 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
         throw new InvalidDataException("The OpenAI stream ended before the response completed.");
     }
 
-    private static InvalidDataException CreateStreamFailure(OpenAiStreamEvent update)
-    {
-        var failure = new InvalidDataException("OpenAI did not complete the response.");
-        failure.Data[nameof(OpenAiStreamEvent.Type)] = update.Type;
-        var code = update.Response?.Error?.Code ?? update.Response?.IncompleteDetails?.Reason ?? update.Code;
-        if (code is { Length: > 0 and <= MaxErrorCodeLength } && code.All(character => char.IsAsciiLetterLower(character)
-            || char.IsAsciiDigit(character) || character == '_'))
-        {
-            failure.Data[nameof(OpenAiStreamEvent.Code)] = code;
-        }
+    private static bool HasContentPosition(OpenAiStreamEvent update) =>
+        update is { SequenceNumber: >= 0, OutputIndex: >= 0, ContentIndex: >= 0 } && !string.IsNullOrWhiteSpace(update.ItemId);
 
-        return failure;
+    private static async Task<OpenAiError?> ReadErrorAsync(HttpContent content, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await content.LoadIntoBufferAsync(MaxErrorBytes, cancellationToken);
+            return (await content.ReadFromJsonAsync<OpenAiErrorResponse>(StreamJson, cancellationToken))?.Error;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or IOException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return null;
+        }
+    }
+
+    private static ChatErrorCode ClassifyFailure(HttpStatusCode? status, string? code, string? type)
+    {
+        return (code ?? type) switch
+        {
+            "invalid_api_key" => ChatErrorCode.InvalidApiKey,
+            "authentication_required" or "invalid_token" or "subscription_sharing_invalid_user" => ChatErrorCode.AuthenticationRequired,
+            "permission_denied" or "chatpass_v2_scope_not_authorized" or "chatpass_v2_invalid_authorization_context" =>
+                ChatErrorCode.PermissionDenied,
+            "model_not_found" => ChatErrorCode.ModelNotFound,
+            "insufficient_quota" or "credit_balance_exhausted" or "billing_hard_limit_reached" or "billing_not_active"
+                or "spend_limit_reached" => ChatErrorCode.InsufficientQuota,
+            "rate_limit_exceeded" or "rate_limit_error" => ChatErrorCode.RateLimit,
+            "server_error" or "overloaded" or "subscription_sharing_user_unavailable" => ChatErrorCode.ProviderUnavailable,
+            "timeout" => ChatErrorCode.ProviderTimeout,
+            "content_filter" => ChatErrorCode.Refusal,
+            _ => status switch
+            {
+                HttpStatusCode.Unauthorized => ChatErrorCode.AuthenticationRequired,
+                HttpStatusCode.Forbidden => ChatErrorCode.PermissionDenied,
+                HttpStatusCode.NotFound => ChatErrorCode.ModelNotFound,
+                HttpStatusCode.TooManyRequests => ChatErrorCode.RateLimit,
+                HttpStatusCode.RequestTimeout or HttpStatusCode.GatewayTimeout => ChatErrorCode.ProviderTimeout,
+                >= HttpStatusCode.InternalServerError => ChatErrorCode.ProviderUnavailable,
+                null when type is null => ChatErrorCode.NetworkError,
+                _ => ChatErrorCode.InvalidProviderResponse
+            }
+        };
     }
 
     // The HTTP response owns the source stream. Bound the bytes before the SSE parser buffers an event.

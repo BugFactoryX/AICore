@@ -12,9 +12,9 @@ The last column lists direct solution project references. Each name is prefixed 
 | [`BusinessLogic`](../Application/AICore.BusinessLogic/) | Owns deterministic clothing catalog rules, models, and the product-search contract | Contracts |
 | [`Modules`](../Application/AICore.Modules/) | Owns prompt orchestration, AI features, intent extraction, the Clothing Search plugin, and the provider-independent LLM contract | BusinessLogic, Contracts, Domain |
 | [`Domain`](../Domain/AICore.Domain/) | Owns `ChatPrompt` and rejects blank prompt text | None |
-| [`LLMClients`](../Infrastructure/AICore.LLMClients/) | Owns connection resolution, provider clients, and ChatGPT OAuth | Modules |
-| [`Elasticsearch`](../Infrastructure/AICore.Elasticsearch/) | Implements the BusinessLogic catalog contract and explicit catalog import | BusinessLogic |
-| [`Configurations`](../Common/AICore.Configurations/) | Owns runtime JSON, its shared loader, typed runtime settings, and the sample clothing catalog | None |
+| [`LLMClients`](../Infrastructure/AICore.LLMClients/) | Owns connection resolution, provider clients, and ChatGPT OAuth | Modules, Configurations |
+| [`Elasticsearch`](../Infrastructure/AICore.Elasticsearch/) | Implements the BusinessLogic catalog contract and the startup seed for the dedicated demo index | BusinessLogic, Configurations |
+| [`Configurations`](../Common/AICore.Configurations/) | Owns runtime JSON, its shared loader, and typed runtime settings | None |
 | [`Contracts`](../Common/AICore.Contracts/) | Shares REST and hub routes, DTOs, chat error codes, and the versioned extraction result | None |
 | [`Localization`](../Common/AICore.Localization/) | Provides neutral English and translated RESX resources | None |
 | [`Console`](../Tools/AICore.Console/) | Interactive client that discovers the active module and invokes chat | Contracts, Localization, Configurations |
@@ -48,11 +48,11 @@ flowchart TD
 
 `AICore.Configurations` is under `Common` in the solution and the checkout. API, Console, and Benchmark reference it directly. The MCP host receives it through Benchmark. Common projects provide shared configuration, wire contracts, and UI resources. Module selection options remain in Application, and LLM connection options remain in Infrastructure. See the [configuration file and packaging inventory](configuration.md#file-locations).
 
-The API composition root uses the Infrastructure factory to bind each active module's connection and binds the BusinessLogic `IClothingProductSearch` port to the Elasticsearch adapter. The factory selects and constructs `OllamaClient` or `OpenAiClient`. [ServiceRegistration](../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) · [LLMClientFactory](../Infrastructure/AICore.LLMClients/Clients/LLMClientFactory.cs) The explicit [catalog import command](getting-started.md#import-the-clothing-catalog) uses the same singleton Elastic client as search. Console and Benchmark share DTOs with the API and use HTTP and SignalR to communicate across the process boundary.
+The API composition root uses the Infrastructure factory to bind each active module's connection and binds the BusinessLogic `IClothingProductSearch` port to the Elasticsearch adapter. The factory selects and constructs `OllamaClient` or `OpenAiClient`. [ServiceRegistration](../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) · [LLMClientFactory](../Infrastructure/AICore.LLMClients/Clients/LLMClientFactory.cs) The [startup seed](getting-started.md#prepare-the-dedicated-elasticsearch-instance) verifies the dedicated cluster and shares the singleton Elastic client with search. Console and Benchmark share DTOs with the API and use HTTP and SignalR to communicate across the process boundary.
 
 ## Startup and request execution
 
-[`ApiStartup`](../Presentation/AICore.API/Startup/ApiStartup.cs) starts the web host or dispatches an administrative command. [`ServiceRegistration`](../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) coordinates dependency injection for both paths. The catalog import uses only the Elasticsearch client and its settings. ChatGPT sign-in and sign-out use the authentication client. Model discovery resolves the first active connection configured for ChatGPT OAuth.
+[`ApiStartup`](../Presentation/AICore.API/Startup/ApiStartup.cs) starts the web host or dispatches an administrative command. [`ServiceRegistration`](../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) coordinates dependency injection for both paths. The web host waits for `SeedDataHostedService` before listening when Elasticsearch is enabled. ChatGPT sign-in and sign-out use the authentication client. Model discovery resolves the first active connection configured for ChatGPT OAuth.
 
 1. The API loads shared settings and validates module IDs and connection references. The composition root creates each active module and its LLM client as host-lifetime services before the server starts. The metadata endpoint reports the same configuration.
 2. The console reads active modules with their providers and models from the API and lets the user choose when several are available. The chat request carries a prompt and can specify a module ID.

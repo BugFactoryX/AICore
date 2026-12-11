@@ -8,7 +8,7 @@ public static class ClothingFields
     public const string Audience = "audience";
     public const string Color = "color";
     public const string Size = "size";
-    private const int MaxFacetValueLength = 60;
+    public const int MaxFacetValueLength = 60;
 
     public static IReadOnlyList<string> Filterable { get; } = [Brand, ProductType, Audience, Color, Size];
 

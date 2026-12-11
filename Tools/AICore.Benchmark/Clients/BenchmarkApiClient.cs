@@ -19,7 +19,9 @@ internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<Ap
             var modules = await metadata.Content.ReadFromJsonAsync<ActiveModuleDto[]>(deadline.Token);
             var matches = modules?.Where(module => module is not null
                 && string.Equals(module.ModuleId, moduleId, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
-            if (matches is [var target] && !string.IsNullOrWhiteSpace(target.Provider) && !string.IsNullOrWhiteSpace(target.ModelId))
+            if (matches is [var target] && target.RuntimeRevision is { PromptSha256.Length: 64, Catalog: not null } revision
+                && target.ModuleId == revision.ModuleId && target.Provider == revision.Provider && target.ModelId == revision.ModelId
+                && !string.IsNullOrWhiteSpace(revision.ConnectionId))
             {
                 return target;
             }
@@ -65,6 +67,13 @@ internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<Ap
         {
             return await connection.InvokeAsync<ChatResponseDto>(ApiEndpoints.ChatMethod, request, cancellationToken)
                 ?? throw TargetUnavailable("chat", cancellationToken);
+        }
+        catch (Exception exception) when (exception is TimeoutException
+            or HttpRequestException { InnerException: TimeoutException }
+            or OperationCanceledException { InnerException: TimeoutException })
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new TimeoutException("The benchmark SignalR invocation timed out.", exception);
         }
         catch (Exception exception) when (IsTransportFailure(exception))
         {

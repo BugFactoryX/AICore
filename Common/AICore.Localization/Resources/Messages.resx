@@ -106,23 +106,8 @@
   <data name="ClothingSearchClarifyIntent" xml:space="preserve">
     <value>The search criteria are unclear. Please specify what product you are looking for.</value>
   </data>
-  <data name="CatalogCommandUsage" xml:space="preserve">
-    <value>Usage: AICore.API {0} &lt;catalog-json-path&gt;</value>
-  </data>
   <data name="ChatGptCommandUsage" xml:space="preserve">
     <value>Usage: AICore.API {0} [{1}|{2}] | {3} | {4}</value>
-  </data>
-  <data name="CatalogImportDisabled" xml:space="preserve">
-    <value>Elasticsearch clothing catalog import is disabled.</value>
-  </data>
-  <data name="CatalogImportCompleted" xml:space="preserve">
-    <value>Clothing catalog import completed.</value>
-  </data>
-  <data name="CatalogInvalidProducts" xml:space="preserve">
-    <value>The clothing catalog contains invalid product data or JSON.</value>
-  </data>
-  <data name="CatalogImportFailed" xml:space="preserve">
-    <value>Clothing catalog import failed. {0}</value>
   </data>
   <data name="ChatGptCommandFailed" xml:space="preserve">
     <value>The ChatGPT command failed. {0}</value>
@@ -165,5 +150,137 @@
   </data>
   <data name="ChatCorrelationId" xml:space="preserve">
     <value>Request ID {0}</value>
+  </data>
+  <data name="ChatConnectionTimedOut" xml:space="preserve">
+    <value>The chat connection timed out.</value>
+  </data>
+  <data name="ChatHubConnecting" xml:space="preserve">
+    <value>connecting</value>
+  </data>
+  <data name="ChatHubReconnecting" xml:space="preserve">
+    <value>reconnecting</value>
+  </data>
+  <data name="ChatHubDisconnected" xml:space="preserve">
+    <value>disconnected</value>
+  </data>
+  <data name="ChatYou" xml:space="preserve">
+    <value>You</value>
+  </data>
+  <data name="ChatDraftHint" xml:space="preserve">
+    <value>Write a message…</value>
+  </data>
+  <data name="ChatEmpty" xml:space="preserve">
+    <value>The conversation is empty.</value>
+  </data>
+  <data name="ChatEmptyAnswer" xml:space="preserve">
+    <value>There is no response to display.</value>
+  </data>
+  <data name="ChatWaiting" xml:space="preserve">
+    <value>Preparing a response…</value>
+  </data>
+  <data name="ChatCancelling" xml:space="preserve">
+    <value>Cancelling the request…</value>
+  </data>
+  <data name="ChatCancelled" xml:space="preserve">
+    <value>Request cancelled.</value>
+  </data>
+  <data name="ChatReceived" xml:space="preserve">
+    <value>Response received</value>
+  </data>
+  <data name="ChatWarning" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="ChatErrorCode" xml:space="preserve">
+    <value>Error code {0}</value>
+  </data>
+  <data name="ChatElapsed" xml:space="preserve">
+    <value>{0:0.0} s</value>
+  </data>
+  <data name="ChatHelp" xml:space="preserve">
+    <value>Help</value>
+  </data>
+  <data name="ChatHelpText" xml:space="preserve">
+    <value>Enter sends the message. Left/Right and Home/End move the cursor.
+PgUp/PgDn scroll a page. Shift+PgUp/PgDn scroll three lines.
+Ctrl+Home/End jumps to the first/latest message.
+Esc cancels an active request or returns to the previous screen.
+
+F1  /help      Show keyboard shortcuts
+F2  /metrics   Show counts and timings measured in the console
+F3  /details   Show the latest request details
+F4  /history   Read the current conversation
+F5  /new       Clear the local conversation
+F10 /exit      Return to the main menu
+
+Type // to send a message beginning with /.</value>
+  </data>
+  <data name="ChatSummary" xml:space="preserve">
+    <value>Summary</value>
+  </data>
+  <data name="ChatSummaryCounts" xml:space="preserve">
+    <value>Requests {0} · Responses {1} · Failed {2} · Cancelled {3}</value>
+  </data>
+  <data name="ChatMeanElapsed" xml:space="preserve">
+    <value>Average elapsed time measured by the console {0:0.0} s</value>
+  </data>
+  <data name="ChatDetails" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="ChatHistory" xml:space="preserve">
+    <value>Conversation history</value>
+  </data>
+  <data name="ChatCleared" xml:space="preserve">
+    <value>Local conversation cleared.</value>
+  </data>
+  <data name="ChatControls" xml:space="preserve">
+    <value>Enter Send · F1 Help · F2 Summary · F3 Details · F4 History · F5 New · F10 Menu</value>
+  </data>
+  <data name="ChatCompactControls" xml:space="preserve">
+    <value>Enter Send · F1 Help · F10 Menu</value>
+  </data>
+  <data name="ChatSendControls" xml:space="preserve">
+    <value>Esc Cancel · PgUp/PgDn · Ctrl+Home/End</value>
+  </data>
+  <data name="ChatBackControls" xml:space="preserve">
+    <value>Esc Back · PgUp/PgDn · Ctrl+Home/End · F10 Menu</value>
+  </data>
+  <data name="ChatScrollEarlier" xml:space="preserve">
+    <value>PgUp for earlier messages</value>
+  </data>
+  <data name="ChatScrollLatest" xml:space="preserve">
+    <value>PgUp/PgDn scroll · Ctrl+End for the bottom</value>
+  </data>
+  <data name="CatalogImportRetired" xml:space="preserve">
+    <value>The catalog import command {0} has been retired. The dedicated catalog is seeded at API startup.</value>
+  </data>
+  <data name="ChatInvalidApiKey" xml:space="preserve">
+    <value>The provider rejected the API key.</value>
+  </data>
+  <data name="ChatAuthenticationRequired" xml:space="preserve">
+    <value>Sign in or configure provider authentication to continue.</value>
+  </data>
+  <data name="ChatPermissionDenied" xml:space="preserve">
+    <value>The provider denied access to this operation.</value>
+  </data>
+  <data name="ChatModelNotFound" xml:space="preserve">
+    <value>The configured model is unavailable for this connection.</value>
+  </data>
+  <data name="ChatInsufficientQuota" xml:space="preserve">
+    <value>The provider reports insufficient credit or a billing limit.</value>
+  </data>
+  <data name="ChatRateLimit" xml:space="preserve">
+    <value>The provider is receiving requests too quickly. Try again later.</value>
+  </data>
+  <data name="ChatProviderUnavailable" xml:space="preserve">
+    <value>The provider is temporarily unavailable.</value>
+  </data>
+  <data name="ChatInvalidProviderResponse" xml:space="preserve">
+    <value>The provider returned an invalid or incomplete response.</value>
+  </data>
+  <data name="ChatNetworkError" xml:space="preserve">
+    <value>A network error interrupted communication with the provider.</value>
+  </data>
+  <data name="ChatRefusal" xml:space="preserve">
+    <value>The provider declined to answer this request.</value>
   </data>
 </root>

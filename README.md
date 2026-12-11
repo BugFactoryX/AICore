@@ -57,13 +57,13 @@ flowchart LR
 | Ollama | Native `POST /api/chat` | Unauthenticated local access or an API key |
 | OpenAI | Responses API | API key or browser-based ChatGPT OAuth for eligible accounts |
 
-Each connection selects one model. For API-key mode, set `UseChatGPT` to `false` and supply `LLMConnections__<ConnectionId>__ApiKey` to the API process from a local secret store. Keep `ApiKey` empty in tracked JSON. See the [provider guide](docs/ai/llm-providers.md) for authentication modes.
+Each connection selects one model. For API-key mode, set `UseChatGPT` to `false` and set `LLMConnections:<ConnectionId>:ApiKey` in the protected `Secrets/secrets.json` under the [local data root](docs/configuration.md#local-data-directory). The optional environment variable `LLMConnections__<ConnectionId>__ApiKey` takes precedence. Keep `ApiKey` empty in tracked JSON. See the [provider guide](docs/ai/llm-providers.md) for authentication modes.
 
 <a name="chatgpt-oauth-quick-start"></a>
 
 ## OpenAI – ChatGPT OAuth Quick Start
 
-Use your ChatGPT account without an API key. Open PowerShell in the checkout directory that contains `AICore.sln`. You need the .NET 10 SDK, an eligible ChatGPT account, and a local Elasticsearch instance at `http://localhost:9200` without authentication for the Clothing Search demo.
+Use your ChatGPT account without an API key. Open PowerShell in the checkout directory that contains `AICore.sln`. You need the .NET 10 SDK, an eligible ChatGPT account, and the [dedicated AICore Elasticsearch instance](docs/getting-started.md#prepare-the-dedicated-elasticsearch-instance) for the Clothing Search demo.
 
 1. In [`Common/AICore.Configurations/Configurations/llm-connections.json`](Common/AICore.Configurations/Configurations/llm-connections.json), replace the existing entry with `"Id": "OpenAI"` using the OpenAI object below. Keep any other entries in `LLMConnections`. The active module selects the connection it uses.
 
@@ -83,7 +83,7 @@ Use your ChatGPT account without an API key. Open PowerShell in the checkout dir
    }
    ```
 
-   `ModelId` is the model to request. `UseChatGPT` enables browser-based OAuth. Leave `ApiKey` empty and make sure `LLMConnections__OpenAI__ApiKey` is unset in the environment used to run the API. `TimeoutSeconds` limits the model call, including reading the response.
+   `ModelId` is the model to request. `UseChatGPT` enables browser-based OAuth. Leave `ApiKey` empty. Use a separate connection ID for OAuth if you want to keep an API key on the OpenAI connection. For the connection you select, leave both the local secret and its environment override unset. `TimeoutSeconds` limits the model call, including reading the response.
 
 2. Set [`Common/AICore.Configurations/Configurations/active-modules.json`](Common/AICore.Configurations/Configurations/active-modules.json) as shown. `ConnectionId` selects the LLM connection used by the active `ClothingSearch` module.
 
@@ -112,11 +112,10 @@ Use your ChatGPT account without an API key. Open PowerShell in the checkout dir
    dotnet run --project ".\Presentation\AICore.API\AICore.API.csproj" -- --chatgpt-models
    ```
 
-5. Rebuild the solution to copy the settings to the Release output. For a fresh local catalog, run the import command with Elasticsearch running.
+5. Rebuild the solution to copy the settings to the Release output.
 
    ```powershell
    dotnet build .\AICore.sln -c Release
-   dotnet ".\Presentation\AICore.API\bin\Release\net10.0\AICore.API.dll" --import-clothing-catalog ".\Common\AICore.Configurations\Data\clothing-products.json"
    ```
 
 6. Start the API and Console from the solution root in separate PowerShell terminals.
@@ -129,7 +128,7 @@ Use your ChatGPT account without an API key. Open PowerShell in the checkout dir
    dotnet run --project ".\Tools\AICore.Console\AICore.Console.csproj" -c Release --no-build
    ```
 
-   Confirm that the Console shows **Provider** `OpenAI` and **Model** set to your selected ID. Select **Chat** (**Beszélgetés** in Hungarian) and send the following prompt. With the imported sample catalog, the expected match is `DEMO-01`.
+   Confirm that the Console shows **Provider** `OpenAI` and **Model** set to your selected ID. Select **Chat** (**Beszélgetés** in Hungarian) and send the following prompt. With the seeded demo catalog, the expected match is `DEMO-01`.
 
    ```text
    Fekete férfi Nike pólót keresek XL méretben.
@@ -141,7 +140,7 @@ See the [OAuth session and model guide](docs/ai/llm-providers.md#chatgpt-oauth) 
 
 Clothing Search uses Elasticsearch for catalog field values and product lookup. It supports exact filters and exclusions for product type, brand, audience, color, and size, with ranking based on optional preferences.
 
-Load the JSON catalog explicitly with the import command in [Quick Start](#quick-start). The import creates the configured index if needed, verifies its mapping, and creates missing documents by product ID. Normal API startup leaves the catalog untouched. The default index remains `iacore-clothing-products-v1` for compatibility. [Catalog import](docs/getting-started.md#import-the-clothing-catalog)
+At API startup, the seed service verifies the dedicated AICore cluster and its pinned UUID, creates the concrete `iacore-clothing-products-v1` index if missing, and validates its mapping. A complete count of zero triggers create-only writes of the five demo products. Existing catalog documents are preserved. [Elasticsearch setup](docs/getting-started.md#prepare-the-dedicated-elasticsearch-instance)
 
 ## Benchmark & MCP
 
@@ -200,7 +199,7 @@ AICore.sln       Solution entry point
 
 ## Quick Start
 
-1. Install Git, the .NET 10 SDK, and Ollama. Have a local Elasticsearch instance running at `http://localhost:9200` without authentication. [Download .NET 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) · [Download Ollama](https://ollama.com/download)
+1. Install Git, the .NET 10 SDK, and Ollama. Prepare the [dedicated AICore Elasticsearch instance](docs/getting-started.md#prepare-the-dedicated-elasticsearch-instance) before starting the API. [Download .NET 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) · [Download Ollama](https://ollama.com/download)
 2. Clone the repository.
 
    ```sh
@@ -214,11 +213,10 @@ AICore.sln       Solution entry point
    ollama pull qwen3:8b
    ```
 
-4. Build and import the sample catalog from the repository root.
+4. Build from the repository root.
 
    ```sh
    dotnet build AICore.sln -c Release
-   dotnet Presentation/AICore.API/bin/Release/net10.0/AICore.API.dll --import-clothing-catalog Common/AICore.Configurations/Data/clothing-products.json
    ```
 
 5. Run the API and Console from the repository root in separate terminals.
@@ -242,7 +240,7 @@ AICore.sln       Solution entry point
 | [llm-connections.json](Common/AICore.Configurations/Configurations/llm-connections.json) | Provider, endpoint, model, authentication, and generation settings |
 | [Benchmark profiles](Tools/AICore.Benchmark/Benchmarks/Profiles/) | Dataset selection, repetitions, parallelism, and time limits |
 
-Rebuild after editing source settings so they are copied to the output. Local application data retains the legacy `IACore/ChatGPT` and `IACore/Benchmark` directories for existing sessions and benchmark results. [Configuration guide](docs/configuration.md) · [API diagnostics](docs/configuration.md#api-diagnostics)
+Rebuild after editing source settings so they are copied to the output. API keys, OAuth sessions, and benchmark results share a protected local data root outside Git. [Configuration and migration](docs/configuration.md#local-data-directory) · [API diagnostics](docs/configuration.md#api-diagnostics)
 
 ## Documentation
 
@@ -256,4 +254,4 @@ Rebuild after editing source settings so they are copied to the output. Local ap
 - The solution has no test project. Build and targeted external regression probes provide separate verification results.
 - The API binds to loopback without client authentication. The repository ships Clothing Search. Chat returns a single response per invocation. [API reference](docs/api-reference.md)
 - ChatGPT OAuth depends on account eligibility, model availability, and provider usage limits. [OpenAI preview limits](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
-- Benchmarks measure the complete API path. Provider-only latency, token counts, and time to first token are unavailable. Partially recorded runs remain readable. Resuming them requires measurement conditions the API does not expose. [Metrics](docs/benchmarking.md#read-and-compare-results) · [Resume behavior](docs/benchmarking.md#storage-and-resume)
+- Benchmarks measure the complete API path. Provider-only latency, token counts, and time to first token are unavailable. Partial runs can resume when their recorded runtime and evaluator revisions match. Legacy partial runs remain readable. [Metrics](docs/benchmarking.md#read-and-compare-results) · [Resume behavior](docs/benchmarking.md#storage-and-resume)

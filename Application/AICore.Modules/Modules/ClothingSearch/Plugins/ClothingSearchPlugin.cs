@@ -5,6 +5,10 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
     private const string NegationPrefix = "nem ";
     private const string CorrectionSeparator = ", hanem ";
     private static readonly string[] Alternatives = ["vagy", "or", "или"];
+    private static readonly Regex ClauseBreak = new(@"[.,;:!?\r\n]+|\b(?:hanem|de|but|но)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    private static readonly Regex Negation = new(@"\b(?:ne|nem|nélkül|kivéve|no|not|without|exclude|except|avoid|don['’]t|не|без|кроме|исключи)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly string[] SizeSuffixes = ["-es", "-as", "-os", "-ös"];
     private static readonly string[] AccusativeSuffixes = ["t", "at", "et", "ot", "öt", "kat", "ket", "akat", "eket", "okat", "öket"];
     private static readonly string[] ExplicitCatalogRequests =
@@ -16,6 +20,9 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
         "Покажи все товары",
         "Покажите весь каталог"
     ];
+
+    internal Task<ClothingCatalogRevisionDto?> GetCatalogRevisionAsync(CancellationToken cancellationToken) =>
+        productSearch.GetRevisionAsync(cancellationToken);
 
     internal async Task<ClothingSearchResult> SearchAsync(string input, ClothingIntentResult intent, CancellationToken cancellationToken)
     {
@@ -55,7 +62,7 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
             ? conditions.Count > 0 || !ExplicitCatalogRequests.Contains(normalizedInput.TrimEnd('.', '!', '?').TrimEnd(),
                 StringComparer.OrdinalIgnoreCase)
             : conditions.Count == 0 || Alternatives.Any(word => ContainsLabel(normalizedInput, word))
-                || HasMisclassifiedCorrection(normalizedInput, conditions)))
+                || HasPolarityConflict(normalizedInput, conditions) || HasMisclassifiedCorrection(normalizedInput, conditions)))
         {
             issues.Add(new(ExtractionIssueCode.UncertainIntent));
         }
@@ -124,6 +131,14 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
             || conditions.Exists(condition => condition.Kind != ExtractionConditionKind.Required
                 && negated.Exists(excluded => excluded.Field == condition.Field)
                 && ContainsLabel(replacement, condition.Value.Normalize(), condition.Field));
+    }
+
+    private static bool HasPolarityConflict(string input, List<ExtractionConditionDto> conditions)
+    {
+        // The model interprets the request. Reject labels whose nearby explicit negation disagrees with that interpretation.
+        var negatedClauses = ClauseBreak.Split(input).Where(clause => Negation.IsMatch(clause)).ToArray();
+        return conditions.Exists(condition => (condition.Kind == ExtractionConditionKind.Excluded) !=
+            negatedClauses.Any(clause => ContainsLabel(clause, condition.Value, condition.Field)));
     }
 
     private static bool ContainsLabel(string input, string value, string? field = null)

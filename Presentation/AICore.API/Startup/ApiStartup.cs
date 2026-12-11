@@ -55,6 +55,20 @@ internal static class ApiStartup
         {
             return ReportFailure(command.Kind, Messages.Get(LocalizationKeys.ChatGptSignInRequired));
         }
+        catch (LlmClientException exception) when (command.Kind == ApiCommandKind.ChatGptModels)
+        {
+            var key = exception.Code switch
+            {
+                ChatErrorCode.AuthenticationRequired => LocalizationKeys.ChatGptSignInRequired,
+                ChatErrorCode.PermissionDenied => LocalizationKeys.ChatPermissionDenied,
+                ChatErrorCode.RateLimit => LocalizationKeys.ChatRateLimit,
+                ChatErrorCode.InsufficientQuota => LocalizationKeys.ChatInsufficientQuota,
+                ChatErrorCode.ProviderTimeout => LocalizationKeys.RequestTimeout,
+                ChatErrorCode.ProviderUnavailable => LocalizationKeys.ChatProviderUnavailable,
+                _ => LocalizationKeys.RequestFailed
+            };
+            return ReportFailure(command.Kind, Messages.Get(key));
+        }
         catch (OptionsValidationException exception)
         {
             return ReportFailure(command.Kind, string.Join(" ", exception.Failures));
@@ -117,9 +131,7 @@ internal static class ApiStartup
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory });
         ServiceRegistration.RegisterCommand(builder, command.Kind, settings, backend);
         using var host = builder.Build();
-        return command.CatalogPath is { } path
-            ? await ClothingCatalogCommand.ExecuteAsync(host.Services, path, cancellationToken)
-            : await ChatGptCommands.ExecuteAsync(host.Services, command.Kind, cancellationToken);
+        return await ChatGptCommands.ExecuteAsync(host.Services, command.Kind, cancellationToken);
     }
 
     private static IConfigurationRoot? LoadCommandSettings(ApiCommandKind kind)
@@ -128,10 +140,10 @@ internal static class ApiStartup
         {
             return AppSettings.LoadForAdministration();
         }
-        catch (Exception exception) when (kind != ApiCommandKind.ImportCatalog
+        catch (Exception exception) when (kind is ApiCommandKind.InvalidChatGpt or ApiCommandKind.RetiredCatalogImport
             && exception is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            // OAuth administration uses shared settings only for its display language.
+            // Usage errors can be reported when localized settings are unavailable.
             return null;
         }
     }
@@ -146,12 +158,7 @@ internal static class ApiStartup
 
     private static int ReportFailure(ApiCommandKind kind, string reason)
     {
-        var resource = kind switch
-        {
-            ApiCommandKind.Serve => LocalizationKeys.ApiStartupFailed,
-            ApiCommandKind.ImportCatalog => LocalizationKeys.CatalogImportFailed,
-            _ => LocalizationKeys.ChatGptCommandFailed
-        };
+        var resource = kind == ApiCommandKind.Serve ? LocalizationKeys.ApiStartupFailed : LocalizationKeys.ChatGptCommandFailed;
         Console.Error.WriteLine(Messages.Get(resource, reason));
         return 1;
     }

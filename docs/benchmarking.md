@@ -40,7 +40,7 @@ The MCP host exposes nine tools over local stdio. Protocol messages go to stdout
 dotnet publish Tools/AICore.MCP -c Release -o .artifacts/AICore.MCP
 ```
 
-Open a new Codex session in the trusted project. Use `list_benchmarks` to verify discovery. The project configuration requests approval before start and resume.
+Open a new Codex session in the trusted project. Use `list_benchmarks` to verify discovery. The project configuration requests approval before start and resume. The MCP host additionally requires `AICORE_MCP_APPROVED_RUN_ID` and `AICORE_MCP_APPROVED_PROFILE` in its process environment. Set them to the operator-approved UUID and profile before launching that host. The six read-only tools remain available without these values. The Benchmark CLI is a separate operator entry point.
 
 | Tool | Purpose and inputs |
 | --- | --- |
@@ -49,7 +49,7 @@ Open a new Codex session in the trusted project. Use `list_benchmarks` to verify
 | `get_benchmark_status` | Reads state and outcome counts by `runId`. |
 | `get_benchmark_results` | Reads the report by `runId`, including partial results while active. |
 | `cancel_benchmark` | Requests cancellation of a run owned by this host using `runId`. |
-| `resume_benchmark` | Resumes an eligible run by `runId` before its first recorded attempt, or recovers reports for a fully recorded run. |
+| `resume_benchmark` | Resumes an eligible run by `runId` after checking its recorded conditions, or recovers reports for a fully recorded run. |
 | `get_test_case` | Reads an approved fixture by `datasetId` and `caseId`, optionally pinned to a dataset fingerprint. |
 | `get_failed_cases` | Reads a page of failed or unscored attempts and extraction metrics by `runId`, with an optional case filter. |
 | `compare_benchmarks` | Compares saved baseline and candidate runs, including field accuracy and case changes. |
@@ -58,11 +58,11 @@ Use the returned `runId` to poll status and fetch results. Starting or resuming 
 
 ## Storage and resume
 
-The result directory defaults to `IACore/Benchmark/<run-id>` under the current user's local application data directory. The directory uses the run UUID without hyphens. It contains `summary.json`, `report.md`, and run and checkpoint data. To use another location, set `IACORE_BENCHMARK_DATA_ROOT` to an absolute directory outside any Git checkout. Use the same result root across hosts to read or resume a run. One run at a time can own the result root.
+Results live in `Benchmark/<run-id>` under the configured [local data root](configuration.md#local-data-directory). Use the same `LocalData.RootPath` across hosts to read or resume a run. One run at a time can own the result root. The host checks ownership and ACLs on the run directories and files it uses.
 
-The journal records each attempt before dispatch. A cancelled, interrupted, or storage-failed run can resume before its first recorded attempt. If all attempts are already in the journal, resume can regenerate reports from them, including attempts with an uncertain outcome. A partially recorded run returns `incompatibleRun` when resumed. Its existing checkpoint remains available to status, results, and comparison. The artifacts retain identifiers, outcomes, timings, and scores. Raw prompts and model replies are excluded.
+The journal records each attempt before dispatch. A cancelled, interrupted, or storage-failed run can resume with missing sequence numbers when its recorded runtime, evaluator, profile, and dataset match. Recorded attempts, including uncertain ones, stay in the journal and are skipped. A legacy partial run without a verified revision remains readable and returns an incompatibility error on resume. A fully recorded run eligible for recovery can regenerate its reports from stored outcomes and scores.
 
-`run.json` is the authoritative run state. Reports are published for the terminal state after both exports have been written. Resume discards the previous exports. If publication fails, the host discards partial exports where the filesystem permits and reports `StorageFailure`. A process interruption or a locked destination may leave a file that belongs to an unfinished publication. Use exports with a matching terminal `run.json`, or read results directly from the CLI or MCP.
+For new publications, the terminal `run.json`, `summary.json`, and `report.md` become visible together in `Benchmark/<run-id>/published/` by a same-volume directory rename. In-progress snapshots and the journal stay in the run directory. Older runs with reports in the run directory remain readable. CLI and MCP results read the committed snapshot and journal.
 
 ## Read and compare results
 
@@ -75,10 +75,8 @@ The journal records each attempt before dispatch. A cancelled, interrupted, or s
 
 Structured evaluation compares required, preferred, and excluded fields separately. Field accuracy uses evaluated field slots present in the expectation or response. An invalid extraction with expected fields contributes failed field slots and counts as a failed full structured response. Full structured accuracy and catalog-match accuracy use evaluated attempts as their denominator and are reported separately. Evaluation coverage uses planned attempts, so transport failures are visible even when no response could be evaluated. Structured checkpoint details accompany results from the new profile. Older checkpoints retain their previous scores and have no field details.
 
-The run records a fingerprint of the profile and dataset, the evaluator revision for new runs, and the module, provider, and model IDs reported by the API. Resume checks the profile, dataset, and evaluator and validates the journal against the planned cases and repetitions. When the run dispatches work, it checks the active target through REST and rechecks it after opening each new WebSocket. Advance the evaluator revision when scoring behavior changes. Earlier checkpoints may have an unknown evaluator revision.
+The run records a fingerprint of the profile and dataset, the evaluator revision, and the API's runtime revision. A new WebSocket and each successful chat response must agree with the recorded target. The runtime revision covers the connection, provider, model, configured generation settings, exact system prompt hash, and concrete catalog index UUID and sequence number. Provider defaults represented by null settings and changes inside the provider are outside the recorded scope.
 
-Connection ID, effective model settings, and system prompt revision are unavailable through the current API. This prevents resuming a partial run with provably identical conditions. The REST metadata also lacks an identity bound to a particular WebSocket. Qualify comparisons accordingly. Provider-only latency, token counts, and time to first token are unavailable.
-
-The API also omits the clothing index and its data revision from benchmark metadata. The included profiles use the five demo products from the [catalog import](getting-started.md#import-the-clothing-catalog). Keep the same index contents for a baseline and its candidate.
+The current evaluator revisions score the order of the matched IDs. Legacy checkpoints keep their saved scores. Comparisons qualify an intentional prompt-only change or missing legacy runtime metadata. Changes to other measured runtime settings or the catalog mark the runs incompatible. Provider-only latency, token counts, and time to first token are unavailable.
 
 A completed run can include failed, timed-out, or unscored cases. Use the individual outcomes and coverage to interpret the CLI's lifecycle exit status. See the [MCP and Benchmark rules](engineering-guidelines.md#mcp-and-benchmark) for the repository's measurement standards.

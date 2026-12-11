@@ -17,7 +17,7 @@ public sealed class ClothingExtraction(ILLMClient llmClient, ILogger<ClothingExt
         }
     };
 
-    internal async Task<ClothingIntentResult> ExtractAsync(string input, CancellationToken cancellationToken)
+    internal static async Task<string> ReadPromptAsync(CancellationToken cancellationToken)
     {
         var prompt = (await File.ReadAllTextAsync(PromptPath, cancellationToken)).TrimEnd();
         if (prompt.Length == 0)
@@ -25,6 +25,11 @@ public sealed class ClothingExtraction(ILLMClient llmClient, ILogger<ClothingExt
             throw new InvalidOperationException("The Clothing Search system prompt is empty.");
         }
 
+        return prompt;
+    }
+
+    internal async Task<ClothingIntentResult> ExtractAsync(string input, string prompt, CancellationToken cancellationToken)
+    {
         logger.LogDebug("Requesting clothing intent and conditions.");
         var response = await llmClient.ChatAsync(new LlmRequestDto(input, prompt), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();

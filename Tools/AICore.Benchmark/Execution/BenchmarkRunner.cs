@@ -8,7 +8,7 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
 
     public static void EnsureTargetMatches(ActiveModuleDto expected, ActiveModuleDto actual)
     {
-        if (!BenchmarkRunSnapshot.SameTarget(expected, actual))
+        if (!BenchmarkRunSnapshot.SameTarget(expected, actual) || expected.RuntimeRevision != actual.RuntimeRevision)
         {
             throw new BenchmarkRunException(BenchmarkError.TargetChanged);
         }
@@ -51,7 +51,7 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
 
                 await AppendCheckpointAsync(runId, work.Checkpoint, journalWriter, cancellationToken);
 
-                var result = await MeasureAsync(connection, work, evaluator, target.ModuleId, profile.CaseTimeoutSeconds, cancellationToken);
+                var (result, targetChanged) = await MeasureAsync(connection, work, evaluator, target, profile.CaseTimeoutSeconds, cancellationToken);
                 // Once attempted, persist the outcome independently of the caller's cancellation.
                 using var finalization = new CancellationTokenSource(BenchmarkLimits.FinalizationTimeout);
                 try
@@ -63,6 +63,11 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
                     throw new BenchmarkRunException(BenchmarkError.StorageFailure);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
+                if (targetChanged)
+                {
+                    throw new BenchmarkRunException(BenchmarkError.TargetChanged);
+                }
+
                 if (result.Outcome == BenchmarkOutcome.ClientTimeout || connection.State != HubConnectionState.Connected)
                 {
                     await connection.DisposeAsync();
@@ -98,8 +103,8 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
         }
     }
 
-    private async Task<BenchmarkCaseCheckpoint> MeasureAsync(HubConnection connection, BenchmarkCaseWork work,
-        IBenchmarkEvaluator? evaluator, string moduleId, int timeoutSeconds, CancellationToken cancellationToken)
+    private async Task<(BenchmarkCaseCheckpoint Checkpoint, bool TargetChanged)> MeasureAsync(HubConnection connection, BenchmarkCaseWork work,
+        IBenchmarkEvaluator? evaluator, ActiveModuleDto target, int timeoutSeconds, CancellationToken cancellationToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
@@ -109,15 +114,23 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
         ChatResponseDto? response;
         try
         {
-            response = await client.ChatAsync(connection, request with { ModuleId = moduleId }, deadline.Token);
+            response = await client.ChatAsync(connection, request with { ModuleId = target.ModuleId }, deadline.Token);
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            return work.Checkpoint with
+            return (work.Checkpoint with
             {
                 Outcome = cancellationToken.IsCancellationRequested ? BenchmarkOutcome.Cancelled : BenchmarkOutcome.ClientTimeout,
                 DurationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds
-            };
+            }, false);
+        }
+        catch (TimeoutException)
+        {
+            return (work.Checkpoint with
+            {
+                Outcome = cancellationToken.IsCancellationRequested ? BenchmarkOutcome.Cancelled : BenchmarkOutcome.ClientTimeout,
+                DurationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds
+            }, false);
         }
         catch (BenchmarkRunException exception) when (exception.Error == BenchmarkError.TargetUnavailable)
         {
@@ -125,28 +138,33 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
         }
 
         var sample = work.Checkpoint with { DurationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds };
+        if (response is { ErrorCode: null } && response.RuntimeRevision != target.RuntimeRevision)
+        {
+            return (sample with { Outcome = BenchmarkOutcome.Failed }, true);
+        }
+
         if (response is not { ErrorCode: null } || string.IsNullOrWhiteSpace(response.Text))
         {
-            return sample with { Outcome = response?.ErrorCode == ChatErrorCode.ProviderTimeout
-                ? BenchmarkOutcome.ProviderTimeout : BenchmarkOutcome.Failed };
+            return (sample with { Outcome = response?.ErrorCode == ChatErrorCode.ProviderTimeout
+                ? BenchmarkOutcome.ProviderTimeout : BenchmarkOutcome.Failed }, false);
         }
 
         sample = sample with { Outcome = BenchmarkOutcome.Succeeded };
         if (sample.Warmup)
         {
-            return sample;
+            return (sample, false);
         }
 
         if (work.Case.ExpectedExtraction is not { } expected)
         {
-            return sample with { Score = evaluator?.Evaluate(work.Case, response.Text) ?? BenchmarkScore.Unscored };
+            return (sample with { Score = evaluator?.Evaluate(work.Case, response.Text) ?? BenchmarkScore.Unscored }, false);
         }
 
         var extraction = StructuredExtractionEvaluator.Evaluate(expected, response.Text);
-        return sample with
+        return (sample with
         {
             Score = extraction.StructuredExact && extraction.MatchesCorrect ? BenchmarkScore.Correct : BenchmarkScore.Incorrect,
             Extraction = extraction
-        };
+        }, false);
     }
 }

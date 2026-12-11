@@ -4,6 +4,9 @@ internal sealed class ChatGptSessionStore(string directory)
 {
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode PrivateDirectory = PrivateFile | UnixFileMode.UserExecute;
+    // Discovery, token exchange and the bounded local save can outlast an ordinary HTTP request.
+    private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(75);
+    private static readonly TimeSpan LockRetryDelay = TimeSpan.FromMilliseconds(250);
 
     private readonly string _sessionPath = Path.Combine(directory, "session.dat");
     private readonly string _lockPath = Path.Combine(directory, "session.lock");
@@ -15,6 +18,7 @@ internal sealed class ChatGptSessionStore(string directory)
             throw new InvalidOperationException("The ChatGPT session requires a local application data directory.");
         }
 
+        LocalDataAccess.ValidateDirectory(directory);
         if (OperatingSystem.IsWindows())
         {
             Directory.CreateDirectory(directory);
@@ -22,37 +26,37 @@ internal sealed class ChatGptSessionStore(string directory)
         else
         {
             Directory.CreateDirectory(directory, PrivateDirectory);
-            EnsurePrivate(directory, PrivateDirectory);
+            LocalDataAccess.ValidateDirectory(directory);
         }
 
-        for (var attempt = 1; ; attempt++)
+        var started = Stopwatch.GetTimestamp();
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
+                LocalDataAccess.ValidateFile(_lockPath);
                 return OpenPrivateFile(_lockPath, FileMode.OpenOrCreate);
             }
-            catch (IOException exception) when (attempt >= 16)
+            catch (IOException exception) when (LocalDataAccess.IsSharingViolation(exception))
             {
-                throw new InvalidOperationException("The local ChatGPT session store is busy or unavailable.", exception);
-            }
-            catch (IOException)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Stopwatch.GetElapsedTime(started) >= LockTimeout)
+                {
+                    throw new TimeoutException("Timed out waiting for the local ChatGPT session lock.", exception);
+                }
+
+                await Task.Delay(LockRetryDelay, cancellationToken);
             }
         }
     }
 
     public async Task<ChatGptSession> ReadAsync(CancellationToken cancellationToken)
     {
+        LocalDataAccess.ValidateFile(_sessionPath);
         if (!File.Exists(_sessionPath))
         {
             return new ChatGptSession();
-        }
-
-        if (!OperatingSystem.IsWindows())
-        {
-            EnsurePrivate(_sessionPath, PrivateFile);
         }
 
         var bytes = await File.ReadAllBytesAsync(_sessionPath, cancellationToken);
@@ -93,6 +97,7 @@ internal sealed class ChatGptSessionStore(string directory)
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            LocalDataAccess.ValidateFile(_sessionPath);
             // The atomic filesystem replacement is synchronous once started.
             File.Move(temporaryPath, _sessionPath, overwrite: true);
         }
@@ -114,12 +119,4 @@ internal sealed class ChatGptSessionStore(string directory)
         return new FileStream(path, options);
     }
 
-    [UnsupportedOSPlatform("windows")]
-    private static void EnsurePrivate(string path, UnixFileMode allowed)
-    {
-        if ((File.GetUnixFileMode(path) & ~allowed) != 0 || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
-        {
-            throw new InvalidOperationException("The local ChatGPT session must be accessible only to its owner.");
-        }
-    }
 }

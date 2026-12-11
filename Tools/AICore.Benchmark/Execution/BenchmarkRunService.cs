@@ -175,8 +175,7 @@ public sealed class BenchmarkRunService : IHostedService
                 var evaluator = _runner.FindEvaluator(scenario.Profile.ModuleId);
                 var evaluatorRevision = scenario.Cases[0].ExpectedExtraction is not null
                     ? StructuredExtractionEvaluator.Revision : evaluator?.Revision ?? UnscoredRevision;
-                if (existing is not null && (existing.Fingerprint != scenario.Fingerprint || existing.PlannedCases != plannedCases
-                    || (existing.EvaluatorRevision is { } recordedRevision && recordedRevision != evaluatorRevision)))
+                if (existing is not null && (existing.Fingerprint != scenario.Fingerprint || existing.PlannedCases != plannedCases))
                 {
                     throw new BenchmarkRunException(BenchmarkError.IncompatibleRun);
                 }
@@ -190,10 +189,16 @@ public sealed class BenchmarkRunService : IHostedService
                         throw new BenchmarkRunException(BenchmarkError.StorageFailure);
                     }
 
-                    // The API identifies the model but cannot verify the settings and prompt used by earlier attempts.
                     if (cases.Count < work.Length)
                     {
-                        throw new BenchmarkRunException(BenchmarkError.IncompatibleRun);
+                        if (existing.EvaluatorRevision != evaluatorRevision || existing.Target is not { RuntimeRevision: not null } recorded)
+                        {
+                            throw new BenchmarkRunException(BenchmarkError.IncompatibleRun);
+                        }
+
+                        var current = await _client.GetActiveTargetAsync(scenario.Profile.ModuleId,
+                            scenario.Profile.ConnectionTimeoutSeconds, cancellationToken);
+                        BenchmarkRunner.EnsureTargetMatches(recorded, current);
                     }
                 }
 
@@ -207,11 +212,11 @@ public sealed class BenchmarkRunService : IHostedService
                         EvaluatorRevision = cases.Count == 0 ? evaluatorRevision : existing.EvaluatorRevision,
                         Error = null
                     };
-                var remaining = cases.Count == 0 ? work : [];
+                var remaining = work.Where(item => !cases.ContainsKey(item.Checkpoint.Sequence)).ToArray();
                 var status = run.ToDto(BenchmarkReport.Count(run, cases.Values));
                 cancellationToken.ThrowIfCancellationRequested();
-                _store.DiscardReports(runId);
                 await _store.SaveRunAsync(run, cancellationToken);
+                _store.DiscardReports(runId);
 
                 lock (_lifecycle)
                 {
@@ -315,7 +320,7 @@ public sealed class BenchmarkRunService : IHostedService
                 deadline.Token.ThrowIfCancellationRequested();
                 var target = await _client.GetActiveTargetAsync(profile.ModuleId, profile.ConnectionTimeoutSeconds, deadline.Token);
 
-                if (run.Target is { } previous)
+                if (run.Target is { RuntimeRevision: not null } previous)
                 {
                     BenchmarkRunner.EnsureTargetMatches(previous, target);
                 }
@@ -481,7 +486,8 @@ public sealed class BenchmarkRunService : IHostedService
         return fallback;
     }
 
-    private static bool IsStorageException(Exception exception) => exception is IOException or UnauthorizedAccessException or JsonException;
+    private static bool IsStorageException(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException;
 
     private static bool IsFinalizationFailure(Exception exception) =>
         IsStorageException(exception) || exception is OperationCanceledException or BenchmarkRunException;

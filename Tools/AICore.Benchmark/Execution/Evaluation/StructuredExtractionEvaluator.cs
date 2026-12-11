@@ -2,7 +2,8 @@ namespace AICore.Benchmark.Execution.Evaluation;
 
 internal static class StructuredExtractionEvaluator
 {
-    public const string Revision = "structured-extraction/1";
+    public const string Revision = "structured-extraction/2";
+    public const string LegacyRevision = "structured-extraction/1";
     private const int MaxConditions = 20;
     private const int MaxIssues = 64;
     private const int MaxEnvelopeLength = 16 * 1024;
@@ -28,8 +29,7 @@ internal static class StructuredExtractionEvaluator
         }
 
         var valid = actual.Issues.Length == 0;
-        var matchesCorrect = valid && expected.MatchedIds.Length == actual.MatchedIds.Length
-            && expected.MatchedIds.All(id => actual.MatchedIds.Contains(id, StringComparer.Ordinal));
+        var matchesCorrect = valid && expected.MatchedIds.SequenceEqual(actual.MatchedIds, StringComparer.Ordinal);
         return new BenchmarkExtractionResultDto(valid && fields.All(field => field.Matches), matchesCorrect,
             fields.OrderBy(field => field.Kind).ThenBy(field => field.Field, StringComparer.Ordinal).ToArray(),
             expected.MatchedIds, actual.MatchedIds, actual.Issues);

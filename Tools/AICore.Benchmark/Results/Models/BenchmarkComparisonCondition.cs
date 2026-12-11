@@ -7,5 +7,7 @@ internal enum BenchmarkComparisonCondition
     TargetMismatch,
     IncompleteSamples,
     RecordedIdentityUnavailable,
-    EffectiveSettingsAndPromptRevisionUnverified
+    EffectiveSettingsAndPromptRevisionUnverified,
+    RuntimeRevisionMismatch,
+    PromptRevisionChanged
 }

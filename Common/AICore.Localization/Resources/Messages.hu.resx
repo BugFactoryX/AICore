@@ -106,23 +106,8 @@
   <data name="ClothingSearchClarifyIntent" xml:space="preserve">
     <value>A keresési feltételek nem egyértelműek. Pontosítsd, milyen terméket keresel.</value>
   </data>
-  <data name="CatalogCommandUsage" xml:space="preserve">
-    <value>Használat: AICore.API {0} &lt;katalógus-json-útvonal&gt;</value>
-  </data>
   <data name="ChatGptCommandUsage" xml:space="preserve">
     <value>Használat: AICore.API {0} [{1}|{2}] | {3} | {4}</value>
-  </data>
-  <data name="CatalogImportDisabled" xml:space="preserve">
-    <value>Az Elasticsearch ruházati katalógus importálása le van tiltva.</value>
-  </data>
-  <data name="CatalogImportCompleted" xml:space="preserve">
-    <value>A ruházati katalógus importálása befejeződött.</value>
-  </data>
-  <data name="CatalogInvalidProducts" xml:space="preserve">
-    <value>A ruházati katalógus érvénytelen termékadatot vagy JSON-t tartalmaz.</value>
-  </data>
-  <data name="CatalogImportFailed" xml:space="preserve">
-    <value>A ruházati katalógus importálása sikertelen. {0}</value>
   </data>
   <data name="ChatGptCommandFailed" xml:space="preserve">
     <value>A ChatGPT-parancs sikertelen. {0}</value>
@@ -165,5 +150,137 @@
   </data>
   <data name="ChatCorrelationId" xml:space="preserve">
     <value>Kérésazonosító {0}</value>
+  </data>
+  <data name="ChatConnectionTimedOut" xml:space="preserve">
+    <value>A chatkapcsolat túllépte az időkorlátot.</value>
+  </data>
+  <data name="ChatHubConnecting" xml:space="preserve">
+    <value>kapcsolódás</value>
+  </data>
+  <data name="ChatHubReconnecting" xml:space="preserve">
+    <value>újracsatlakozás</value>
+  </data>
+  <data name="ChatHubDisconnected" xml:space="preserve">
+    <value>nincs kapcsolat</value>
+  </data>
+  <data name="ChatYou" xml:space="preserve">
+    <value>Te</value>
+  </data>
+  <data name="ChatDraftHint" xml:space="preserve">
+    <value>Írd ide az üzeneted…</value>
+  </data>
+  <data name="ChatEmpty" xml:space="preserve">
+    <value>A beszélgetés még üres.</value>
+  </data>
+  <data name="ChatEmptyAnswer" xml:space="preserve">
+    <value>Nincs megjeleníthető válasz.</value>
+  </data>
+  <data name="ChatWaiting" xml:space="preserve">
+    <value>Válasz készül…</value>
+  </data>
+  <data name="ChatCancelling" xml:space="preserve">
+    <value>A kérés megszakítása folyamatban…</value>
+  </data>
+  <data name="ChatCancelled" xml:space="preserve">
+    <value>A kérés megszakítva.</value>
+  </data>
+  <data name="ChatReceived" xml:space="preserve">
+    <value>Válasz megérkezett</value>
+  </data>
+  <data name="ChatWarning" xml:space="preserve">
+    <value>Figyelmeztetés</value>
+  </data>
+  <data name="ChatErrorCode" xml:space="preserve">
+    <value>Hibakód {0}</value>
+  </data>
+  <data name="ChatElapsed" xml:space="preserve">
+    <value>{0:0.0} mp</value>
+  </data>
+  <data name="ChatHelp" xml:space="preserve">
+    <value>Súgó</value>
+  </data>
+  <data name="ChatHelpText" xml:space="preserve">
+    <value>Az Enter elküldi az üzenetet. A Balra/Jobbra és a Home/End mozgatja a kurzort.
+A PgUp/PgDn egy oldalt, a Shift+PgUp/PgDn három sort görget.
+A Ctrl+Home/End az első vagy a legutóbbi üzenethez ugrik.
+Az Esc megszakítja az aktív kérést vagy visszalép az előző képernyőre.
+
+F1  /help      Billentyűparancsok
+F2  /metrics   A konzolban mért kérésszámok és idők
+F3  /details   A legutóbbi kérés részletei
+F4  /history   Az aktuális beszélgetés megtekintése
+F5  /new       A helyi beszélgetés törlése
+F10 /exit      Vissza a főmenübe
+
+Perjellel kezdődő üzenethez írj // jelet az elejére.</value>
+  </data>
+  <data name="ChatSummary" xml:space="preserve">
+    <value>Összesítés</value>
+  </data>
+  <data name="ChatSummaryCounts" xml:space="preserve">
+    <value>Kérések {0} · Válaszok {1} · Sikertelen {2} · Megszakítva {3}</value>
+  </data>
+  <data name="ChatMeanElapsed" xml:space="preserve">
+    <value>A konzolban mért átlagos teljes idő {0:0.0} mp</value>
+  </data>
+  <data name="ChatDetails" xml:space="preserve">
+    <value>Részletek</value>
+  </data>
+  <data name="ChatHistory" xml:space="preserve">
+    <value>Beszélgetési előzmények</value>
+  </data>
+  <data name="ChatCleared" xml:space="preserve">
+    <value>A helyi beszélgetés törölve.</value>
+  </data>
+  <data name="ChatControls" xml:space="preserve">
+    <value>Enter Küldés · F1 Súgó · F2 Összesítés · F3 Részletek · F4 Előzmények · F5 Új chat · F10 Főmenü</value>
+  </data>
+  <data name="ChatCompactControls" xml:space="preserve">
+    <value>Enter Küldés · F1 Súgó · F10 Főmenü</value>
+  </data>
+  <data name="ChatSendControls" xml:space="preserve">
+    <value>Esc Megszakítás · PgUp/PgDn · Ctrl+Home/End</value>
+  </data>
+  <data name="ChatBackControls" xml:space="preserve">
+    <value>Esc Vissza · PgUp/PgDn · Ctrl+Home/End · F10 Főmenü</value>
+  </data>
+  <data name="ChatScrollEarlier" xml:space="preserve">
+    <value>PgUp a korábbi üzenetekhez</value>
+  </data>
+  <data name="ChatScrollLatest" xml:space="preserve">
+    <value>PgUp/PgDn görgetés · Ctrl+End a lista végére</value>
+  </data>
+  <data name="CatalogImportRetired" xml:space="preserve">
+    <value>A(z) {0} katalógusimport megszűnt. A dedikált katalógust az API induláskor tölti fel.</value>
+  </data>
+  <data name="ChatInvalidApiKey" xml:space="preserve">
+    <value>A szolgáltató elutasította az API-kulcsot.</value>
+  </data>
+  <data name="ChatAuthenticationRequired" xml:space="preserve">
+    <value>A folytatáshoz jelentkezz be vagy állítsd be a szolgáltató hitelesítését.</value>
+  </data>
+  <data name="ChatPermissionDenied" xml:space="preserve">
+    <value>A szolgáltató megtagadta a művelethez való hozzáférést.</value>
+  </data>
+  <data name="ChatModelNotFound" xml:space="preserve">
+    <value>A beállított modell ezen a kapcsolaton nem érhető el.</value>
+  </data>
+  <data name="ChatInsufficientQuota" xml:space="preserve">
+    <value>A szolgáltató szerint nincs elegendő kredit vagy számlázási korlát van érvényben.</value>
+  </data>
+  <data name="ChatRateLimit" xml:space="preserve">
+    <value>A szolgáltató túl sok kérést kapott rövid időn belül. Próbáld újra később.</value>
+  </data>
+  <data name="ChatProviderUnavailable" xml:space="preserve">
+    <value>A szolgáltató átmenetileg nem érhető el.</value>
+  </data>
+  <data name="ChatInvalidProviderResponse" xml:space="preserve">
+    <value>A szolgáltató hibás vagy hiányos választ adott.</value>
+  </data>
+  <data name="ChatNetworkError" xml:space="preserve">
+    <value>Hálózati hiba szakította meg a kapcsolatot a szolgáltatóval.</value>
+  </data>
+  <data name="ChatRefusal" xml:space="preserve">
+    <value>A szolgáltató megtagadta a válaszadást erre a kérésre.</value>
   </data>
 </root>
