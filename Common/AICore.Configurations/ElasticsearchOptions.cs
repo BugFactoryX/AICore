@@ -11,5 +11,6 @@ public sealed class ElasticsearchOptions
     public string CertificateSha256 { get; set; } = string.Empty;
     public string AuthenticationType { get; set; } = string.Empty;
     public int RequestTimeoutSeconds { get; set; }
+    public CatalogSeedProfile CatalogSeedProfile { get; set; }
     public ElasticsearchIndicesOptions Indices { get; set; } = new();
 }

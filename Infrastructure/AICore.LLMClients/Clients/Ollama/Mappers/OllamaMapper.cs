@@ -7,15 +7,23 @@ internal static class OllamaMapper
         OllamaChatMessage[] messages =
         [
             new("system", request.SystemPrompt),
+            .. request.History.Select(message => new OllamaChatMessage(message.Role == HistoryEntryRole.User ? "user" : "assistant", message.Text)),
             new("user", request.UserPrompt)
         ];
 
         return new OllamaChatRequest(configuration.ModelId, messages, Stream: false, Think: false,
-            Options: new OllamaChatOptions(configuration.Temperature, configuration.MaxTokens));
+            Options: new OllamaChatOptions(configuration.Temperature, request.MaxOutputTokens ?? configuration.MaxTokens, request.ContextWindowTokens));
     }
 
-    public static LlmResponseDto? ToDto(this OllamaChatResponse? response)
+    public static LlmResponseDto ToDto(this OllamaChatResponse response)
     {
-        return response?.Message?.Content is { } content ? new LlmResponseDto(content) : null;
+        long? total = response.InputTokens.HasValue && response.OutputTokens.HasValue
+            ? (long)response.InputTokens.Value + response.OutputTokens.Value : null;
+        var usage = new ModelTokensDto(response.InputTokens, response.OutputTokens, total, response.CachedInputTokens);
+        return new LlmResponseDto(response.Message?.Content ?? string.Empty)
+        {
+            ModelId = response.Model,
+            Usage = usage == new ModelTokensDto() ? null : usage
+        };
     }
 }

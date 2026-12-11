@@ -89,16 +89,22 @@ Select `AICore.API` as the startup project and use the `AICore.API` project prof
 
 ## Use the console chat
 
-Choose Chat and select an active module when the menu offers more than one. The chat header shows the selected module, provider, and configured model. It also shows the live SignalR status. The console keeps the transcript in memory and sends each message as an individual request to the selected module.
+Enable interactive sessions and make the interactive key available to both processes before opening chat. Choose **New conversation** or open one in **Saved conversations**. The saved list shows the title, state, and last update. It also lets you rename, archive, reopen, or permanently delete a session after confirmation. Archived sessions can be read and must be reopened before sending a prompt. [Session storage and access](configuration.md#session-storage-and-access)
+
+Select an active module when the menu offers more than one. A saved conversation opens in its most recently used history on a fresh Console start. The Workbench shows the selected route and live SignalR state. The API supplies the saved transcript and chooses what enters the model context. Page through each history to read its original messages.
 
 | Keys and commands | Action |
 | --- | --- |
 | Enter, Left/Right, Home/End | Send the message or move the draft cursor. Enter backend commands such as `/extract` directly. Use `//` to send a Console command name as prompt text. |
-| PgUp/PgDn, Shift+PgUp/PgDn, Ctrl+Home/End | Scroll a page or three lines, or jump to the beginning or end of the transcript. |
+| PgUp/PgDn, Shift+PgUp/PgDn, Ctrl+Home/End | Scroll a page or three lines, or jump to the beginning or end of the loaded messages. Press PgUp at the top to load older messages from the API. |
 | F1 or `/help` | Open help. |
-| F2 or `/metrics`, F3 or `/details` | View request counts and timings measured in the console, or the latest request details. |
-| F4 or `/history`, F5 or `/new` | Open or clear the current in-memory transcript. |
+| F2 or `/metrics` | Show token totals, estimated costs, and local limits for the session and selected history. The estimate comes from the local ledger. |
+| F3 or `/details` | Show the selected history's route, the latest request's context, and its stored status. Check an unresolved request by its original ID. |
+| F4 or `/history` | Browse the main history and its sub-histories. Move with Up/Down and press Enter to select a history. |
+| F5 or `/new` | Create a new conversation and keep the previous one in the saved list. |
 | Esc, F10 or `/exit` | Press Esc to cancel an active request or go back. Use F10 or `/exit` to return to the main menu. |
+
+After a connection loss, the Console checks the stored outcome by request ID. It reconnects for a new prompt when you send one explicitly. F2 shows unreported and uncertain usage separately, and F3 uses the latest available measurements for context utilization.
 
 ## Verify the local setup
 
@@ -120,8 +126,18 @@ To check localization, set `Localization.DefaultCulture` in the console output c
 | --- | --- |
 | Build cannot restore packages | Check access to nuget.org. [NuGet.Config](../NuGet.Config) maps the required package families, and [Directory.Packages.props](../Directory.Packages.props) pins their versions through Central Package Management. |
 | API stops during startup | Check the packaged JSON files and startup output. The API validates its loopback address, module connections, and the dedicated Elasticsearch cluster and seed before listening. |
-| Console cannot reach the API | Check the health endpoint and confirm both hosts use the same `Api.BaseUrl`. |
+| Console cannot reach the API or open a session | Check health and confirm both hosts use the same `Api.BaseUrl`, interactive scope, and private local data root. [Session setup](configuration.md#session-storage-and-access) |
 | Metadata works but chat fails | Confirm the [dedicated Elasticsearch instance](#prepare-the-dedicated-elasticsearch-instance) is still reachable and check the catalog with a read-only count. For Ollama, check the server and run `ollama list`. For OAuth, stop the API and rerun `--chatgpt-models` as the API's OS user. Follow the [OAuth session guide](ai/llm-providers.md#chatgpt-oauth) if the command reports a sign-in or consent error. Check the [chat error codes](api-reference.md#errors-and-cancellation). |
+
+## Verify session storage and REST
+
+Run the session tests from the solution root with the .NET 10 SDK and ASP.NET Core runtime available.
+
+```powershell
+dotnet test .\AICore.sln -c Release
+```
+
+The tests use owner-only temporary SQLite databases, synthetic keys and provider payloads, and real loopback HTTP and SignalR. They cover multi-turn context, branch isolation, concurrent budget reservations, provider usage, schema migration, restart recovery, backup restoration, and request replay. The Console tests exercise the saved-session workflow, paging, sub-histories, cancellation, local limits, and Spectre rendering with scripted input. `ClothingSessionTests` checks that follow-up filters can use earlier user evidence and cannot use assistant messages as evidence. [Console tests](../Tests/AICore.Tests/Sessions/ConsoleSessionTests.cs) · [Clothing session regression](../Tests/AICore.Tests/Sessions/ClothingSessionTests.cs)
 
 ## Deferred operations task for the machine-wide runtime
 
@@ -131,4 +147,4 @@ Inventory the existing runtimes and running .NET applications before servicing t
 
 ## Benchmark the chat path
 
-The [Benchmark CLI and MCP guide](benchmarking.md) covers profile discovery, running the smoke workload, and interpreting results.
+The [Benchmark CLI and MCP guide](benchmarking.md) covers profile discovery, approved live runs, and interpretation of saved results. Use the [regression evidence rules](engineering-guidelines.md#ai-and-search-regression-testing) to choose between a deterministic test, a catalog check, and a conversation through the API.

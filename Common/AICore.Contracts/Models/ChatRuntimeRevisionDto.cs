@@ -5,4 +5,7 @@ public sealed record ChatRuntimeRevisionDto(string ModuleId, string ConnectionId
 {
     public string? PromptSha256 { get; init; }
     public ClothingCatalogRevisionDto? Catalog { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ContextWindowTokens { get; init; }
 }

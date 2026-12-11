@@ -10,6 +10,8 @@ internal static class ServiceRegistration
             .Bind(settings.GetSection(LocalizationOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
         RegisterLocalData(services, settings);
+        services.AddSessions(settings);
+        SessionAccessRegistration.Register(services);
         var activeModules = ChatConfiguration.Register(services, backend);
         LlmClientRegistration.Register(services, backend);
         ElasticsearchRegistration.Register(services, settings);
@@ -64,7 +66,8 @@ internal static class ServiceRegistration
             {
                 var culture = provider.GetRequiredService<IOptions<LocalizationOptions>>().Value.GetCulture();
                 var llmClient = provider.GetRequiredKeyedService<ILLMClient>(key);
-                var extraction = new ClothingExtraction(llmClient, provider.GetRequiredService<ILogger<ClothingExtraction>>());
+                var extraction = new ClothingExtraction(llmClient, provider.GetRequiredService<LlmCallExecutor>(),
+                    provider.GetRequiredService<ILogger<ClothingExtraction>>());
                 var connection = provider.GetRequiredService<LLMClientFactory>().GetConnection(clothing.ConnectionId);
                 var runtime = new ChatRuntimeRevisionDto(clothing.Id, connection.Id, connection.Provider, connection.ModelId,
                     connection.UseChatGPT, connection.Temperature, connection.MaxTokens, connection.TimeoutSeconds);
@@ -92,6 +95,7 @@ internal static class ServiceRegistration
 
             return modules.AsReadOnly();
         });
+        services.AddSingleton<LlmCallExecutor>();
         services.AddSingleton<PromptOrchestrator>();
     }
 

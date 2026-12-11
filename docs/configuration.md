@@ -6,7 +6,7 @@
 
 | File | Loaded by | Typed settings |
 | --- | --- | --- |
-| `appsettings.json` | API, Console, Benchmark CLI, MCP | `ApiOptions`, `LocalizationOptions` for the API and Console, `LocalDataOptions` for API, Benchmark and MCP, and `ElasticsearchOptions` with `ElasticsearchIndicesOptions` for the API |
+| `appsettings.json` | API, Console, Benchmark CLI, MCP | `ApiOptions`, `LocalizationOptions` for the API and Console, `LocalDataOptions`, and `ElasticsearchOptions` and `SessionsOptions` with their nested options for the API |
 | `active-modules.json` | API | `ActiveModulesOptions` and its `Chat` list of `ActiveModuleOptions` |
 | `llm-connections.json` | API | A list of `LlmConnectionOptions` under `LLMConnections` |
 | `Benchmarks/Profiles/*.json` | Benchmark CLI, MCP | `BenchmarkOptions` under `BenchmarkProfile` |
@@ -28,15 +28,49 @@ The API uses the address to configure its listener and allowed host. The console
 
 ## Local data directory
 
-The API, Benchmark CLI, and MCP share `LocalData.RootPath` from the common `appsettings.json`. Set `LocalData__RootPath` in their process environments to override the root. Provision an existing absolute local directory outside Git and reparse points. On Windows, the current user must own the directory and be its sole allowed principal, with private access inherited by new files and directories. On Unix, restrict directories to the owner and secret files to owner read and write.
+The API, Console, Benchmark CLI, and MCP use `LocalData.RootPath` from the common `appsettings.json`. Set `LocalData__RootPath` in their process environments to override the root. Provision an existing absolute local directory outside Git and reparse points. On Windows, the current user must own the directory and be its sole allowed principal, with private access inherited by new files and directories. On Unix, restrict directories to the owner and secret files to owner read and write.
 
 | Relative path | Contents |
 | --- | --- |
 | `Secrets/secrets.json` | Per-connection LLM API keys under `LLMConnections` and `Elasticsearch.ApiKey` for the enabled catalog |
+| `Secrets/session-client.key` | Local bearer credential for Interactive scope |
+| `Secrets/benchmark-session-client.key` | Distinct local bearer credential for Benchmark scope |
 | `ChatGPT/` | OAuth session and lock. Windows sessions retain current-user DPAPI protection. |
+| `Sessions/aicore-sessions.sqlite3` | Interactive conversations and their usage ledger |
+| `Sessions/Backups/` | Interactive SQLite snapshots |
+| `Benchmark/Sessions/aicore-benchmark-sessions.sqlite3` | Separate benchmark session database |
 | `Benchmark/<run-id>/` | Benchmark journals, results and reports |
 
 For an existing installation, stop the old API and benchmark processes before moving data. Transfer the existing `IACore/ChatGPT` session file as bytes under the same Windows account. Copy the complete benchmark run directories from `IACore/Benchmark` under local application data or the previous `IACORE_BENCHMARK_DATA_ROOT`. Confirm the destination contents and access permissions before removing a legacy copy.
+
+## Session storage and access
+
+The API composition root passes the settings from the existing packaged `appsettings.json` to `AddSessions`. The module binds and validates the `Sessions` section at startup. Set the scope and provision its key before enabling the feature. Run a separate API instance on another loopback port to exercise the Benchmark scope.
+
+| Setting | Accepted values and defaults |
+| --- | --- |
+| `Sessions.Enabled` | Boolean, default `false`. Enabling it requires a readable private key for the selected scope. |
+| `Sessions.Scope` | `Interactive` (default) or `Benchmark`. Each scope uses a separate database and key under `LocalData.RootPath`. |
+| `Sessions.StorageTimeoutSeconds` | SQLite lock timeout from 1 to 30 seconds, default 5. |
+| `Sessions.ContextLimitTokens` | Local maximum input plus output allowance. The default is 16,384. The effective allowance also respects the model's context window. |
+| `Sessions.Models` | Context and output limits keyed by the already selected connection, provider, and model, with an optional tariff per entry. |
+| `Sessions.Budget.MaxTokens` | Optional positive total token limit shared by every branch in the session. |
+| `Sessions.Budget.CostLimitMicros` | Optional positive session cost limit in millionths of one currency unit. Requires `Currency`. |
+| `Sessions.Budget.BranchMaxTokens` | Optional positive total token limit within one history. |
+| `Sessions.Budget.BranchCostLimitMicros` | Optional positive cost limit within one history, using `Currency`. |
+| `Sessions.Budget.Currency` | Three uppercase letters for the money limit currency. Required when a money limit is set. |
+
+Generate a distinct random 32-byte key for each enabled scope. Store its 64 hexadecimal characters, optionally followed by LF or CRLF, in the corresponding `.key` file listed above. Apply the same owner-only access as for other private local data. Use the `Authorization` header for REST and the SignalR connection. Keep key files and all session data outside the repository. Changes to the keys, scope, and budget take effect when the API restarts.
+
+For Console chat, enable `Sessions.Enabled` on the API and select the `Interactive` scope. Point both processes to the same loopback address and data root under the same OS user. The Console loads `Secrets/session-client.key` for its session requests. Restart both processes after rotating that key. [Console controls](getting-started.md#use-the-console-chat)
+
+The bundled model limits cover the shipped GPT-6.1 Terra and Qwen3 8B connections. A profile identifies the effective connection from `active-modules.json`. Without a matching profile the API rejects a stateful model call. The context calculation reserves output capacity and estimates input from UTF-8 bytes plus fixed message framing. Costs require a matching currency and a sourced, versioned tariff. [GPT-6.1 Terra model limits](https://developers.openai.com/api/docs/models/gpt-6.1-terra) · [Qwen3 model limits](https://ollama.com/library/qwen3)
+
+The bundled Terra tariff uses the Standard short-context band and default 30-minute cache writes, verified on 2026-12-11. The application reserves input at the higher uncached or cache-write rate and replaces the estimate when a usable breakdown arrives. An incomplete breakdown retains a conservative estimate. The amount is the local budget calculation. Ollama has no bundled money rate. ChatGPT OAuth can use a context profile without token or money caps. A request using that authentication mode with a hard cap is rejected because the endpoint does not expose an output cap through this client. [OpenAI pricing](https://developers.openai.com/api/docs/pricing) · [OpenAI cache accounting](https://developers.openai.com/api/docs/guides/prompt-caching)
+
+One API process at a time owns each scope's database. SQLite stores messages and usage in the protected directory with WAL journaling. The module's `ISessionStore.CreateBackup` operation can explicitly snapshot the interactive database into `Sessions/Backups/`. The feature has no scheduled backup runner. To verify a restore, place the snapshot at `Sessions/aicore-sessions.sqlite3` under a fresh protected data root. Keep the snapshot and any retained copies under owner-only access.
+
+On startup the API upgrades version-one session databases in a transaction. The upgrade retains user and assistant entries, request identities, and recorded usage. Pending turns are then recovered as interrupted and outstanding reservations move to uncertain usage.
 
 ## Elasticsearch clothing catalog
 
@@ -52,7 +86,7 @@ The demo returns up to 20 hits per request. A filtered search reports an error i
 
 In `active-modules.json`, `ActiveModules.Chat` contains one or more objects with `Id` and `ConnectionId`. Each `Id` must identify a module registered in the API and be unique in the list. Each `ConnectionId` must identify an entry in `LLMConnections`. The API compares IDs without regard to case.
 
-Each `LLMConnections` entry describes one model connection. Activate modules and assign connections through `ActiveModules.Chat`. For an older published copy, remove the former `Enabled` property from its LLM connections. Before serving requests, the API validates the connection Options and uses the Infrastructure factory to construct a client for each active module. Construction and metadata access require no provider calls or OAuth session reads. Restart the API to apply binding changes. [Factory resolution](ai/llm-providers.md#connection-resolution)
+Each `LLMConnections` entry describes one model connection. Application owns the module selection options, Infrastructure owns the connection options, and the API loader validates the JSON shapes and cross-references before using the Infrastructure factory to bind a client. Restart the API to apply binding changes. For an older published copy, remove the former `Enabled` property from its LLM connections. [Module options](../Application/AICore.Modules/Configurations/ActiveModulesOptions.cs) · [Connection options](../Infrastructure/AICore.LLMClients/Configurations/LlmConnectionOptions.cs) · [API loader](../Presentation/AICore.API/Startup/ChatConfiguration.cs)
 
 | Field | Validation or use |
 | --- | --- |
@@ -66,7 +100,7 @@ Each `LLMConnections` entry describes one model connection. Activate modules and
 | `MaxTokens` | Required for Ollama connections. OpenAI API-key or unauthenticated connections may omit it. Any value must be a positive integer. Omit for ChatGPT plan usage. |
 | `TimeoutSeconds` | Required positive integer within the HTTP client's limit. |
 
-The supplied `ClothingSearch` configuration selects connection `OpenAI` with model `gpt-6.1-terra` in API-key mode. The alternative `OllamaConnectionQwen3` uses `qwen3:8b` at `http://localhost:11434` with temperature `0.2`, a `2048`-token generation limit, and a `300`-second timeout.
+The supplied `ClothingSearch` configuration selects connection `OpenAI` with model `gpt-6.1-terra` in API-key mode. The alternative `OllamaConnectionQwen3` uses `qwen3:8b` at `http://localhost:11434` with temperature `0.2`, a `2048`-token generation limit, and a `300`-second timeout. The Ollama adapter fixes thinking off. Module entries select a connection through `ConnectionId`. For a stateful call, the session model profile supplies the context and output bounds for that route. [Provider capabilities](ai/llm-providers.md#provider-capabilities-in-aicore) · [Session model profiles](#session-storage-and-access)
 
 When reusing an older output copy, update any `LLMConnections` entry that still uses `AuthenticationType` to the current `ApiKey` and `UseChatGPT` shape. The local catalog uses its own [Elasticsearch authentication settings](#elasticsearch-clothing-catalog).
 

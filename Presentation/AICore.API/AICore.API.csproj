@@ -9,10 +9,12 @@
     <ProjectReference Include="../../Common/AICore.Configurations/AICore.Configurations.csproj" />
     <ProjectReference Include="../../Common/AICore.Contracts/AICore.Contracts.csproj" />
     <ProjectReference Include="../../Common/AICore.Localization/AICore.Localization.csproj" />
+    <ProjectReference Include="../../Common/AICore.Sessions/AICore.Sessions.csproj" />
     <ProjectReference Include="../../Infrastructure/AICore.Elasticsearch/AICore.Elasticsearch.csproj" />
     <ProjectReference Include="../../Infrastructure/AICore.LLMClients/AICore.LLMClients.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Sentry.Extensions.Logging" />
+    <InternalsVisibleTo Include="AICore.Tests" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="../../Common/AICore.Configurations/Configurations/active-modules.json;

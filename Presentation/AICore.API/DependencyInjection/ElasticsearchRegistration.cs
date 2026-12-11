@@ -3,10 +3,13 @@ namespace AICore.API.DependencyInjection;
 internal static class ElasticsearchRegistration
 {
     private const string ApiKeySetting = "ApiKey";
+    private const string CatalogSeedKeysSetting = "CatalogSeedKeys";
     private const int SharedElasticsearchPort = 9200;
+    private const int ApprovedCatalogPort = 9201;
     private const int ClusterUuidLength = 22;
     private const int Sha256HexLength = 64;
     private const string AICoreClusterPrefix = "aicore-";
+    private const string ApprovedCatalogCluster = "aicore-cluster";
 
     public static void Register(IServiceCollection services, IConfiguration configuration)
     {
@@ -23,6 +26,11 @@ internal static class ElasticsearchRegistration
                 "Elasticsearch:RequestTimeoutSeconds must be positive and within the HTTP client limit.")
             .Validate(settings => settings.Indices?.ClothingProducts == SeedGenerator.ClothingIndexName,
                 $"Elasticsearch:Indices:ClothingProducts must be {SeedGenerator.ClothingIndexName}.")
+            .Validate(settings => Enum.IsDefined(settings.CatalogSeedProfile), "Elasticsearch:CatalogSeedProfile is invalid.")
+            .Validate(settings => !settings.Enabled || settings.CatalogSeedProfile is CatalogSeedProfile.Legacy or CatalogSeedProfile.Disabled
+                || (settings.ClusterName == ApprovedCatalogCluster && settings.Endpoint is { Port: ApprovedCatalogPort } endpoint
+                    && endpoint.Host == IPAddress.Loopback.ToString()),
+                "The advanced catalog profiles require the approved AICore cluster at https://127.0.0.1:9201.")
             .Validate(settings => !settings.Enabled || (settings.ClusterName is { } name && name.Length > AICoreClusterPrefix.Length
                 && name.StartsWith(AICoreClusterPrefix, StringComparison.Ordinal)
                 && settings.ClusterUuid is { Length: ClusterUuidLength } uuid
@@ -41,7 +49,7 @@ internal static class ElasticsearchRegistration
                 .RequestTimeout(TimeSpan.FromSeconds(settings.RequestTimeoutSeconds));
             if (settings.Enabled)
             {
-                var apiKey = ReadApiKey(provider.GetRequiredService<LocalDataPaths>());
+                var apiKey = ReadApiKey(provider.GetRequiredService<LocalDataPaths>(), settings.CatalogSeedProfile);
                 clientSettings.Authentication(new ApiKey(apiKey))
                     .ServerCertificateValidationCallback((_, certificate, _, errors) =>
                         ValidateCertificate(certificate, errors, settings.CertificateSha256));
@@ -60,22 +68,26 @@ internal static class ElasticsearchRegistration
         {
             var settings = provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value;
             var paths = provider.GetRequiredService<LocalDataPaths>();
-            return new SeedGenerator(provider.GetRequiredService<ElasticsearchClient>(), settings.Indices.ClothingProducts,
+            var seedIndex = SeedGenerator.IndexFor(settings.CatalogSeedProfile) ?? settings.Indices.ClothingProducts;
+            return new SeedGenerator(provider.GetRequiredService<ElasticsearchClient>(), seedIndex,
                 settings.ClusterName, settings.ClusterUuid, settings.Enabled, Path.Combine(paths.RootPath, "elasticsearch-seed.lock"),
-                provider.GetRequiredService<ILogger<SeedGenerator>>());
+                provider.GetRequiredService<ILogger<SeedGenerator>>(), settings.CatalogSeedProfile);
         });
         services.AddHostedService<SeedDataHostedService>();
     }
 
-    private static string ReadApiKey(LocalDataPaths paths)
+    private static string ReadApiKey(LocalDataPaths paths, CatalogSeedProfile profile)
     {
         LocalDataAccess.ValidateDirectory(paths.SecretsDirectory);
         LocalDataAccess.ValidateFile(paths.SecretsFile);
         using var secrets = new ConfigurationManager();
         secrets.AddJsonFile(paths.SecretsFile, optional: true, reloadOnChange: false);
-        var apiKey = secrets[ConfigurationPath.Combine(ElasticsearchOptions.SectionName, ApiKeySetting)];
+        var keyPath = profile is CatalogSeedProfile.Development or CatalogSeedProfile.Benchmark
+            ? ConfigurationPath.Combine(ElasticsearchOptions.SectionName, CatalogSeedKeysSetting, profile.ToString())
+            : ConfigurationPath.Combine(ElasticsearchOptions.SectionName, ApiKeySetting);
+        var apiKey = secrets[keyPath];
         return apiKey is { Length: > 0 } && apiKey.All(character => char.IsAsciiLetterOrDigit(character) || character is '+' or '/' or '=')
-            ? apiKey : throw new InvalidDataException("A valid local Elasticsearch API key is required.");
+            ? apiKey : throw new InvalidDataException("A valid local Elasticsearch API key is required for the selected catalog profile.");
     }
 
     private static bool ValidateCertificate(X509Certificate? certificate, SslPolicyErrors errors, string fingerprint)

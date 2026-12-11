@@ -1,61 +1,52 @@
 # Prompt Orchestration
 
-At startup the API binds each configured module to its own `ILLMClient`. It passes the resulting list of `IChatModule` instances to `PromptOrchestrator` in `AICore.Modules`. The orchestrator selects a module from this list, constructs a domain `ChatPrompt`, and awaits the module's result with the caller's cancellation token. [ServiceRegistration](../../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) · [PromptOrchestrator](../../Application/AICore.Modules/Orchestration/PromptOrchestrator.cs)
+The API binds each configured module to an `ILLMClient` at startup. `PromptOrchestrator` selects the module from the registered list and executes it through `IChatModule`. The hub supplies the correlation ID and connection-abort token. [Composition root](../../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) · [Orchestrator](../../Application/AICore.Modules/Orchestration/PromptOrchestrator.cs)
 
 ## Complete chat execution
 
 ```mermaid
 sequenceDiagram
-    participant UI as Console or Benchmark
-    participant API as REST and SignalR API
+    participant Client as REST and SignalR client
+    participant Hub as ChatHub
     participant Orchestrator as PromptOrchestrator
-    participant Module as ClothingSearchModule
-    participant LLM as ClothingExtraction and ILLMClient
-    participant Search as ClothingSearchPlugin
-    participant Business as BusinessLogic catalog rules
-    participant Elastic as Elasticsearch adapter
-    UI->>API: GET /api/modules/active
-    API-->>UI: ActiveModuleDto array
-    UI->>API: SignalR Chat with ChatRequestDto
-    API->>Orchestrator: ExecuteAsync with connection cancellation
-    Orchestrator->>Module: ExecuteAsync with ChatPrompt
-    Module->>LLM: Extract intent with system and user prompts
-    LLM-->>Module: Validated intent envelope or clarification
-    alt Product search
-        Module->>Search: Search with input and intent
-        Note over Search: Check evidence and explicit full catalog requests
-        Search->>Business: Reject duplicate or conflicting conditions
-        opt Filtered search without validation issues
-            Search->>Elastic: Read facets through the catalog port
-            Elastic-->>Search: Typed catalog values
-            Search->>Business: Resolve canonical catalog conditions
-        end
-        opt Search without validation issues
-            Search->>Elastic: Find matching products through the catalog port
-            Elastic-->>Search: Typed product hits
-        end
-        Search-->>Module: Extraction and products
-    else Conversation or clarification
-        Note over Module: Return localized help or clarification
+    participant Sessions as AICore.Sessions
+    participant Module as Clothing Search
+    participant Executor as LlmCallExecutor
+    participant Provider as ILLMClient
+    participant Catalog as Catalog rules and search port
+    Client->>Hub: Chat with ChatRequestDto
+    Hub->>Orchestrator: Request and correlation ID
+    opt Authenticated session request
+        Orchestrator->>Sessions: Admit turn or retrieve prior outcome
+    end
+    Orchestrator->>Module: ChatPrompt and optional SessionTurnContext
+    Module->>Executor: LlmRequestDto
+    opt Admitted session turn
+        Executor->>Sessions: Select history and reserve usage
+    end
+    Executor->>Provider: Effective model request
+    Provider-->>Executor: Text and optional usage
+    opt Admitted session turn
+        Executor->>Sessions: Settle model call
+    end
+    Executor-->>Module: Model output and supplied history
+    Note over Module: Parse and validate the intent envelope
+    opt Product-search intent
+        Module->>Catalog: Validate evidence and resolve catalog matches
+        Catalog-->>Module: Typed conditions, issues, and hits
     end
     Module-->>Orchestrator: ChatResponseDto
-    Orchestrator-->>API: ChatResponseDto
-    API-->>UI: Response with CorrelationId
+    opt Admitted session turn
+        Orchestrator->>Sessions: Persist terminal outcome
+    end
+    Orchestrator-->>Hub: Chat response
+    Hub-->>Client: Response and correlation ID
 ```
+
+The diagram follows a newly admitted request. A replay returns the recorded receipt, response, or pending state from admission. [Stateful chat contract](../api-reference.md#stateful-signalr-chat)
 
 ## Orchestrator execution
 
-```mermaid
-flowchart TD
-    Call["ChatHub starts correlation scope"] --> Valid{"Prompt present"}
-    Valid -->|No| Invalid["Return InvalidPrompt"]
-    Valid -->|Yes| Execute["PromptOrchestrator.ExecuteAsync"]
-    Execute --> Select{"Matching moduleId or sole module when omitted"}
-    Select -->|No| Rejected["Return InvalidModule"]
-    Select -->|Yes| Module["Build ChatPrompt and await the injected module"]
-    Module --> Result["ChatHub adds the same correlation ID"]
-```
+With one active module the caller can omit `moduleId`. With several active modules, select a configured ID for each invocation. Stateless chat passes the current prompt with a null session context. Stateful chat requires the scope credential and passes a typed turn context after admission. The model executor uses recent complete user and assistant pairs from the selected history within the context and budget limits, then forwards the typed request to the same configured adapter. [Connection settings](../configuration.md#active-module-and-model-connection) · [Local session lifecycle](../architecture.md#local-session-lifecycle)
 
-Each entry in `ActiveModules.Chat` specifies a module and its connection. Startup resolves these bindings once. With one active module the caller can omit `moduleId`. With several active modules the caller selects one by ID for each invocation, including successive calls on the same connection. [Connection settings](../configuration.md#active-module-and-model-connection) · [LLM factory](llm-providers.md#connection-resolution)
-
-On success the hub attaches a correlation ID. It maps invalid input, timeouts, and other failures to typed codes and propagates caller disconnect cancellation. The application returns localized text, formatted catalog results, or the `/extract` envelope in a single `ChatResponseDto`. [ChatHub](../../Presentation/AICore.API/Hubs/ChatHub.cs) · [SignalR contract](../api-reference.md#signalr-chat)
+Clothing Search loads the packaged Markdown on each call and adds its session instructions for a stateful turn. The module parses the returned text and renders help, clarification, product results, or the `/extract` envelope. Its response revision uses the effective prompt and includes the catalog revision when available. [Clothing Search](modules.md#clothing-search) · [ChatHub](../../Presentation/AICore.API/Hubs/ChatHub.cs) · [SignalR contract](../api-reference.md#signalr-chat)

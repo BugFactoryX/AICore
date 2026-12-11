@@ -4,4 +4,5 @@ internal sealed record OllamaChatRequest(string Model, OllamaChatMessage[] Messa
     OllamaChatOptions Options);
 
 internal sealed record OllamaChatOptions(double? Temperature,
-    [property: JsonPropertyName("num_predict")] int? NumPredict);
+    [property: JsonPropertyName("num_predict")] int? NumPredict,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonPropertyName("num_ctx")] int? NumContext);

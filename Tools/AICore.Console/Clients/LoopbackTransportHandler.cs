@@ -1,12 +1,12 @@
 namespace AICore.Console.Clients;
 
-internal sealed class LoopbackTransportHandler() : DelegatingHandler(new HttpClientHandler
+internal sealed class LoopbackTransportHandler(InteractiveSessionKey? sessionKey = null) : DelegatingHandler(new HttpClientHandler
 {
     AllowAutoRedirect = false,
     UseProxy = false
 })
 {
-    public static async ValueTask<WebSocket> ConnectWebSocketAsync(WebSocketConnectionContext context,
+    public static async ValueTask<WebSocket> ConnectWebSocketAsync(WebSocketConnectionContext context, string sessionKey,
         CancellationToken cancellationToken)
     {
         RequireLoopback(context.Uri);
@@ -14,6 +14,8 @@ internal sealed class LoopbackTransportHandler() : DelegatingHandler(new HttpCli
         var socket = new ClientWebSocket();
         try
         {
+            socket.Options.SetRequestHeader("Authorization", new AuthenticationHeaderValue("Bearer", sessionKey).ToString());
+            socket.Options.SetRequestHeader(ApiEndpoints.SessionScopeHeader, InteractiveSessionKey.Scope);
             await socket.ConnectAsync(context.Uri, invoker, cancellationToken);
             return socket;
         }
@@ -27,6 +29,12 @@ internal sealed class LoopbackTransportHandler() : DelegatingHandler(new HttpCli
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         RequireLoopback(request.RequestUri);
+        if (sessionKey is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sessionKey.Value);
+            request.Headers.Add(ApiEndpoints.SessionScopeHeader, InteractiveSessionKey.Scope);
+        }
+
         return base.SendAsync(request, cancellationToken);
     }
 

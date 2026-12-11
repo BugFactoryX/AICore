@@ -1,28 +1,45 @@
 namespace AICore.Elasticsearch.SeedGenerators;
 
 public sealed class SeedGenerator(ElasticsearchClient client, string clothingIndex, string clusterName, string clusterUuid,
-    bool enabled, string leasePath, ILogger<SeedGenerator> logger) : ISeedGenerator
+    bool enabled, string leasePath, ILogger<SeedGenerator> logger, CatalogSeedProfile profile) : ISeedGenerator
 {
     public const string ClothingIndexName = "iacore-clothing-products-v1";
-    private const string AnalyzedProductType = "text";
+    public const string DevelopmentIndexName = "iacore-clothing-products-v2";
+    public const string BenchmarkIndexName = "iacore-clothing-benchmark-v2";
     private const string IndexAlreadyExists = "resource_already_exists_exception";
     private const string DocumentAlreadyExists = "version_conflict_engine_exception";
     private const string NoPipeline = "_none";
+    private const int VerificationBatchSize = 100;
     private static readonly TimeSpan LeaseTimeout = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan PollDelay = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(10);
 
+    public SeedGenerator(ElasticsearchClient client, string clothingIndex, string clusterName, string clusterUuid,
+        bool enabled, string leasePath, ILogger<SeedGenerator> logger)
+        : this(client, clothingIndex, clusterName, clusterUuid, enabled, leasePath, logger, CatalogSeedProfile.Legacy)
+    {
+    }
+
+    public static string? IndexFor(CatalogSeedProfile seedProfile) => seedProfile switch
+    {
+        CatalogSeedProfile.Legacy => ClothingIndexName,
+        CatalogSeedProfile.Development => DevelopmentIndexName,
+        CatalogSeedProfile.Benchmark => BenchmarkIndexName,
+        CatalogSeedProfile.Disabled => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(seedProfile))
+    };
+
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!enabled)
+        if (!enabled || profile == CatalogSeedProfile.Disabled)
         {
             return;
         }
 
-        if (!string.Equals(clothingIndex, ClothingIndexName, StringComparison.Ordinal))
+        if (!string.Equals(clothingIndex, IndexFor(profile), StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("The startup seed requires the dedicated AICore clothing index.");
+            throw new InvalidOperationException("The startup seed index does not match the selected AICore catalog profile.");
         }
 
         try
@@ -32,27 +49,14 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
             await client.VerifyInstanceAsync(clusterName, clusterUuid, cancellationToken);
             logger.LogInformation("Verified AICore Elasticsearch cluster {ClusterName}. Seed generation started for {IndexName}.",
                 clusterName, clothingIndex);
-            await EnsureIndexAsync(cancellationToken);
-
-            var products = BuildSeedProducts();
-            var count = await CountAsync(cancellationToken);
-            var seeded = await CheckSeedProductsAsync(products, cancellationToken);
-            if (count > 0 || seeded)
+            if (profile == CatalogSeedProfile.Legacy)
             {
-                if (seeded && count < products.Count)
-                {
-                    count = await WaitForVisibleSeedAsync(products.Count, cancellationToken);
-                }
-
-                logger.LogInformation("Seed skipped for {IndexName} because it already contains {DocumentCount} documents.",
-                    clothingIndex, count);
-                return;
+                await SeedLegacyAsync(cancellationToken);
             }
-
-            await client.VerifyInstanceAsync(clusterName, clusterUuid, cancellationToken);
-            await CreateProductsAsync(products, cancellationToken);
-            var visible = await WaitForVisibleSeedAsync(products.Count, cancellationToken);
-            logger.LogInformation("The clothing catalog has {DocumentCount} searchable documents.", visible);
+            else
+            {
+                await SeedAdvancedAsync(cancellationToken);
+            }
         }
         catch (UnsupportedProductException)
         {
@@ -63,6 +67,119 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
         {
             cancellationToken.ThrowIfCancellationRequested();
             throw new TimeoutException("Elasticsearch seed generation exceeded the request timeout.");
+        }
+    }
+
+    private async Task SeedLegacyAsync(CancellationToken cancellationToken)
+    {
+        var index = await EnsureIndexAsync(ClothingIndexMapping.Legacy(), cancellationToken);
+        ClothingIndexMapping.ValidateLegacy(index.Properties);
+        var products = BuildSeedProducts();
+        var count = await CountAsync(cancellationToken);
+        var seeded = await CheckSeedProductsAsync(products, cancellationToken);
+        if (count > 0 || seeded)
+        {
+            if (seeded && count < products.Count)
+            {
+                count = await WaitForVisibleSeedAsync(products.Count, cancellationToken);
+            }
+
+            logger.LogInformation("Seed skipped for {IndexName} because it already contains {DocumentCount} documents.",
+                clothingIndex, count);
+            return;
+        }
+
+        await client.VerifyInstanceAsync(clusterName, clusterUuid, cancellationToken);
+        await CreateProductsAsync(products, product => product.ProductId, cancellationToken);
+        var visible = await WaitForVisibleSeedAsync(products.Count, cancellationToken);
+        logger.LogInformation("The clothing catalog has {DocumentCount} searchable documents.", visible);
+    }
+
+    private async Task SeedAdvancedAsync(CancellationToken cancellationToken)
+    {
+        var permissions = await client.Security.HasPrivilegesAsync(new HasPrivilegesRequest
+        {
+            Cluster = [ClusterPrivilege.Monitor],
+            Index =
+            [
+                new IndexPrivilegesCheck { Names = ClothingIndexName, Privileges = [IndexPrivilege.Read, IndexPrivilege.Monitor] },
+                new IndexPrivilegesCheck
+                {
+                    Names = clothingIndex,
+                    Privileges = [IndexPrivilege.CreateIndex, IndexPrivilege.CreateDoc, IndexPrivilege.Read,
+                        IndexPrivilege.ViewIndexMetadata, IndexPrivilege.Monitor]
+                }
+            ]
+        }, cancellationToken);
+        permissions.EnsureSuccess(cancellationToken);
+        if (!permissions.HasAllRequested)
+        {
+            throw new HttpRequestException("The Elasticsearch key lacks the rights for the selected catalog profile.", null, HttpStatusCode.Forbidden);
+        }
+
+        var catalog = AdvancedClothingSeed.Generate(profile, cancellationToken);
+        var expectedMapping = ClothingIndexMapping.Advanced(catalog);
+        var index = await EnsureIndexAsync(expectedMapping, cancellationToken);
+        using var expected = JsonDocument.Parse(client.RequestResponseSerializer.SerializeToString(expectedMapping));
+        using var actual = JsonDocument.Parse(client.RequestResponseSerializer.SerializeToString(index.Mapping));
+        if (string.IsNullOrEmpty(index.Uuid) || !JsonElement.DeepEquals(expected.RootElement, actual.RootElement))
+        {
+            throw new InvalidDataException("The concrete clothing index mapping or catalog metadata differs from the selected profile.");
+        }
+
+        var count = await CountAsync(cancellationToken);
+        await client.VerifyInstanceAsync(clusterName, clusterUuid, cancellationToken);
+        var revision = await client.ReadIndexRevisionAsync(clothingIndex, cancellationToken);
+        if (!string.Equals(index.Uuid, revision.IndexUuid, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("The concrete clothing index identity changed during seed verification.");
+        }
+
+        if (count == 0)
+        {
+            // Count is near-real-time. A pristine sequence also rules out unrefreshed writes.
+            if (revision.MaximumSequenceNumber != -1)
+            {
+                throw new InvalidDataException("The empty clothing index has previous writes. The index was preserved for review.");
+            }
+
+            await CreateProductsAsync(catalog.Products, product => product.ProductId, cancellationToken);
+            count = await WaitForVisibleSeedAsync(catalog.Products.Count, cancellationToken);
+            revision = await client.ReadIndexRevisionAsync(clothingIndex, cancellationToken);
+        }
+
+        if (count != catalog.Products.Count || revision.IndexUuid != index.Uuid)
+        {
+            throw new InvalidDataException("The clothing catalog has partial or unexpected data. The index was preserved for review.");
+        }
+
+        await VerifyAdvancedDocumentsAsync(catalog.Products, cancellationToken);
+        if (await client.ReadIndexRevisionAsync(clothingIndex, cancellationToken) != revision)
+        {
+            throw new InvalidDataException("The clothing catalog changed during revision verification.");
+        }
+
+        logger.LogInformation("Verified {Profile} clothing catalog {IndexName} with revision {CatalogRevision} and {DocumentCount} product families.",
+            profile, clothingIndex, catalog.Revision, count);
+    }
+
+    private async Task VerifyAdvancedDocumentsAsync(IReadOnlyList<ClothingProductFamily> products, CancellationToken cancellationToken)
+    {
+        foreach (var batch in products.Chunk(VerificationBatchSize))
+        {
+            var response = await client.MultiGetAsync<JsonElement>(new MultiGetRequest(clothingIndex)
+            {
+                Ids = batch.Select(product => product.ProductId).ToArray()
+            }, cancellationToken);
+            response.EnsureSuccess(cancellationToken);
+            if (response.Docs.Count != batch.Length || !response.Docs.Zip(batch).All(pair => pair.First.Match(
+                document => document is { Found: true, Source.ValueKind: JsonValueKind.Object }
+                    && document.Index == clothingIndex && document.Id == pair.Second.ProductId
+                    && AdvancedClothingSeed.Matches(pair.Second, document.Source),
+                _ => false)))
+            {
+                throw new InvalidDataException("The stored clothing documents differ from the expected catalog revision.");
+            }
         }
     }
 
@@ -155,13 +272,14 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
         }
     }
 
-    private async Task EnsureIndexAsync(CancellationToken cancellationToken)
+    private async Task<(TypeMapping Mapping, Properties Properties, string? Uuid)> EnsureIndexAsync(TypeMapping expectedMapping,
+        CancellationToken cancellationToken)
     {
         var exists = await client.Indices.ExistsAsync(clothingIndex, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (exists.ApiCallDetails?.HttpStatusCode == (int)HttpStatusCode.NotFound)
         {
-            await CreateIndexAsync(cancellationToken);
+            await CreateIndexAsync(expectedMapping, cancellationToken);
         }
         else
         {
@@ -171,7 +289,7 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
         var mapping = await client.Indices.GetAsync(new GetIndexRequest(clothingIndex), cancellationToken);
         mapping.EnsureSuccess(cancellationToken);
         if (mapping.Indices.Count != 1 || !mapping.Indices.TryGetValue(clothingIndex, out var index)
-            || index.Mappings is not { Dynamic: DynamicMapping.Strict, Properties: { } indexProperties })
+            || index.Mappings is not { Dynamic: DynamicMapping.Strict, Properties: { } indexProperties } indexMapping)
         {
             throw new HttpRequestException("The configured clothing index must be a concrete index with a strict mapping.");
         }
@@ -181,36 +299,15 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
             throw new HttpRequestException("The clothing seed requires an index without a final ingest pipeline.");
         }
 
-        foreach (var field in ClothingFields.Filterable.Append(ClothingFields.ProductId))
-        {
-            if (!indexProperties.TryGetProperty<KeywordProperty>(field, out var keyword)
-                || keyword.Index == false || keyword.Normalizer is not null || keyword.IgnoreAbove is < ClothingFields.MaxFacetValueLength
-                || (keyword.DocValues is { } docValues && !docValues.Match(enabled => enabled, _ => true))
-                || (field == ClothingFields.ProductType && keyword.Fields?.TryGetProperty<TextProperty>(AnalyzedProductType, out _) != true))
-            {
-                throw new HttpRequestException("The clothing index mapping does not support the catalog fields.");
-            }
-        }
+        return (indexMapping, indexProperties, settings.Index?.Uuid ?? settings.Uuid);
     }
 
-    private async Task CreateIndexAsync(CancellationToken cancellationToken)
+    private async Task CreateIndexAsync(TypeMapping mapping, CancellationToken cancellationToken)
     {
         await client.VerifyInstanceAsync(clusterName, clusterUuid, cancellationToken);
-        var properties = new Properties { { ClothingFields.ProductId, new KeywordProperty() } };
-        foreach (var field in ClothingFields.Filterable)
-        {
-            var property = new KeywordProperty();
-            if (field == ClothingFields.ProductType)
-            {
-                property.Fields = new Properties { { AnalyzedProductType, new TextProperty() } };
-            }
-
-            properties.Add(field, property);
-        }
-
         var created = await client.Indices.CreateAsync(new CreateIndexRequest(clothingIndex)
         {
-            Mappings = new TypeMapping { Dynamic = DynamicMapping.Strict, Properties = properties },
+            Mappings = mapping,
             Settings = new IndexSettings { NumberOfShards = 1, NumberOfReplicas = 0, FinalPipeline = NoPipeline }
         }, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
@@ -229,12 +326,13 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
         logger.LogInformation("Created Elasticsearch index {IndexName}.", clothingIndex);
     }
 
-    private async Task CreateProductsAsync(IReadOnlyList<ClothingProduct> products, CancellationToken cancellationToken)
+    private async Task CreateProductsAsync<TProduct>(IReadOnlyList<TProduct> products, Func<TProduct, string> productId,
+        CancellationToken cancellationToken)
     {
         var operations = new BulkOperationsCollection();
         foreach (var product in products)
         {
-            operations.Add(new BulkCreateOperation<ClothingProduct>(product) { Id = product.ProductId });
+            operations.Add(new BulkCreateOperation<TProduct>(product) { Id = productId(product) });
         }
 
         var bulk = await client.BulkAsync(new BulkRequest(clothingIndex)
@@ -248,7 +346,7 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
             bulk.EnsureSuccess(cancellationToken);
         }
 
-        if (bulk.Items is not { } items || !items.Select(item => item.Id).SequenceEqual(products.Select(product => product.ProductId))
+        if (bulk.Items is not { } items || !items.Select(item => item.Id).SequenceEqual(products.Select(productId))
             || items.Any(item => item.Index != clothingIndex || item is not ({ Status: (int)HttpStatusCode.Created, Error: null }
                 or { Status: (int)HttpStatusCode.Conflict, Error.Type: DocumentAlreadyExists })))
         {

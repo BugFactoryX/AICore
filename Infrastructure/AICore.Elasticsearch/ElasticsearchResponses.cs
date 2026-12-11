@@ -3,6 +3,7 @@ namespace AICore.Elasticsearch;
 internal static class ElasticsearchResponses
 {
     public const string UnsupportedProductMessage = "The configured search endpoint did not identify itself as Elasticsearch.";
+    private const string RevisionFields = "_shards,indices.*.uuid,indices.*.shards.*.routing.primary,indices.*.shards.*.seq_no";
     private static readonly JsonSerializerOptions WireOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
@@ -42,6 +43,27 @@ internal static class ElasticsearchResponses
         }
     }
 
+    public static async Task<ClothingCatalogRevisionDto> ReadIndexRevisionAsync(this ElasticsearchClient client, string indexName,
+        CancellationToken cancellationToken)
+    {
+        var result = await client.ReadWireAsync<CatalogStats>(
+            $"/{indexName}/_stats/docs?level=shards&filter_path={RevisionFields}", cancellationToken);
+        if (result.Shards is not { Total: > 0, Failed: 0 } shards || shards.Successful != shards.Total
+            || result.Indices is not { Count: 1 } indices || !indices.TryGetValue(indexName, out var index)
+            || index.Uuid is not { Length: > 0 } uuid || index.Shards is not { Count: 1 } primaryShard)
+        {
+            throw new HttpRequestException("Elasticsearch did not confirm the concrete AICore clothing index.");
+        }
+
+        var primary = primaryShard.Values.Single().Where(shard => shard.Routing?.Primary == true).Take(2).ToArray();
+        if (primary is not [{ SeqNo: { MaxSeqNo: >= -1 } sequence }] || sequence.GlobalCheckpoint != sequence.MaxSeqNo)
+        {
+            throw new HttpRequestException("Elasticsearch did not return a stable clothing catalog revision.");
+        }
+
+        return new ClothingCatalogRevisionDto(uuid, sequence.MaxSeqNo.Value);
+    }
+
     public static void EnsureSuccess(this ElasticsearchResponse response, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -64,4 +86,12 @@ internal static class ElasticsearchResponses
         HttpStatusCode? status = details?.HttpStatusCode is { } code ? (HttpStatusCode)code : null;
         return new HttpRequestException("Elasticsearch request failed.", null, status);
     }
+
+    private sealed record CatalogStats([property: JsonPropertyName("_shards")] RevisionShards? Shards,
+        Dictionary<string, CatalogIndex>? Indices);
+    private sealed record RevisionShards(int? Total, int? Successful, int? Failed);
+    private sealed record CatalogIndex(string? Uuid, Dictionary<string, CatalogShard[]>? Shards);
+    private sealed record CatalogShard(ShardRouting? Routing, ShardSequence? SeqNo);
+    private sealed record ShardRouting(bool? Primary);
+    private sealed record ShardSequence(long? MaxSeqNo, long? GlobalCheckpoint);
 }

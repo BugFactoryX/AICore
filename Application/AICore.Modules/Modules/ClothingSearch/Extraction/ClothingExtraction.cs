@@ -1,6 +1,6 @@
 namespace AICore.Modules.Modules.ClothingSearch.Extraction;
 
-public sealed class ClothingExtraction(ILLMClient llmClient, ILogger<ClothingExtraction> logger)
+public sealed class ClothingExtraction(ILLMClient llmClient, LlmCallExecutor executor, ILogger<ClothingExtraction> logger)
 {
     internal const string Command = "/extract ";
     private const int MaxConditions = 20;
@@ -28,15 +28,16 @@ public sealed class ClothingExtraction(ILLMClient llmClient, ILogger<ClothingExt
         return prompt;
     }
 
-    internal async Task<ClothingIntentResult> ExtractAsync(string input, string prompt, CancellationToken cancellationToken)
+    internal async Task<ClothingExtractionResult> ExtractAsync(string input, string prompt, SessionTurnContext? context,
+        CancellationToken cancellationToken)
     {
         logger.LogDebug("Requesting clothing intent and conditions.");
-        var response = await llmClient.ChatAsync(new LlmRequestDto(input, prompt), cancellationToken);
+        var execution = await executor.ExecuteAsync(llmClient, new LlmRequestDto(input, prompt), context, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var result = ReadResult(response.Text);
+        var result = ReadResult(execution.Response.Text);
         logger.LogInformation("Clothing intent {Intent} with {ConditionCount} conditions and issue {IssueCode}.",
             result.Intent, result.Conditions.Length, result.Issue);
-        return result;
+        return new ClothingExtractionResult(result, execution.History, execution.MaxOutputTokens, execution.ContextWindowTokens);
     }
 
     private static ClothingIntentResult ReadResult(string response)
@@ -66,3 +67,5 @@ public sealed class ClothingExtraction(ILLMClient llmClient, ILogger<ClothingExt
         }
     }
 }
+
+internal sealed record ClothingExtractionResult(ClothingIntentResult Intent, LlmMessageDto[] History, int? MaxOutputTokens, int? ContextWindowTokens);

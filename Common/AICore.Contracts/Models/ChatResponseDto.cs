@@ -9,4 +9,7 @@ public sealed record ChatResponseDto(string Text)
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ChatRuntimeRevisionDto? RuntimeRevision { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ChatTurnReceiptDto? Turn { get; init; }
 }

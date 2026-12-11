@@ -111,6 +111,8 @@ internal static class ApiStartup
         var address = app.Services.GetRequiredService<IOptionsMonitor<ApiOptions>>().CurrentValue.BaseUrl;
         app.UseHttpLogging();
         app.UseWebSockets(new WebSocketOptions { AllowedOrigins = { address.GetLeftPart(UriPartial.Authority) } });
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.MapOpenApi();
         app.MapControllers();
         app.MapHub<ChatHub>(ApiEndpoints.ChatHub);

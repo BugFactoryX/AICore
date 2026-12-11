@@ -35,4 +35,18 @@ public sealed class LocalDataPaths
     public string SecretsFile { get; }
     public string ChatGptDirectory { get; }
     public string BenchmarkDirectory { get; }
+
+    public string GetSessionDatabaseFile(SessionDataScope scope) => scope switch
+    {
+        SessionDataScope.Interactive => Path.Combine(RootPath, "Sessions", "aicore-sessions.sqlite3"),
+        SessionDataScope.Benchmark => Path.Combine(BenchmarkDirectory, "Sessions", "aicore-benchmark-sessions.sqlite3"),
+        _ => throw new ArgumentOutOfRangeException(nameof(scope))
+    };
+
+    public string GetSessionClientKeyFile(SessionDataScope scope) => scope switch
+    {
+        SessionDataScope.Interactive => Path.Combine(SecretsDirectory, "session-client.key"),
+        SessionDataScope.Benchmark => Path.Combine(SecretsDirectory, "benchmark-session-client.key"),
+        _ => throw new ArgumentOutOfRangeException(nameof(scope))
+    };
 }

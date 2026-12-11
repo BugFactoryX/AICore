@@ -1,6 +1,6 @@
 namespace AICore.Console.Chat;
 
-internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
+internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module, ChatSession session)
 {
     private const int NarrowWidth = 64;
     private const int CompactHeight = 19;
@@ -27,9 +27,14 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
     private int visibleLines = 1;
     private int transcriptWidth;
     private int renderedTurns;
+    private int historyChoice;
+    private Guid? prependAnchor;
+    private int prependOffset;
 
     public ChatView View { get; private set; }
     public (int Width, int Height) Size => (Math.Max(1, terminal.Profile.Width), Math.Max(1, terminal.Profile.Height));
+    public bool AtTop => firstLine == 0 || (firstLine is null && transcript.Count <= visibleLines);
+    public Guid HighlightedHistoryId => session.Detail.Histories[historyChoice].HistoryId;
 
     internal static string Clean(string text, bool singleLine = false)
     {
@@ -58,22 +63,68 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
         View = view;
         firstLine = view == ChatView.Conversation ? null : 0;
         scrollBy = 0;
+        if (view == ChatView.History)
+        {
+            historyChoice = Math.Max(0, Array.FindIndex(session.Detail.Histories, item => item.HistoryId == session.History.HistoryId));
+        }
     }
 
-    public void ClearConversation()
+    public void LoadTranscript(bool resetDraft = false, bool preserveScroll = false)
     {
+        if (preserveScroll && firstLine is { } line && turnStarts.Count > 0)
+        {
+            var index = Math.Max(0, turnStarts.FindLastIndex(start => start <= line));
+            prependAnchor = turns[index].RequestId;
+            prependOffset = line - turnStarts[index];
+        }
+
         turns.Clear();
         transcript.Clear();
         turnStarts.Clear();
         renderedTurns = 0;
-        draft = string.Empty;
-        caret = 0;
-        highSurrogate = null;
-        noticeKey = LocalizationKeys.ChatCleared;
-        Show(ChatView.Conversation);
+        pending = null;
+        foreach (var group in session.Entries.GroupBy(entry => entry.RequestId))
+        {
+            var user = group.FirstOrDefault(entry => entry.Role == HistoryEntryRole.User);
+            var assistant = group.FirstOrDefault(entry => entry.Role == HistoryEntryRole.Assistant);
+            var latest = session.LatestTurn?.Receipt.RequestId == group.Key ? session.LatestTurn : null;
+            var response = latest?.Response ?? (assistant is null ? null : new ChatResponseDto(assistant.Content));
+            turns.Add(new ChatTurn(user is null ? null : Clean(user.Content), (user ?? group.First()).CreatedAtUtc.ToLocalTime(), stored: true)
+            {
+                RequestId = group.Key,
+                Response = response,
+                FinishedAt = (assistant?.CreatedAtUtc ?? latest?.Receipt.FinishedAtUtc)?.ToLocalTime()
+            });
+        }
+
+        firstLine = null;
+        if (!preserveScroll)
+        {
+            scrollBy = 0;
+        }
+        if (resetDraft)
+        {
+            draft = string.Empty;
+            caret = 0;
+            highSurrogate = null;
+            noticeKey = null;
+        }
+
+        historyChoice = Math.Max(0, Array.FindIndex(session.Detail.Histories, item => item.HistoryId == session.History.HistoryId));
     }
 
-    public void Warn(string messageKey) => noticeKey = messageKey;
+    public void Warn(string? messageKey) => noticeKey = messageKey;
+
+    public bool MoveHistoryChoice(ConsoleKey key)
+    {
+        if (View != ChatView.History || key is not (ConsoleKey.UpArrow or ConsoleKey.DownArrow))
+        {
+            return false;
+        }
+
+        historyChoice = Math.Clamp(historyChoice + (key == ConsoleKey.UpArrow ? -1 : 1), 0, session.Detail.Histories.Length - 1);
+        return true;
+    }
 
     public string TakeDraft()
     {
@@ -277,7 +328,26 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
             _ => null
         };
         var caption = title is null ? "AICORE / AI CHAT" : $"AICORE / AI CHAT · {Messages.Get(title)}";
-        return Card(caption, new Rows(status, details), width, height);
+        var summary = session.Detail.Session;
+        var titleLine = Clean($"{summary.Title} · {ChatMetrics.SessionState(summary.Status)} · {summary.UpdatedAtUtc.ToLocalTime():g}",
+            singleLine: true);
+        var headerRows = new List<IRenderable> { status, details, Clip(titleLine, contentWidth, Color.Aqua) };
+        if (View == ChatView.History && height >= 9)
+        {
+            var choices = session.Detail.Histories;
+            var shown = Math.Min(choices.Length, height >= CompactHeight ? 4 : 2);
+            var start = Math.Clamp(historyChoice - shown + 1, 0, choices.Length - shown);
+            for (var index = start; index < start + shown; index++)
+            {
+                var item = choices[index];
+                var marker = item.HistoryId == session.History.HistoryId ? "●" : "○";
+                var route = item.LastRoute is { } model ? $"{model.ModuleId} / {model.Provider} / {model.ModelId}" : Messages.Get(LocalizationKeys.ChatUnknown);
+                var line = $"{(index == historyChoice ? ">" : " ")} {marker} {ChatMetrics.DescribeHistory(item)} · {route} · {item.HistoryId:D}";
+                headerRows.Add(Clip(Clean(line, singleLine: true), contentWidth, index == historyChoice ? Color.Aqua : Muted));
+            }
+        }
+
+        return Card(caption, new Rows(headerRows), width, height);
     }
 
     private IRenderable Footer(int width, int height)
@@ -288,15 +358,18 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
             return ActionBar(height < 8 ? $"{Progress(turn)} · {label}" : label, width);
         }
 
+        var notice = noticeKey is { } key
+            ? Clip(Messages.Get(key), width, Color.Yellow)
+            : null;
         if (View != ChatView.Conversation)
         {
-            return ActionBar(Messages.Get(LocalizationKeys.ChatBackControls), width);
+            var navigation = ActionBar(Messages.Get(View == ChatView.History ? LocalizationKeys.HistoryControls : LocalizationKeys.ChatBackControls), width);
+            return notice is not null && height >= 6 ? new Rows(notice, navigation) : navigation;
         }
 
-        var composer = DraftLine(Math.Max(1, width - (IsCompact(width, height) ? 0 : PanelInsets)));
-        var notice = noticeKey is { } key
-            ? Clip(Messages.Get(key), width, key == LocalizationKeys.ChatCleared ? Muted : Color.Yellow)
-            : null;
+        var archived = session.Detail.Session.Status == SessionStatus.Archived;
+        var composerWidth = Math.Max(1, width - (IsCompact(width, height) ? 0 : PanelInsets));
+        var composer = archived ? Clip(Messages.Get(LocalizationKeys.SessionReadOnly), composerWidth, Muted) : DraftLine(composerWidth);
         if (height < 7)
         {
             return notice is not null && height >= 3 ? new Rows(notice, composer) : composer;
@@ -384,6 +457,17 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
             var end = anchorTurn + 1 < turnStarts.Count ? turnStarts[anchorTurn + 1] : transcript.Count;
             firstLine = start + Math.Min(anchorOffset, Math.Max(0, end - start - 1));
         }
+
+        if (prependAnchor is { } requestId)
+        {
+            var index = turns.FindIndex(turn => turn.RequestId == requestId);
+            if (index >= 0 && index < turnStarts.Count)
+            {
+                firstLine = turnStarts[index] + prependOffset;
+            }
+
+            prependAnchor = null;
+        }
     }
 
     private int DraftBoundaryAtOrAfter(int position) =>
@@ -392,7 +476,7 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
     private IRenderable Turn(ChatTurn turn, int width, bool showProgress = true)
     {
         var user = $"{Messages.Get(LocalizationKeys.ChatYou)} · {turn.SentAt:HH:mm:ss}";
-        var question = Bubble(user, turn.Prompt, UserBorder, width, user: true);
+        var question = turn.Prompt is { } prompt ? Bubble(user, prompt, UserBorder, width, user: true) : Text.Empty;
         if (turn == pending)
         {
             return showProgress
@@ -400,10 +484,22 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
                 : question;
         }
 
+        if (turn.Stored && turn.Response is null)
+        {
+            return question;
+        }
+
         var (message, color, status) = Outcome(turn);
-        var heading = $"AI · {turn.SentAt.Add(turn.Timer.Elapsed):HH:mm:ss}";
+        var answerAt = turn.FinishedAt ?? turn.SentAt.Add(turn.Timer.Elapsed);
+        var heading = $"AI · {answerAt:HH:mm:ss}";
         var answer = Bubble(heading, message, color, width);
-        var rows = new List<IRenderable> { question, answer };
+        var rows = new List<IRenderable>();
+        if (turn.Prompt is not null)
+        {
+            rows.Add(question);
+        }
+
+        rows.Add(answer);
         if (turn.Response?.ErrorCode is { } code)
         {
             rows.Add(Plain(Messages.Get(LocalizationKeys.ChatErrorCode, code), color));
@@ -413,7 +509,8 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
             }
         }
 
-        rows.Add(Clip($"{Elapsed(turn)}  ·  {status}  ·  F3", width, color));
+        var elapsed = turn.Stored ? status : $"{Elapsed(turn)}  ·  {status}";
+        rows.Add(Clip($"{elapsed}  ·  F3", width, color));
         return new Rows(rows);
     }
 
@@ -451,6 +548,11 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
                 ChatErrorCode.InvalidProviderResponse => LocalizationKeys.ChatInvalidProviderResponse,
                 ChatErrorCode.NetworkError => LocalizationKeys.ChatNetworkError,
                 ChatErrorCode.Refusal => LocalizationKeys.ChatRefusal,
+                ChatErrorCode.SessionBudgetExceeded => LocalizationKeys.ChatBudgetReached,
+                ChatErrorCode.ContextLimitExceeded => LocalizationKeys.ChatContextExceeded,
+                ChatErrorCode.SessionModelUnavailable => LocalizationKeys.ChatSessionModelUnavailable,
+                ChatErrorCode.SessionTurnPending => LocalizationKeys.SessionRecoveryPending,
+                ChatErrorCode.SessionTurnInterrupted => LocalizationKeys.SessionInterrupted,
                 _ => LocalizationKeys.ChatBackendError
             };
             var warning = code is ChatErrorCode.InvalidPrompt or ChatErrorCode.InvalidModule;
@@ -475,43 +577,38 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
             return Plain(Messages.Get(LocalizationKeys.ChatHelpText), Muted);
         }
 
-        if (turns.Count == 0)
-        {
-            return Plain(Messages.Get(LocalizationKeys.ChatEmpty), Muted);
-        }
-
         if (View == ChatView.Summary)
         {
-            var answered = turns.Count(turn => turn.Response is { ErrorCode: null });
-            var cancelled = turns.Count(turn => turn.Status == ChatTurnStatus.Cancelled);
-            var failed = turns.Count - answered - cancelled;
-            var meanSeconds = turns.Average(turn => turn.Timer.Elapsed.TotalSeconds);
-            return new Rows(Plain(Messages.Get(LocalizationKeys.ChatSummaryCounts, turns.Count, answered, failed, cancelled), Muted),
-                Plain(Messages.Get(LocalizationKeys.ChatMeanElapsed, meanSeconds), Muted));
+            return new Rows(ChatMetrics.Usage(Messages.Get(LocalizationKeys.ChatUsageSession), session.SessionUsage, branch: false)
+                .Concat(["", .. ChatMetrics.Usage(Messages.Get(LocalizationKeys.ChatUsageHistory), session.HistoryUsage, branch: true)])
+                .Select(line => Plain(line, Muted)));
         }
 
-        var latest = turns[^1];
-        var (message, color, status) = Outcome(latest);
+        var latest = session.LatestTurn;
+        var route = latest?.Receipt.Route ?? session.History.LastRoute;
+        var unknown = Messages.Get(LocalizationKeys.ChatUnknown);
         var lines = new List<IRenderable>
         {
-            Plain($"{latest.SentAt:HH:mm:ss} · {Elapsed(latest)} · {status}", color),
-            Plain(Messages.Get(LocalizationKeys.ActiveModule, Clean(module.ModuleId, singleLine: true)), Muted),
-            Plain(Messages.Get(LocalizationKeys.Provider, Clean(module.Provider, singleLine: true)), Muted),
-            Plain(Messages.Get(LocalizationKeys.Model, Clean(module.ModelId, singleLine: true)), Muted)
+            Plain($"{ChatMetrics.DescribeHistory(session.History)} · {session.History.HistoryId:D}", Color.Aqua),
+            Plain(Clean(Messages.Get(LocalizationKeys.ActiveModule, route?.ModuleId ?? unknown), singleLine: true), Muted),
+            Plain(Clean(Messages.Get(LocalizationKeys.Provider, route?.Provider ?? unknown), singleLine: true), Muted),
+            Plain(Clean(Messages.Get(LocalizationKeys.Model, route?.ModelId ?? unknown), singleLine: true), Muted)
         };
-        if (latest.Response?.ErrorCode is { } code)
+        var advertised = module.RuntimeRevision;
+        if (route is not null && (advertised is null || route.ModuleId != advertised.ModuleId || route.ConnectionId != advertised.ConnectionId
+            || route.Provider != advertised.Provider || route.ModelId != advertised.ModelId))
         {
-            lines.Add(Plain(Messages.Get(LocalizationKeys.ChatErrorCode, code), color));
+            advertised = null;
+        }
+        lines.AddRange(ChatMetrics.Context(latest, advertised).Select(line => Plain(line, Muted)));
+        if (latest?.Response?.ErrorCode is { } code)
+        {
+            lines.Add(Plain(Messages.Get(LocalizationKeys.ChatErrorCode, code), Color.Yellow));
         }
 
-        if (latest.Response?.CorrelationId is { } correlationId)
+        if (latest?.Response?.CorrelationId is { } correlationId)
         {
             lines.Add(Plain(Messages.Get(LocalizationKeys.ChatCorrelationId, correlationId), Muted));
-        }
-
-        if (latest.Response is not { ErrorCode: null })
-        {
-            lines.Add(Plain(message, color));
         }
 
         return new Rows(lines);
@@ -603,11 +700,14 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module)
     private static Segment[][] RenderLines(IRenderable content, RenderOptions options, int width) =>
         Segment.SplitLines(content.Render(options, width)).Select(line => line.ToArray()).ToArray();
 
-    private sealed class ChatTurn(string prompt, DateTimeOffset sentAt)
+    private sealed class ChatTurn(string? prompt, DateTimeOffset sentAt, bool stored = false)
     {
-        public string Prompt { get; } = prompt;
+        public string? Prompt { get; } = prompt;
         public DateTimeOffset SentAt { get; } = sentAt;
-        public Stopwatch Timer { get; } = Stopwatch.StartNew();
+        public Stopwatch Timer { get; } = stored ? new Stopwatch() : Stopwatch.StartNew();
+        public bool Stored { get; } = stored;
+        public Guid? RequestId { get; init; }
+        public DateTimeOffset? FinishedAt { get; init; }
         public ChatTurnStatus Status { get; set; }
         public ChatResponseDto? Response { get; set; }
     }

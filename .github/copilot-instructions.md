@@ -1,3 +1,3 @@
 # AICore Copilot instructions
 
-Read and apply the [root AGENTS.md](../AGENTS.md). Follow its task routing to the applicable engineering rules and directory instructions during implementation and review.
+Start with [AGENTS.md](../AGENTS.md). Follow its [task routing](../AGENTS.md#task-routing) for every affected path during implementation and review.

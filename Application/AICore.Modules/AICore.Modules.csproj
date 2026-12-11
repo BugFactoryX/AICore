@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../AICore.BusinessLogic/AICore.BusinessLogic.csproj" />
     <ProjectReference Include="../../Common/AICore.Contracts/AICore.Contracts.csproj" />
+    <ProjectReference Include="../../Common/AICore.Sessions/AICore.Sessions.csproj" />
     <ProjectReference Include="../../Domain/AICore.Domain/AICore.Domain.csproj" />
     <None Update="Modules/**/Prompts/*.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />

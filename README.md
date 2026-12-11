@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-AICore is a .NET platform for building and evaluating AI workflows. Its 12-project Clean Architecture separates task-specific modules from model providers, search adapters, and client tools. The included Clothing Search module turns natural-language requests into validated product queries.
+AICore is a .NET platform for building and evaluating AI workflows. The solution contains 14 projects, including `AICore.Tests`. Its Clean Architecture separates task-specific modules from model providers, persistence adapters, and client tools. The included Clothing Search module turns natural-language requests into validated product queries.
 
 [Ollama Quick Start](#quick-start) · [OpenAI – ChatGPT OAuth Quick Start](#chatgpt-oauth-quick-start) · [Isolated Windows runtime and Visual Studio](docs/getting-started.md#run-with-the-isolated-windows-runtime)
 
@@ -43,12 +43,7 @@ flowchart LR
 
 ## AI Execution Flow
 
-1. Clients discover active modules and their models with `GET /api/modules/active`. They invoke `Chat` at `/hubs/chat` with a prompt and specify the module ID when multiple modules are active.
-2. The hub calls `PromptOrchestrator` in `AICore.Modules`. The orchestrator constructs a domain `ChatPrompt` and directly invokes one of the modules bound to its LLM client during API startup.
-3. Clothing Search obtains the intent and conditions in one model call. For product searches, its plugin uses the BusinessLogic catalog rules and performs the Elasticsearch lookup through the catalog port.
-4. The hub returns one typed response with a correlation ID. Chat can return a conversation reply, a localized clarification, or formatted catalog hits. `/extract <request>` returns a versioned JSON result in the same response, with conditions, validation issues, and matched product IDs.
-
-[API reference](docs/api-reference.md) · [Chat execution](docs/ai/orchestration.md) · [Clothing Search](docs/ai/modules.md#clothing-search)
+Clients discover active modules over REST and send a prompt with SignalR. Clothing Search extracts intent in one model call, validates typed conditions against the catalog, and formats the result. The same chat invocation supports a versioned `/extract` response and authenticated conversation sessions. [Chat execution](docs/ai/orchestration.md) · [Clothing Search](docs/ai/modules.md#clothing-search) · [API reference](docs/api-reference.md)
 
 ## LLM Providers & Authentication
 
@@ -124,7 +119,7 @@ Use your ChatGPT account without an API key. Open PowerShell in the checkout dir
    dotnet run --project ".\Tools\AICore.Console\AICore.Console.csproj" -c Release --no-build
    ```
 
-   Confirm that the Console shows **Provider** `OpenAI` and **Model** set to your selected ID. Select **Chat** (**Beszélgetés** in Hungarian) and send the following prompt. With the seeded demo catalog, the expected match is `DEMO-01`.
+   Confirm that the Console shows **Provider** `OpenAI` and **Model** set to your selected ID. Enable the interactive scope and select **New conversation** (**Új beszélgetés** in Hungarian) to send the following prompt. With the seeded demo catalog, the expected match is `DEMO-01`. [Session setup](docs/configuration.md#session-storage-and-access)
 
    ```text
    Fekete férfi Nike pólót keresek XL méretben.
@@ -155,33 +150,27 @@ Starting or resuming a benchmark requires approval and may send fixture prompts 
 
 ### Benchmark-driven prompt optimization
 
-```mermaid
-flowchart LR
-    Profile["Choose a profile"] --> Baseline["Run an approved baseline"]
-    Baseline --> Failures["Inspect failed cases and field differences"]
-    Failures --> Prompt["Edit and verify the system prompt"]
-    Prompt --> Candidate["Run a candidate with a new run ID"]
-    Candidate --> Compare["Compare results and record the decision"]
-```
-
-Keep the profile, catalog, evaluator, application behavior, and expected results fixed. Record any measurement conditions you cannot verify. [MCP usage rules](docs/engineering-guidelines.md#mcp-usage)
+Use the approved profile and compare saved baseline and candidate runs with matching measurement conditions. [Prompt and extraction evidence](docs/engineering-guidelines.md#mcp-usage) · [Comparison](docs/benchmarking.md#read-and-compare-results)
 
 ## AI Engineering Governance
 
-Engineering Governance V2 defines architectural boundaries, credential handling, and verification for AI-assisted changes. The root `AGENTS.md` is the repository-wide entry point and routes tasks to the applicable sections of the canonical Engineering Guidelines. The GitHub Copilot adapter points to the same entry point. [AGENTS.md](AGENTS.md) · [Task routing](AGENTS.md#task-routing) · [Engineering Guidelines](docs/engineering-guidelines.md) · [Copilot instructions](.github/copilot-instructions.md)
+Start with the root `AGENTS.md` and the instructions for affected directories. The Engineering Guidelines define the shared workflow, Qwen rules, search approval gate, and verification. Claude Code and GitHub Copilot use the same instruction chain. [Task routing](AGENTS.md#task-routing) · [Engineering Guidelines](docs/engineering-guidelines.md) · [Claude Code](CLAUDE.md) · [Copilot](.github/copilot-instructions.md)
 
 ## Repository Structure
 
 ```text
 Application/     AICore.BusinessLogic, AICore.Modules
-Common/          AICore.Configurations, AICore.Contracts, AICore.Localization
+Common/          AICore.Configurations, AICore.Contracts, AICore.Localization, AICore.Sessions
 Domain/          AICore.Domain
 Infrastructure/  AICore.Elasticsearch, AICore.LLMClients
 Presentation/    AICore.API
+Tests/           AICore.Tests
 Tools/           AICore.Benchmark, AICore.Console, AICore.MCP
 docs/            Architecture, setup, and engineering guides
 AICore.sln       Solution entry point
 ```
+
+The Console creates and resumes authenticated conversations stored in SQLite. Enable the API's interactive session scope and provision its local key before opening chat. The Console menu manages saved conversations and the Workbench displays complete histories, model context, token usage, and local cost limits. [Console controls](docs/getting-started.md#use-the-console-chat) · [Session setup](docs/configuration.md#session-storage-and-access) · [Session tests](docs/getting-started.md#verify-session-storage-and-rest)
 
 ## Quick Start
 
@@ -215,13 +204,13 @@ AICore.sln       Solution entry point
    dotnet run --project Tools/AICore.Console -c Release --no-build
    ```
 
-   The API listens at `http://127.0.0.1:5000` with the supplied address. In the Console, select **Chat** (**Beszélgetés** in Hungarian) and try `Fekete férfi Nike pólót keresek XL méretben.`
+   The API listens at `http://127.0.0.1:5000` with the supplied address. Enable the interactive scope before selecting **New conversation** (**Új beszélgetés** in Hungarian). Try `Fekete férfi Nike pólót keresek XL méretben.` with a model connection available for generation. [Session setup](docs/configuration.md#session-storage-and-access)
 
 ## Configuration
 
 | File | Responsibility |
 | --- | --- |
-| [appsettings.json](Common/AICore.Configurations/Configurations/appsettings.json) | Loopback API address, culture, and local Elasticsearch settings |
+| [appsettings.json](Common/AICore.Configurations/Configurations/appsettings.json) | Loopback API address, culture, local Elasticsearch settings, and session settings |
 | [active-modules.json](Common/AICore.Configurations/Configurations/active-modules.json) | Active chat modules and their connection IDs |
 | [llm-connections.json](Common/AICore.Configurations/Configurations/llm-connections.json) | Provider, endpoint, model, authentication, and generation settings |
 | [Benchmark profiles](Tools/AICore.Benchmark/Benchmarks/Profiles/) | Dataset selection, repetitions, parallelism, and time limits |
@@ -237,7 +226,6 @@ Rebuild after editing source settings so they are copied to the output. API keys
 
 ## Current Limitations
 
-- The solution has no test project. Build and targeted external regression probes provide separate verification results.
-- The API binds to loopback without client authentication. The repository ships Clothing Search. Chat returns a single response per invocation. [API reference](docs/api-reference.md)
+- The API binds to loopback. Session REST endpoints and stateful chat require scope authentication. Stateless chat returns a single response per invocation. [API reference](docs/api-reference.md)
 - ChatGPT OAuth depends on account eligibility, model availability, and provider usage limits. [OpenAI preview limits](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
 - Benchmarks measure the complete API path. Provider-only latency, token counts, and time to first token are unavailable. Partial runs can resume when their recorded runtime and evaluator revisions match. Legacy partial runs remain readable. [Metrics](docs/benchmarking.md#read-and-compare-results) · [Resume behavior](docs/benchmarking.md#storage-and-resume)

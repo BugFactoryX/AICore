@@ -1,62 +1,56 @@
 # AICore agent instructions
 
-AICore orchestrates task-specific AI modules through a shared ASP.NET Core API. Keep dependencies inward, business decisions in Domain or Application, provider details in Infrastructure, and communication across layers on typed contracts. The API composition root wires the adapters. Use the [project map](docs/architecture.md#project-dependencies), [configuration inventory](docs/configuration.md#file-locations), and [README](README.md) to locate owners and commands.
+AICore runs task-specific AI modules through an ASP.NET Core API. Dependencies point inward. Domain, Application, and Sessions own business decisions. Infrastructure owns provider details. The API composition root wires adapters through typed contracts. [Project map](docs/architecture.md#project-dependencies) · [Configuration](docs/configuration.md#file-locations) · [Build and setup](README.md#quick-start)
 
 ## Rule precedence
 
-Apply the following order within the repository, subject to the permissions and instructions of the execution environment.
-
-1. Technically enforced constraints, including permissions and implemented checks.
+1. Execution environment permissions and implemented checks.
 2. Repository [HARD rules](#hard-rules) and [STOP_REQUIRED](#stop_required).
 3. Approved architecture, dependency boundaries, and public contracts.
-4. Mandatory engineering rules in the [Engineering Guidelines](docs/engineering-guidelines.md).
-5. Applicable local module or directory instructions.
-6. Task-specific requirements within the authorized scope.
-7. Nonbinding development preferences.
+4. Mandatory Engineering Guidelines.
+5. Applicable directory instructions.
+6. Task requirements within the authorized scope.
+7. Nonbinding preferences.
 
-Apply compatible requirements together. Follow applicable directory instructions. Local instructions and task requirements can add constraints. An exception requires the authorization specified by the governing rule. Use [STOP_REQUIRED](#stop_required) for unresolved conflicts.
+Apply compatible rules together. Use the governing rule's approval process for exceptions.
 
 ## Task routing
 
-Read this file first. Before changing or reviewing anything, identify the affected components, read the applicable sections below, and follow references that apply to the change. Apply [GOV] and the [verification requirements][verification] throughout. Include cross-cutting architecture, security, and contract rules whenever the task affects those boundaries. A task may need multiple rows.
+Identify affected paths and read applicable `AGENTS.md` files from the root to each path. Use [GOV] to select LIGHT, STANDARD, or STRICT by impact. Apply [verification] to the whole change and load the relevant rules below.
 
 | Task | Required reading |
 | --- | --- |
 | C# implementation | [METHOD], [TYPE], [USING], [NULL], [ASYNC], [COLL] |
-| Architecture | [ARCH], [STRUCT], [DTO], [MAP], [REF] |
+| Architecture, contracts, or structure | [ARCH], [STRUCT], [DTO], [MAP], [REF] |
 | Configuration | [CONFIG], [SEC], [REF] |
-| LLM provider | [CLIENT], [ASYNC], [DTO], [MAP], [SEC] |
-| Elasticsearch or catalog | [ELASTIC], [CONFIG], [CLIENT], [ASYNC], [SEC] |
-| MCP | [MCP], [BENCH] when the tool exposes benchmark behavior, and the rules for affected contracts, fixtures, and side effects |
-| Benchmark | [BENCH], [MCP] when the change affects the tool surface, and the rules for affected execution, contracts, fixtures, and data |
-| Structural refactoring or renaming | [STRUCT], [ARCH], [REF] |
-| Code review | [Verification and review][verification] and every rule group affected by the change, including the applicable `COLL-007` and `TYPE-008` checklists |
-| Documentation | [GOV], [REF], and the technical rules the documentation describes |
+| AI, LLM providers, prompts, or tool calling | [AI], [CLIENT], [ASYNC], [DTO], [MAP], [SEC], [AI testing] |
+| Elasticsearch or catalog | [ELASTIC], [SEARCH], [CONFIG], [CLIENT], [ASYNC], [SEC] |
+| Persistence | [ARCH], [DB], [SEC], [ASYNC] |
+| MCP or benchmark | [MCP], [BENCH], and applicable rules for contracts, fixtures, and side effects |
+| Code review | [verification] and every affected rule group, including applicable `COLL-007` and `TYPE-008` checklists |
+| Documentation | [GOV], [REF], and the rules the documentation describes |
 
-For discard assignments, explicit side effects, and variable use in C# implementation and review, see [METHOD-009 and METHOD-010][METHOD] and [TYPE-009][TYPE].
-
-For prompt optimization and extraction regressions, use the available AICore MCP benchmark tools under [MCP usage](docs/engineering-guidelines.md#mcp-usage). Reuse saved evidence for read-only work and obtain approval before live runs.
+For prompt or extraction regression evidence, use [MCP usage]. Reuse saved evidence for read-only work and obtain approval before live runs.
 
 ## HARD rules
 
-- Start with the source code, project references, configuration loaders, and relevant tests. Reuse the existing implementation and make the smallest change that satisfies the request. Keep changes in the owning layer and preserve existing behavior and public contracts unless the developer authorizes a change. See [Architecture and dependency injection](docs/engineering-guidelines.md#architecture-and-dependency-injection).
-- Before changing configuration, check the existing files, owning project, and loader. Create a configuration file only when the developer explicitly requests it and specifies its path, or explicitly approves the exact path proposed by the agent. Follow the [CONFIG rules](docs/engineering-guidelines.md#configuration-hard-rules) for ownership, approval details, and security.
-- Access repositories, data, and environments only within the authorized scope. Apply the [security rules](docs/engineering-guidelines.md#security-credentials--ai-data-governance) to credentials and private data.
-- Inspect the working tree and index before editing. Keep the diff focused on the task. Avoid unnecessary comments, unrelated formatting, and automatic repository-wide refactors. Preserve existing staged and unstaged work.
-- Stage or commit only with explicit permission. `git reset`, `git restore`, `git clean`, and `git revert` require explicit permission. Keep Git operations and review decisions under developer control.
-- Update the relevant canonical documentation when an authorized change affects it. Apply the [Engineering Guidelines](docs/engineering-guidelines.md#verification-and-review) to verification, review, and the final change report.
+- Start from the source, project references, configuration loaders, and relevant tests. Reuse existing components and keep the smallest coherent change in the owning layer. Preserve approved behavior and public contracts unless the developer authorizes a change. [ARCH]
+- Check existing files, ownership, and loaders before changing configuration. Create configuration files only when the developer requests creation at the exact path or explicitly approves that path. [CONFIG]
+- Stay within authorized repositories, data, and environments. Follow the [security][SEC] rules, the [protected DataAccess and stored procedure rules][DB], and the prior approval gate for [SEARCH-008][SEARCH].
+- Inspect the working tree and index before editing. Preserve staged and unstaged work and keep the diff focused. Stage, commit, or use `git reset`, `git restore`, `git clean`, or `git revert` only with explicit permission.
+- Update the existing canonical documentation affected by the change and report the checks actually run. [verification]
 
 ## STOP_REQUIRED
 
-Pause the affected action and request a developer decision when:
+Pause the affected action when:
 
-- The necessary change is unclear, including an instruction conflict that cannot be resolved from the task and source.
-- A required new configuration file lacks approval for its exact path.
-- Existing user work could be lost, or the task requires a Git action listed above without explicit permission.
-- The action would violate an architectural boundary or require an unauthorized critical contract change.
-- The action involves production credentials or an irreversible operation. Obtain explicit developer authorization before proceeding with such an action.
+- A requirement, rule conflict, missing prerequisite, or material business or architectural decision prevents safe execution.
+- A required configuration path lacks approval, the action exceeds authorized scope, or the change would cross an architectural boundary or change a critical contract without approval.
+- Existing user work could be lost, a restricted Git action lacks permission, or a protected resource is required.
+- The action involves production credentials or an irreversible operation without explicit developer authorization.
+- [SEARCH-008][SEARCH] requires prior approval.
 
-State which action is blocked and why. Continue independent work within the approved scope.
+Use the [structured STOP_REQUIRED report](docs/engineering-guidelines.md#stop_required-report). Continue independent authorized work.
 
 [GOV]: docs/engineering-guidelines.md#development-governance
 [METHOD]: docs/engineering-guidelines.md#c-coding-standards
@@ -74,6 +68,11 @@ State which action is blocked and why. Continue independent work within the appr
 [SEC]: docs/engineering-guidelines.md#security-credentials--ai-data-governance
 [CLIENT]: docs/engineering-guidelines.md#external-clients
 [ELASTIC]: docs/engineering-guidelines.md#elasticsearch
+[SEARCH]: docs/engineering-guidelines.md#search-008-change-control
+[DB]: docs/engineering-guidelines.md#protected-data-access
+[AI]: docs/engineering-guidelines.md#ai-engineering-governance
+[AI testing]: docs/engineering-guidelines.md#ai-and-search-regression-testing
 [MCP]: docs/engineering-guidelines.md#mcp-tools
 [BENCH]: docs/engineering-guidelines.md#benchmark-runs
+[MCP usage]: docs/engineering-guidelines.md#mcp-usage
 [verification]: docs/engineering-guidelines.md#verification-and-review

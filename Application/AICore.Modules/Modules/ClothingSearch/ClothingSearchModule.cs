@@ -7,8 +7,15 @@ public sealed class ClothingSearchModule(ClothingExtraction extraction, Clothing
     private const int MaxInputLength = 2048;
     private const string ResultsLabel = "TALÁLAT:";
     private const string NoResults = "NINCS";
+    private const string SessionInstructions = """
+        Treat the final user message as the current request. Use preceding messages only to resolve references and carry forward
+        compatible criteria the user still requests. Later user messages override earlier criteria. Copy evidence verbatim
+        from the current or a preceding user message. Assistant messages do not provide evidence for filters.
+        Set allProducts only if the current user message explicitly requests the entire catalog.
+        """;
 
     public string Id => ModuleId;
+    public ChatRuntimeRevisionDto RuntimeSettings => runtimeSettings;
 
     public async Task<ActiveModuleDto> DescribeAsync(CancellationToken cancellationToken)
     {
@@ -27,7 +34,7 @@ public sealed class ClothingSearchModule(ClothingExtraction extraction, Clothing
         }
     }
 
-    public async Task<ChatResponseDto> ExecuteAsync(ChatPrompt prompt, CancellationToken cancellationToken)
+    public async Task<ChatResponseDto> ExecuteAsync(ChatPrompt prompt, SessionTurnContext? context, CancellationToken cancellationToken)
     {
         var structured = prompt.Text.StartsWith(ClothingExtraction.Command, StringComparison.Ordinal);
         var input = structured ? prompt.Text[ClothingExtraction.Command.Length..] : prompt.Text;
@@ -37,10 +44,16 @@ public sealed class ClothingSearchModule(ClothingExtraction extraction, Clothing
         }
 
         var systemPrompt = await ClothingExtraction.ReadPromptAsync(cancellationToken);
-        var intent = await extraction.ExtractAsync(input, systemPrompt, cancellationToken);
+        if (context is not null)
+        {
+            systemPrompt += "\n\n" + SessionInstructions;
+        }
+
+        var extracted = await extraction.ExtractAsync(input, systemPrompt, context, cancellationToken);
+        var intent = extracted.Intent;
         logger.LogDebug("Clothing module routed intent {Intent} (structured response: {Structured}).", intent.Intent, structured);
         var catalog = await plugin.GetCatalogRevisionAsync(cancellationToken);
-        var revision = CreateRevision(systemPrompt, catalog);
+        var revision = CreateRevision(systemPrompt, catalog, extracted.MaxOutputTokens, extracted.ContextWindowTokens);
         if (intent.Intent != ClothingIntent.ProductSearch)
         {
             if (structured)
@@ -55,7 +68,7 @@ public sealed class ClothingSearchModule(ClothingExtraction extraction, Clothing
             };
         }
 
-        var result = await plugin.SearchAsync(input, intent, cancellationToken);
+        var result = await plugin.SearchAsync(input, intent, extracted.History, cancellationToken);
         if (catalog != await plugin.GetCatalogRevisionAsync(cancellationToken))
         {
             throw new HttpRequestException("The clothing catalog changed during the request.");
@@ -83,10 +96,13 @@ public sealed class ClothingSearchModule(ClothingExtraction extraction, Clothing
         return new ChatResponseDto($"{resultsHeading}\n{string.Join('\n', details)}\n{ResultsLabel} {ids}") { RuntimeRevision = revision };
     }
 
-    private ChatRuntimeRevisionDto? CreateRevision(string prompt, ClothingCatalogRevisionDto? catalog) =>
+    private ChatRuntimeRevisionDto? CreateRevision(string prompt, ClothingCatalogRevisionDto? catalog, int? maxOutputTokens = null,
+        int? contextWindowTokens = null) =>
         catalog is null ? null : runtimeSettings with
         {
             PromptSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt))),
+            MaxTokens = maxOutputTokens ?? runtimeSettings.MaxTokens,
+            ContextWindowTokens = contextWindowTokens,
             Catalog = catalog
         };
 

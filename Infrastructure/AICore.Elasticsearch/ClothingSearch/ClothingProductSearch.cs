@@ -5,7 +5,6 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
 {
     private const int ResultLimit = 20;
     private const int FacetLimit = 128;
-    private const string RevisionFields = "_shards,indices.*.uuid,indices.*.shards.*.routing.primary,indices.*.shards.*.seq_no";
 
     public async Task<ClothingCatalogRevisionDto?> GetRevisionAsync(CancellationToken cancellationToken) =>
         enabled ? await ReadRevisionAsync(cancellationToken) : null;
@@ -145,29 +144,6 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
     private async Task<ClothingCatalogRevisionDto> ReadRevisionAsync(CancellationToken cancellationToken)
     {
         await client.VerifyInstanceAsync(clusterName, clusterUuid, cancellationToken);
-        var result = await client.ReadWireAsync<CatalogStats>(
-            $"/{clothingIndex}/_stats/docs?level=shards&filter_path={RevisionFields}", cancellationToken);
-        if (result.Shards is not { Total: > 0, Failed: 0 } shards || shards.Successful != shards.Total
-            || result.Indices is not { Count: 1 } indices || !indices.TryGetValue(clothingIndex, out var index)
-            || index.Uuid is not { Length: > 0 } uuid || index.Shards is not { Count: 1 } primaryShard)
-        {
-            throw new HttpRequestException("Elasticsearch did not confirm the concrete AICore clothing index.");
-        }
-
-        var primary = primaryShard.Values.Single().Where(shard => shard.Routing?.Primary == true).Take(2).ToArray();
-        if (primary is not [{ SeqNo: { MaxSeqNo: >= -1 } sequence }] || sequence.GlobalCheckpoint != sequence.MaxSeqNo)
-        {
-            throw new HttpRequestException("Elasticsearch did not return a stable clothing catalog revision.");
-        }
-
-        return new ClothingCatalogRevisionDto(uuid, sequence.MaxSeqNo.Value);
+        return await client.ReadIndexRevisionAsync(clothingIndex, cancellationToken);
     }
-
-    private sealed record CatalogStats([property: JsonPropertyName("_shards")] RevisionShards? Shards,
-        Dictionary<string, CatalogIndex>? Indices);
-    private sealed record RevisionShards(int? Total, int? Successful, int? Failed);
-    private sealed record CatalogIndex(string? Uuid, Dictionary<string, CatalogShard[]>? Shards);
-    private sealed record CatalogShard(ShardRouting? Routing, ShardSequence? SeqNo);
-    private sealed record ShardRouting(bool? Primary);
-    private sealed record ShardSequence(long? MaxSeqNo, long? GlobalCheckpoint);
 }

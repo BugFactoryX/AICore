@@ -36,8 +36,7 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
             using var response = await SendAsync(message, deadline.Token);
             using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
             using var bounded = new BoundedResponseStream(stream);
-            var text = await ReadResponseAsync(bounded, deadline.Token);
-            return new LlmResponseDto(text);
+            return await ReadResponseAsync(bounded, deadline.Token);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested
             && (deadline.IsCancellationRequested || exception.InnerException is TimeoutException))
@@ -128,7 +127,7 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
         }
     }
 
-    private static async Task<string> ReadResponseAsync(Stream stream, CancellationToken cancellationToken)
+    private static async Task<LlmResponseDto> ReadResponseAsync(Stream stream, CancellationToken cancellationToken)
     {
         var answer = new StringBuilder();
         OpenAiStreamEvent? textOrigin = null;
@@ -197,26 +196,26 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
                     refused = true;
                     break;
                 case "response.completed":
-                    if (update is not { SequenceNumber: >= 0, Response: { Status: "completed", Error: null, IncompleteDetails: null } })
+                    if (update is not { SequenceNumber: >= 0, Response: { Status: "completed", Error: null, IncompleteDetails: null } completion })
                     {
                         throw new InvalidDataException("OpenAI returned an invalid completion event.");
                     }
 
                     if (refused)
                     {
-                        throw new LlmClientException(ChatErrorCode.Refusal);
+                        throw new LlmClientException(ChatErrorCode.Refusal, usage: completion.Usage.ToDto(), modelId: completion.Model);
                     }
 
                     var text = answer.ToString();
                     return string.IsNullOrWhiteSpace(text)
-                        ? throw new InvalidDataException("OpenAI returned an empty response.")
-                        : text;
+                        ? throw new LlmClientException(ChatErrorCode.InvalidProviderResponse, usage: completion.Usage.ToDto(), modelId: completion.Model)
+                        : new LlmResponseDto(text) { Usage = completion.Usage.ToDto(), ModelId = completion.Model };
                 case "response.failed":
                 case "response.incomplete":
                 case "error":
                     throw new LlmClientException(ClassifyFailure(null,
                         update.Response?.Error?.Code ?? update.Response?.IncompleteDetails?.Reason ?? update.Code,
-                        update.Response?.Error?.Type ?? update.Type));
+                        update.Response?.Error?.Type ?? update.Type), usage: update.Response?.Usage.ToDto(), modelId: update.Response?.Model);
             }
         }
 

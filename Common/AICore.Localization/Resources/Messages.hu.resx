@@ -149,7 +149,7 @@
     <value>Válassz egy elérhető chatmodult.</value>
   </data>
   <data name="ChatCorrelationId" xml:space="preserve">
-    <value>Kérésazonosító {0}</value>
+    <value>Korrelációs azonosító {0}</value>
   </data>
   <data name="ChatConnectionTimedOut" xml:space="preserve">
     <value>A chatkapcsolat túllépte az időkorlátot.</value>
@@ -206,10 +206,10 @@ A Ctrl+Home/End az első vagy a legutóbbi üzenethez ugrik.
 Az Esc megszakítja az aktív kérést vagy visszalép az előző képernyőre.
 
 F1  /help      Billentyűparancsok
-F2  /metrics   A konzolban mért kérésszámok és idők
-F3  /details   A legutóbbi kérés részletei
-F4  /history   Az aktuális beszélgetés megtekintése
-F5  /new       A helyi beszélgetés törlése
+F2  /metrics   Tokenhasználat, becsült költség és helyi keret
+F3  /details   Modellkontextus és függő kérés ellenőrzése
+F4  /history   Választás fel/le és Enter. A PgUp régebbi fordulókat tölt be.
+F5  /new       Új beszélgetés a korábbi megőrzésével
 F10 /exit      Vissza a főmenübe
 
 Perjellel kezdődő üzenethez írj // jelet az elejére.</value>
@@ -282,5 +282,152 @@ Perjellel kezdődő üzenethez írj // jelet az elejére.</value>
   </data>
   <data name="ChatRefusal" xml:space="preserve">
     <value>A szolgáltató megtagadta a válaszadást erre a kérésre.</value>
+  </data>
+  <data name="SessionUntitled" xml:space="preserve">
+    <value>Új beszélgetés</value>
+  </data>
+  <data name="SessionNew" xml:space="preserve">
+    <value>Új beszélgetés</value>
+  </data>
+  <data name="SessionSaved" xml:space="preserve">
+    <value>Mentett beszélgetések</value>
+  </data>
+  <data name="SessionOpen" xml:space="preserve">
+    <value>Beszélgetés megnyitása</value>
+  </data>
+  <data name="SessionRename" xml:space="preserve">
+    <value>Átnevezés</value>
+  </data>
+  <data name="SessionArchive" xml:space="preserve">
+    <value>Archiválás</value>
+  </data>
+  <data name="SessionReopen" xml:space="preserve">
+    <value>Újranyitás</value>
+  </data>
+  <data name="SessionDelete" xml:space="preserve">
+    <value>Beszélgetés törlése</value>
+  </data>
+  <data name="SessionDeleteConfirm" xml:space="preserve">
+    <value>Végleg törlöd ezt a beszélgetést: „{0}”?</value>
+  </data>
+  <data name="SessionTitlePrompt" xml:space="preserve">
+    <value>A beszélgetés új neve</value>
+  </data>
+  <data name="SessionActive" xml:space="preserve">
+    <value>Aktív</value>
+  </data>
+  <data name="SessionArchived" xml:space="preserve">
+    <value>Archivált</value>
+  </data>
+  <data name="SessionBack" xml:space="preserve">
+    <value>Vissza</value>
+  </data>
+  <data name="SessionNext" xml:space="preserve">
+    <value>Következő oldal</value>
+  </data>
+  <data name="SessionPrevious" xml:space="preserve">
+    <value>Előző oldal</value>
+  </data>
+  <data name="SessionListEmpty" xml:space="preserve">
+    <value>Nincs mentett beszélgetés.</value>
+  </data>
+  <data name="SessionVersionConflict" xml:space="preserve">
+    <value>A beszélgetés időközben változott. Nyisd meg újra a friss állapotért.</value>
+  </data>
+  <data name="SessionAccessUnavailable" xml:space="preserve">
+    <value>A beszélgetésekhez engedélyezett helyi API és interaktív sessionkulcs szükséges.</value>
+  </data>
+  <data name="SessionRequestFailed" xml:space="preserve">
+    <value>A sessionművelet sikertelen.</value>
+  </data>
+  <data name="SessionCreated" xml:space="preserve">
+    <value>Új beszélgetés megnyitva.</value>
+  </data>
+  <data name="SessionReadOnly" xml:space="preserve">
+    <value>Archivált beszélgetés. Küldéshez nyisd újra a főmenüből.</value>
+  </data>
+  <data name="SessionRecovered" xml:space="preserve">
+    <value>A tárolt forduló visszatöltve.</value>
+  </data>
+  <data name="SessionRecoveryPending" xml:space="preserve">
+    <value>Az eredmény függőben van vagy nem elérhető. Az F3 ugyanazt a kérést ellenőrzi.</value>
+  </data>
+  <data name="SessionRecoveryUnknown" xml:space="preserve">
+    <value>A szerveren nincs bejegyzés ehhez a kéréshez.</value>
+  </data>
+  <data name="SessionInterrupted" xml:space="preserve">
+    <value>A tárolt forduló megszakadt.</value>
+  </data>
+  <data name="HistoryMain" xml:space="preserve">
+    <value>Fő előzmény</value>
+  </data>
+  <data name="HistoryModule" xml:space="preserve">
+    <value>Modulág</value>
+  </data>
+  <data name="HistoryTask" xml:space="preserve">
+    <value>Feladatág</value>
+  </data>
+  <data name="HistoryContext" xml:space="preserve">
+    <value>Kontextusszakasz</value>
+  </data>
+  <data name="HistoryBudget" xml:space="preserve">
+    <value>Keret szerinti ág</value>
+  </data>
+  <data name="HistoryControls" xml:space="preserve">
+    <value>↑/↓ Előzmény · Enter Megnyitás · PgUp Korábbi · Esc Vissza</value>
+  </data>
+  <data name="ChatUsageSession" xml:space="preserve">
+    <value>Beszélgetés összesítése</value>
+  </data>
+  <data name="ChatUsageHistory" xml:space="preserve">
+    <value>Aktív előzmény</value>
+  </data>
+  <data name="ChatUnknown" xml:space="preserve">
+    <value>ismeretlen</value>
+  </data>
+  <data name="ChatNone" xml:space="preserve">
+    <value>nincs</value>
+  </data>
+  <data name="ChatNoLimit" xml:space="preserve">
+    <value>nincs megadva</value>
+  </data>
+  <data name="ChatReportedTokens" xml:space="preserve">
+    <value>Mért tokenek · bemenet {0} · kimenet {1} · cache {2} · következtetés {3}</value>
+  </data>
+  <data name="ChatEstimatedCost" xml:space="preserve">
+    <value>Becsült költség · {0}</value>
+  </data>
+  <data name="ChatLocalBudget" xml:space="preserve">
+    <value>Helyi keret · {0} token · {1}</value>
+  </data>
+  <data name="ChatReserved" xml:space="preserve">
+    <value>Lefoglalva · {0} token · {1}</value>
+  </data>
+  <data name="ChatRemaining" xml:space="preserve">
+    <value>Fennmaradó · {0} token · {1}</value>
+  </data>
+  <data name="ChatUsageCoverage" xml:space="preserve">
+    <value>Elszámolt token {0} · mérési adat nélküli hívás {1} · bizonytalan hívás {2} · árazatlan hívás {3}</value>
+  </data>
+  <data name="ChatContextWindow" xml:space="preserve">
+    <value>Effektív kontextusablak · {0} token</value>
+  </data>
+  <data name="ChatContextInput" xml:space="preserve">
+    <value>Az aktuális kérés kontextusa · mért bemenet {0} · becsült bemenet {1}</value>
+  </data>
+  <data name="ChatRequestStatus" xml:space="preserve">
+    <value>Kérésazonosító {0} · {1}</value>
+  </data>
+  <data name="ChatContextUtilization" xml:space="preserve">
+    <value>Kontextuskihasználtság · mért {0} · becsült {1}</value>
+  </data>
+  <data name="ChatBudgetReached" xml:space="preserve">
+    <value>A kért hívás meghaladja a rendelkezésre álló helyi keretet.</value>
+  </data>
+  <data name="ChatContextExceeded" xml:space="preserve">
+    <value>A kérés túllépi az effektív kontextusablakot.</value>
+  </data>
+  <data name="ChatSessionModelUnavailable" xml:space="preserve">
+    <value>A kiválasztott modellhez a megadott sessionkeret nem alkalmazható.</value>
   </data>
 </root>

@@ -22,6 +22,7 @@ global using System.Web;
 
 global using AICore.Configurations;
 global using AICore.Contracts.Models;
+global using AICore.Contracts.Models.Sessions;
 global using AICore.LLMClients.Clients.Ollama;
 global using AICore.LLMClients.Clients.Ollama.Mappers;
 global using AICore.LLMClients.Clients.Ollama.Models;

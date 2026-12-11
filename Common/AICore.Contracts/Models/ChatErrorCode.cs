@@ -15,5 +15,14 @@ public enum ChatErrorCode
     ProviderUnavailable = 11,
     InvalidProviderResponse = 12,
     NetworkError = 13,
-    Refusal = 14
+    Refusal = 14,
+    InvalidSessionRequest = 15,
+    SessionNotFound = 16,
+    SessionConflict = 17,
+    SessionTurnPending = 18,
+    SessionTurnInterrupted = 19,
+    ContextLimitExceeded = 20,
+    SessionBudgetExceeded = 21,
+    SessionModelUnavailable = 22,
+    SessionStorageUnavailable = 23
 }

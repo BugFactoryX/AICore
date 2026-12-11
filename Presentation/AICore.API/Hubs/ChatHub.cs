@@ -19,9 +19,15 @@ public sealed class ChatHub(PromptOrchestrator orchestrator, ILogger<ChatHub> lo
                 return Failure(ChatErrorCode.InvalidPrompt, correlationId);
             }
 
-            var response = await orchestrator.ExecuteAsync(request, cancellationToken);
+            if (request.UsesSession && (Context.GetHttpContext() is not { } http
+                || !(await http.AuthenticateAsync(SessionAuthenticationHandler.SchemeName)).Succeeded))
+            {
+                return Failure(ChatErrorCode.AuthenticationRequired, correlationId);
+            }
+
+            var response = await orchestrator.ExecuteAsync(request, correlationId, cancellationToken);
             logger.LogInformation("Chat completed with result code {ErrorCode}.", response.ErrorCode);
-            return response with { CorrelationId = correlationId };
+            return response with { CorrelationId = response.CorrelationId ?? correlationId };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

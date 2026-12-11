@@ -24,11 +24,14 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
     internal Task<ClothingCatalogRevisionDto?> GetCatalogRevisionAsync(CancellationToken cancellationToken) =>
         productSearch.GetRevisionAsync(cancellationToken);
 
-    internal async Task<ClothingSearchResult> SearchAsync(string input, ClothingIntentResult intent, CancellationToken cancellationToken)
+    internal async Task<ClothingSearchResult> SearchAsync(string input, ClothingIntentResult intent, LlmMessageDto[] history,
+        CancellationToken cancellationToken)
     {
         var normalizedInput = input.Trim().Normalize();
+        var priorUserMessages = history.Where(message => message.Role == HistoryEntryRole.User).Select(message => message.Text).Reverse().ToArray();
         var conditions = new List<ExtractionConditionDto>(intent.Conditions.Length);
         var issues = new List<ExtractionIssueDto>();
+        var hasAmbiguousEvidence = false;
         foreach (var requested in intent.Conditions)
         {
             if (requested is null || !ClothingFields.Filterable.Contains(requested.Field, StringComparer.Ordinal)
@@ -39,9 +42,10 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
             }
 
             var normalizedValue = requested.Value.Normalize();
-            if (string.IsNullOrWhiteSpace(requested.Evidence) || !input.Contains(requested.Evidence, StringComparison.Ordinal)
-                || !ContainsLabel(requested.Evidence.Normalize(), normalizedValue, requested.Field)
-                || !ContainsLabel(normalizedInput, normalizedValue, requested.Field))
+            var source = ContainsLabel(normalizedInput, normalizedValue, requested.Field) ? input
+                : priorUserMessages.FirstOrDefault(message => ContainsLabel(message.Normalize(), normalizedValue, requested.Field));
+            if (string.IsNullOrWhiteSpace(requested.Evidence) || source is null || !source.Contains(requested.Evidence, StringComparison.Ordinal)
+                || !ContainsLabel(requested.Evidence.Normalize(), normalizedValue, requested.Field))
             {
                 issues.Add(new(ExtractionIssueCode.UngroundedCondition, requested.Field, requested.Kind));
                 continue;
@@ -56,13 +60,16 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
             }
 
             conditions.Add(condition);
+            var normalizedSource = source.Trim().Normalize();
+            hasAmbiguousEvidence |= HasPolarityConflict(normalizedSource, condition)
+                || (source != input && Alternatives.Any(word => ContainsLabel(normalizedSource, word)));
         }
 
         if (issues.Count == 0 && (intent.AllProducts
             ? conditions.Count > 0 || !ExplicitCatalogRequests.Contains(normalizedInput.TrimEnd('.', '!', '?').TrimEnd(),
                 StringComparer.OrdinalIgnoreCase)
             : conditions.Count == 0 || Alternatives.Any(word => ContainsLabel(normalizedInput, word))
-                || HasPolarityConflict(normalizedInput, conditions) || HasMisclassifiedCorrection(normalizedInput, conditions)))
+                || hasAmbiguousEvidence || HasMisclassifiedCorrection(normalizedInput, conditions)))
         {
             issues.Add(new(ExtractionIssueCode.UncertainIntent));
         }
@@ -133,13 +140,9 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
                 && ContainsLabel(replacement, condition.Value.Normalize(), condition.Field));
     }
 
-    private static bool HasPolarityConflict(string input, List<ExtractionConditionDto> conditions)
-    {
-        // The model interprets the request. Reject labels whose nearby explicit negation disagrees with that interpretation.
-        var negatedClauses = ClauseBreak.Split(input).Where(clause => Negation.IsMatch(clause)).ToArray();
-        return conditions.Exists(condition => (condition.Kind == ExtractionConditionKind.Excluded) !=
-            negatedClauses.Any(clause => ContainsLabel(clause, condition.Value, condition.Field)));
-    }
+    private static bool HasPolarityConflict(string input, ExtractionConditionDto condition) =>
+        (condition.Kind == ExtractionConditionKind.Excluded) != ClauseBreak.Split(input)
+            .Any(clause => Negation.IsMatch(clause) && ContainsLabel(clause, condition.Value, condition.Field));
 
     private static bool ContainsLabel(string input, string value, string? field = null)
     {

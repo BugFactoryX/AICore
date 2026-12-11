@@ -149,7 +149,7 @@
     <value>Choose an available chat module.</value>
   </data>
   <data name="ChatCorrelationId" xml:space="preserve">
-    <value>Request ID {0}</value>
+    <value>Correlation ID {0}</value>
   </data>
   <data name="ChatConnectionTimedOut" xml:space="preserve">
     <value>The chat connection timed out.</value>
@@ -206,10 +206,10 @@ Ctrl+Home/End jumps to the first/latest message.
 Esc cancels an active request or returns to the previous screen.
 
 F1  /help      Show keyboard shortcuts
-F2  /metrics   Show counts and timings measured in the console
-F3  /details   Show the latest request details
-F4  /history   Read the current conversation
-F5  /new       Clear the local conversation
+F2  /metrics   Show token usage, estimated cost and local limits
+F3  /details   Show model context and check an unresolved request
+F4  /history   Choose a history with Up/Down and Enter. PgUp loads older turns.
+F5  /new       Start a new conversation and keep the previous one
 F10 /exit      Return to the main menu
 
 Type // to send a message beginning with /.</value>
@@ -282,5 +282,152 @@ Type // to send a message beginning with /.</value>
   </data>
   <data name="ChatRefusal" xml:space="preserve">
     <value>The provider declined to answer this request.</value>
+  </data>
+  <data name="SessionUntitled" xml:space="preserve">
+    <value>New conversation</value>
+  </data>
+  <data name="SessionNew" xml:space="preserve">
+    <value>New conversation</value>
+  </data>
+  <data name="SessionSaved" xml:space="preserve">
+    <value>Saved conversations</value>
+  </data>
+  <data name="SessionOpen" xml:space="preserve">
+    <value>Open conversation</value>
+  </data>
+  <data name="SessionRename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="SessionArchive" xml:space="preserve">
+    <value>Archive</value>
+  </data>
+  <data name="SessionReopen" xml:space="preserve">
+    <value>Reopen</value>
+  </data>
+  <data name="SessionDelete" xml:space="preserve">
+    <value>Delete conversation</value>
+  </data>
+  <data name="SessionDeleteConfirm" xml:space="preserve">
+    <value>Permanently delete ‘{0}’?</value>
+  </data>
+  <data name="SessionTitlePrompt" xml:space="preserve">
+    <value>New conversation name</value>
+  </data>
+  <data name="SessionActive" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="SessionArchived" xml:space="preserve">
+    <value>Archived</value>
+  </data>
+  <data name="SessionBack" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="SessionNext" xml:space="preserve">
+    <value>Next page</value>
+  </data>
+  <data name="SessionPrevious" xml:space="preserve">
+    <value>Previous page</value>
+  </data>
+  <data name="SessionListEmpty" xml:space="preserve">
+    <value>There are no saved conversations.</value>
+  </data>
+  <data name="SessionVersionConflict" xml:space="preserve">
+    <value>The conversation changed. Reopen it to get the current version.</value>
+  </data>
+  <data name="SessionAccessUnavailable" xml:space="preserve">
+    <value>Session access requires an enabled local API and the interactive session key.</value>
+  </data>
+  <data name="SessionRequestFailed" xml:space="preserve">
+    <value>The session operation failed.</value>
+  </data>
+  <data name="SessionCreated" xml:space="preserve">
+    <value>New conversation opened.</value>
+  </data>
+  <data name="SessionReadOnly" xml:space="preserve">
+    <value>This conversation is archived. Reopen it from the main menu to send messages.</value>
+  </data>
+  <data name="SessionRecovered" xml:space="preserve">
+    <value>The stored turn was loaded.</value>
+  </data>
+  <data name="SessionRecoveryPending" xml:space="preserve">
+    <value>The result is pending or unavailable. F3 checks the same request.</value>
+  </data>
+  <data name="SessionRecoveryUnknown" xml:space="preserve">
+    <value>The server has no record of this request.</value>
+  </data>
+  <data name="SessionInterrupted" xml:space="preserve">
+    <value>The recorded turn was interrupted.</value>
+  </data>
+  <data name="HistoryMain" xml:space="preserve">
+    <value>Main history</value>
+  </data>
+  <data name="HistoryModule" xml:space="preserve">
+    <value>Module branch</value>
+  </data>
+  <data name="HistoryTask" xml:space="preserve">
+    <value>Task branch</value>
+  </data>
+  <data name="HistoryContext" xml:space="preserve">
+    <value>Context segment</value>
+  </data>
+  <data name="HistoryBudget" xml:space="preserve">
+    <value>Budget segment</value>
+  </data>
+  <data name="HistoryControls" xml:space="preserve">
+    <value>↑/↓ Select history · Enter Open · PgUp Older · Esc Back</value>
+  </data>
+  <data name="ChatUsageSession" xml:space="preserve">
+    <value>Session totals</value>
+  </data>
+  <data name="ChatUsageHistory" xml:space="preserve">
+    <value>Active history</value>
+  </data>
+  <data name="ChatUnknown" xml:space="preserve">
+    <value>unknown</value>
+  </data>
+  <data name="ChatNone" xml:space="preserve">
+    <value>none</value>
+  </data>
+  <data name="ChatNoLimit" xml:space="preserve">
+    <value>no limit</value>
+  </data>
+  <data name="ChatReportedTokens" xml:space="preserve">
+    <value>Reported tokens · input {0} · output {1} · cached {2} · reasoning {3}</value>
+  </data>
+  <data name="ChatEstimatedCost" xml:space="preserve">
+    <value>Estimated cost · {0}</value>
+  </data>
+  <data name="ChatLocalBudget" xml:space="preserve">
+    <value>Local budget · {0} tokens · {1}</value>
+  </data>
+  <data name="ChatReserved" xml:space="preserve">
+    <value>Reserved · {0} tokens · {1}</value>
+  </data>
+  <data name="ChatRemaining" xml:space="preserve">
+    <value>Remaining · {0} tokens · {1}</value>
+  </data>
+  <data name="ChatUsageCoverage" xml:space="preserve">
+    <value>Budgeted tokens {0} · unreported calls {1} · uncertain calls {2} · unpriced calls {3}</value>
+  </data>
+  <data name="ChatContextWindow" xml:space="preserve">
+    <value>Effective context window · {0} tokens</value>
+  </data>
+  <data name="ChatContextInput" xml:space="preserve">
+    <value>Current request context · reported input {0} · estimated input {1}</value>
+  </data>
+  <data name="ChatRequestStatus" xml:space="preserve">
+    <value>Request ID {0} · {1}</value>
+  </data>
+  <data name="ChatContextUtilization" xml:space="preserve">
+    <value>Context used · reported {0} · estimated {1}</value>
+  </data>
+  <data name="ChatBudgetReached" xml:space="preserve">
+    <value>The requested call exceeds the available local budget.</value>
+  </data>
+  <data name="ChatContextExceeded" xml:space="preserve">
+    <value>The request exceeds the effective context window.</value>
+  </data>
+  <data name="ChatSessionModelUnavailable" xml:space="preserve">
+    <value>The selected model cannot use the configured session limits.</value>
   </data>
 </root>

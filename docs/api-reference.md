@@ -1,6 +1,6 @@
 # API Reference
 
-The API listens on the loopback address in `Api.BaseUrl`, which defaults to `http://127.0.0.1:5000`. The current API has no application authentication. [`AICore.Contracts`](../Common/AICore.Contracts/) defines the shared routes and DTOs used by the API, console, and benchmark client.
+The API listens on the loopback address in `Api.BaseUrl`, which defaults to `http://127.0.0.1:5000`. The session endpoints require a local bearer credential. [`AICore.Contracts`](../Common/AICore.Contracts/) defines the shared routes and DTOs used by the API, console, and benchmark client.
 
 ## REST endpoints
 
@@ -22,6 +22,27 @@ The active-module response has this shape for the supplied OpenAI connection.
 ]
 ```
 
+## Session REST endpoints
+
+Send `Authorization: Bearer <scope-key>` from loopback after [enabling session storage](configuration.md#session-storage-and-access). The host's configured scope selects the authorized key and data. Clients can also send `X-AICore-Session-Scope` with `Interactive` or `Benchmark` to require a matching scope. A disabled feature, invalid key, or mismatched scope returns HTTP 401. The session endpoints manage and read stored data. They perform no LLM calls.
+
+| Method and path | Request and response |
+| --- | --- |
+| `POST /api/sessions` | Send a nonempty UUID in `requestId` and an optional `title`. Returns 201 with `Location` and a `SessionDetailDto`. Repeating the ID with the same normalized title returns 200 with the current details while the session exists. |
+| `GET /api/sessions` | Optional `status` (`Active` or `Archived`), `limit`, and `cursor`. Returns `SessionListDto`, ordered by latest update and descending ID. Use the same filter when passing the returned `nextCursor`. |
+| `GET /api/sessions/{sessionId}` | Returns `SessionDetailDto` with session metadata, the main history ID, a list of histories, and the model routes used. A history includes its `lastRoute` when a turn has been recorded. |
+| `PATCH /api/sessions/{sessionId}` | Send `expectedVersion` and `title`, `status`, or both. Returns the current `SessionDetailDto`. The request uses `0` for active and `1` for archived. |
+| `DELETE /api/sessions/{sessionId}?expectedVersion={version}` | Deletes the session and its associated histories, turns, and usage. Returns 204. |
+| `GET /api/sessions/{sessionId}/histories/{historyId}/entries` | Optional `limit` and `cursor`. Returns `HistoryPageDto` starting with the latest page. Entries within each page are chronological. Use `nextCursor` for the older page. |
+| `GET /api/sessions/{sessionId}/usage` | Returns `SessionUsageDto`. Pass `historyId` for a single history. Omit it for totals across the session and all its sub-histories. |
+| `GET /api/sessions/{sessionId}/turns/{requestId}` | Returns `ChatTurnDetailDto` with the recorded route, timestamps, state, and response when available. `reportedInputTokens` and `estimatedInputTokens` are supplied independently when recorded in the ledger. |
+
+Page limits range from 1 to 100 and default to 25. Titles have up to 120 characters after trimming. History and turn entries retain the original accepted text. Usage reports reported and estimated token fields independently and keeps the estimated amounts grouped by currency in millionths of a currency unit. Missing token measurements are returned as `null`. The configured local budget is returned separately.
+
+Application errors return a typed numeric `code`. Invalid requests use HTTP 400 and code `0`. Missing records use 404 and code `1`. A duplicate request with different input, an outdated version, or a pending turn that blocks archiving or deletion uses 409 and code `2`. Writes to archived conversations use 409 and code `3`. A storage failure uses 503 and code `4`. Malformed HTTP requests can also receive ASP.NET Core validation errors.
+
+The usage response includes `budgetedTokens` for the combined total used for admission, `reservedCallCount`, and `uncertainCallCount` when applicable. Estimates include active reservations and conservative amounts for uncertain calls. `reservedTokens` and `reservedCosts` describe outstanding holds. `unpricedCallCount` shows calls with incomplete pricing coverage. `remainingTokens` and `remainingCost` describe the applicable local limit after holds when they can be calculated. The optional `branchBudget` describes the limits for an individual history. Measured counts remain separate.
+
 ## SignalR chat
 
 Connect a SignalR client to `/hubs/chat` and invoke `Chat` with one `ChatRequestDto` argument. Send a non-blank `prompt` string and optionally a `moduleId` from the active-module endpoint. The API uses the sole active module when `moduleId` is omitted. When several modules are active, specify one by ID. The comparison is case-insensitive.
@@ -35,11 +56,30 @@ Connect a SignalR client to `/hubs/chat` and invoke `Chat` with one `ChatRequest
 
 The invocation returns one `ChatResponseDto` with `text`, a nullable `errorCode`, an optional `correlationId` UUID, and an optional `runtimeRevision` for the execution. Use the ID to find the request in [API diagnostics](configuration.md#api-diagnostics). On success, ordinary Clothing Search chat puts application-rendered help, formatted catalog results, or a clarification in `text` and sets `errorCode` to `null`. A chat request carries one prompt.
 
-The [runtime revision](../Common/AICore.Contracts/Models/ChatRuntimeRevisionDto.cs) describes the module, connection, provider, model, authentication mode, configured generation settings, prompt hash, and verified catalog revision. The API omits it when a complete revision is unavailable. The chat revision uses the system prompt actually sent and checks the catalog around search.
+Clothing Search attaches a runtime revision when it has a verified catalog revision. It describes the module, connection, provider, model, authentication mode, generation settings, effective system prompt hash, and catalog revision. Stateful calls can also report the applied context window and output allowance when supplied by the executor. [Runtime revision contract](../Common/AICore.Contracts/Models/ChatRuntimeRevisionDto.cs)
 
 When Clothing Search is active, a prompt beginning with `/extract ` uses the same invocation and response envelope. The `text` field then contains a JSON-encoded [`ExtractionResponseDto`](../Common/AICore.Contracts/Models/Extraction/ExtractionResponseDto.cs) with `version`, `conditions`, `matchedIds`, and `issues`. Each issue has a string `code` on the wire and a typed [`ExtractionIssueCode`](../Common/AICore.Contracts/Models/Extraction/ExtractionIssueCode.cs) representation in C#. See [Clothing Search](ai/modules.md#clothing-search) for the application behavior.
 
 The [console client](../Tools/AICore.Console/Clients/ChatHubClient.cs) shows a .NET invocation. The [benchmark client](../Tools/AICore.Benchmark/Clients/BenchmarkApiClient.cs) uses the same invocation with SignalR over WebSockets.
+
+### Stateful SignalR chat
+
+Create a session through REST and invoke the same `Chat` method with `sessionId` and a client-generated `requestId`. Send the session scope's bearer key in the SignalR HTTP `Authorization` header. The API applies the same loopback and scope checks as the REST endpoints, including the optional `X-AICore-Session-Scope` header. Omit the session fields to use the single-prompt contract. [Session storage and access](configuration.md#session-storage-and-access)
+
+```json
+{
+  "prompt": "Ugyanez XL méretben.",
+  "sessionId": "1623a241-970d-4c48-9b48-03797473d213",
+  "historyId": "629bb958-e89c-4c1c-aa98-9321bb77c1f3",
+  "requestId": "385c12ae-2054-4af0-b298-f25e19cf1bba"
+}
+```
+
+- Omit `historyId` to start at the main history. Use the returned `turn.historyId` for the next turn in a selected branch.
+- Use `branch` with `purpose: 2` and a nonempty `scopeKey` to create a task branch, or `purpose: 3` for a separate context segment. The API can also create a branch when the selected module or connection changes or an existing branch cannot admit the next call within its limits.
+- The optional `turn` receipt identifies the persisted turn, resolved history, provider route, timestamps, and status. Repeating the same request ID with the original prompt, history selection, branch parameters, and effective route returns the recorded outcome or the pending state. Reusing the ID with different inputs returns a conflict. If the route changes, the REST turn endpoint provides the original outcome and runtime revision.
+
+The model receives complete recent user and assistant pairs from the selected history and provider route, up to the configured context allowance. Full original text remains available from the history endpoint. [Chat contracts](../Common/AICore.Contracts/Models/ChatRequestDto.cs)
 
 ## Errors and cancellation
 
@@ -61,5 +101,16 @@ The hub returns an empty `text` and one of the following numeric `errorCode` val
 | `12` | `InvalidProviderResponse` | The provider response is invalid or incomplete. |
 | `13` | `NetworkError` | Communication with the provider failed. |
 | `14` | `Refusal` | The provider declined to answer. |
+| `15` | `InvalidSessionRequest` | Session identifiers or explicit branch parameters are invalid. |
+| `16` | `SessionNotFound` | The session or requested history is absent from the current scope. |
+| `17` | `SessionConflict` | The request ID conflicts, the session is archived, or the history has an open turn. |
+| `18` | `SessionTurnPending` | The same request is already in progress. |
+| `19` | `SessionTurnInterrupted` | A prior attempt was cancelled or interrupted. Its outcome is available through the turn endpoint. |
+| `20` | `ContextLimitExceeded` | The current prompt and output allowance exceed the context limit. |
+| `21` | `SessionBudgetExceeded` | A reservation would exceed the session or branch limit, including any outstanding reservations. |
+| `22` | `SessionModelUnavailable` | The active route lacks a matching context profile or cannot support its configured limits. |
+| `23` | `SessionStorageUnavailable` | Session storage or required finalization is unavailable. |
 
 When a console invocation is cancelled, the client stops its SignalR connection. The hub propagates `Context.ConnectionAborted` through the application and module to the provider request. A disconnect can prevent a reply from reaching the caller.
+
+A stateful turn records its terminal status independently of the connection lifetime. A call whose dispatch may have occurred retains its reservation as an uncertain estimate when no verified usage arrives. Retry the original request ID to retrieve its outcome. The API does not automatically repeat a potentially billed provider operation.

@@ -22,7 +22,7 @@ public sealed class OllamaClient(HttpClient httpClient, LlmConnectionOptions con
             var answer = result is { Done: true } ? result.ToDto() : null;
             if (answer is null || string.IsNullOrWhiteSpace(answer.Text))
             {
-                throw new LlmClientException(ChatErrorCode.InvalidProviderResponse);
+                throw new LlmClientException(ChatErrorCode.InvalidProviderResponse, usage: answer?.Usage, modelId: answer?.ModelId);
             }
 
             return answer;

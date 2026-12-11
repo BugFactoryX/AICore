@@ -149,7 +149,7 @@
     <value>Выберите доступный модуль чата.</value>
   </data>
   <data name="ChatCorrelationId" xml:space="preserve">
-    <value>Идентификатор запроса {0}</value>
+    <value>Идентификатор корреляции {0}</value>
   </data>
   <data name="ChatConnectionTimedOut" xml:space="preserve">
     <value>Время ожидания подключения к чату истекло.</value>
@@ -206,10 +206,10 @@ Ctrl+Home/End переходят к первому или последнему �
 Esc отменяет текущий запрос или возвращает к предыдущему экрану.
 
 F1  /help      Показать сочетания клавиш
-F2  /metrics   Показать количество запросов и время, измеренное в консоли
-F3  /details   Показать сведения о последнем запросе
-F4  /history   Просмотреть текущий разговор
-F5  /new       Очистить локальный разговор
+F2  /metrics   Показать расход токенов, оценку стоимости и лимиты
+F3  /details   Показать контекст модели и проверить ожидающий запрос
+F4  /history   Выбрать историю стрелками и Enter. PgUp загружает старые сообщения.
+F5  /new       Начать новый разговор и сохранить предыдущий
 F10 /exit      Вернуться в главное меню
 
 Чтобы отправить сообщение, начинающееся с /, введите // в начале.</value>
@@ -282,5 +282,152 @@ F10 /exit      Вернуться в главное меню
   </data>
   <data name="ChatRefusal" xml:space="preserve">
     <value>Провайдер отказался отвечать на этот запрос.</value>
+  </data>
+  <data name="SessionUntitled" xml:space="preserve">
+    <value>Новый разговор</value>
+  </data>
+  <data name="SessionNew" xml:space="preserve">
+    <value>Новый разговор</value>
+  </data>
+  <data name="SessionSaved" xml:space="preserve">
+    <value>Сохранённые разговоры</value>
+  </data>
+  <data name="SessionOpen" xml:space="preserve">
+    <value>Открыть разговор</value>
+  </data>
+  <data name="SessionRename" xml:space="preserve">
+    <value>Переименовать</value>
+  </data>
+  <data name="SessionArchive" xml:space="preserve">
+    <value>Архивировать</value>
+  </data>
+  <data name="SessionReopen" xml:space="preserve">
+    <value>Открыть снова</value>
+  </data>
+  <data name="SessionDelete" xml:space="preserve">
+    <value>Удалить разговор</value>
+  </data>
+  <data name="SessionDeleteConfirm" xml:space="preserve">
+    <value>Удалить разговор «{0}» без возможности восстановления?</value>
+  </data>
+  <data name="SessionTitlePrompt" xml:space="preserve">
+    <value>Новое название разговора</value>
+  </data>
+  <data name="SessionActive" xml:space="preserve">
+    <value>Активный</value>
+  </data>
+  <data name="SessionArchived" xml:space="preserve">
+    <value>В архиве</value>
+  </data>
+  <data name="SessionBack" xml:space="preserve">
+    <value>Назад</value>
+  </data>
+  <data name="SessionNext" xml:space="preserve">
+    <value>Следующая страница</value>
+  </data>
+  <data name="SessionPrevious" xml:space="preserve">
+    <value>Предыдущая страница</value>
+  </data>
+  <data name="SessionListEmpty" xml:space="preserve">
+    <value>Сохранённых разговоров нет.</value>
+  </data>
+  <data name="SessionVersionConflict" xml:space="preserve">
+    <value>Разговор изменился. Откройте его снова, чтобы получить текущую версию.</value>
+  </data>
+  <data name="SessionAccessUnavailable" xml:space="preserve">
+    <value>Для доступа нужен включённый локальный API и ключ интерактивного сеанса.</value>
+  </data>
+  <data name="SessionRequestFailed" xml:space="preserve">
+    <value>Операция с сеансом не выполнена.</value>
+  </data>
+  <data name="SessionCreated" xml:space="preserve">
+    <value>Открыт новый разговор.</value>
+  </data>
+  <data name="SessionReadOnly" xml:space="preserve">
+    <value>Разговор в архиве. Для отправки сообщений откройте его снова из главного меню.</value>
+  </data>
+  <data name="SessionRecovered" xml:space="preserve">
+    <value>Сохранённый обмен сообщениями загружен.</value>
+  </data>
+  <data name="SessionRecoveryPending" xml:space="preserve">
+    <value>Результат ожидается или недоступен. F3 проверяет тот же запрос.</value>
+  </data>
+  <data name="SessionRecoveryUnknown" xml:space="preserve">
+    <value>На сервере нет записи об этом запросе.</value>
+  </data>
+  <data name="SessionInterrupted" xml:space="preserve">
+    <value>Сохранённый обмен сообщениями прерван.</value>
+  </data>
+  <data name="HistoryMain" xml:space="preserve">
+    <value>Основная история</value>
+  </data>
+  <data name="HistoryModule" xml:space="preserve">
+    <value>Ветка модуля</value>
+  </data>
+  <data name="HistoryTask" xml:space="preserve">
+    <value>Ветка задачи</value>
+  </data>
+  <data name="HistoryContext" xml:space="preserve">
+    <value>Сегмент контекста</value>
+  </data>
+  <data name="HistoryBudget" xml:space="preserve">
+    <value>Ветка по лимиту</value>
+  </data>
+  <data name="HistoryControls" xml:space="preserve">
+    <value>↑/↓ Выбор истории · Enter Открыть · PgUp Ранее · Esc Назад</value>
+  </data>
+  <data name="ChatUsageSession" xml:space="preserve">
+    <value>Итого за разговор</value>
+  </data>
+  <data name="ChatUsageHistory" xml:space="preserve">
+    <value>Активная история</value>
+  </data>
+  <data name="ChatUnknown" xml:space="preserve">
+    <value>неизвестно</value>
+  </data>
+  <data name="ChatNone" xml:space="preserve">
+    <value>нет</value>
+  </data>
+  <data name="ChatNoLimit" xml:space="preserve">
+    <value>без лимита</value>
+  </data>
+  <data name="ChatReportedTokens" xml:space="preserve">
+    <value>Учтённые токены · вход {0} · выход {1} · кеш {2} · рассуждение {3}</value>
+  </data>
+  <data name="ChatEstimatedCost" xml:space="preserve">
+    <value>Расчётная стоимость · {0}</value>
+  </data>
+  <data name="ChatLocalBudget" xml:space="preserve">
+    <value>Локальный лимит · {0} токенов · {1}</value>
+  </data>
+  <data name="ChatReserved" xml:space="preserve">
+    <value>Зарезервировано · {0} токенов · {1}</value>
+  </data>
+  <data name="ChatRemaining" xml:space="preserve">
+    <value>Остаток · {0} токенов · {1}</value>
+  </data>
+  <data name="ChatUsageCoverage" xml:space="preserve">
+    <value>Токены по лимиту {0} · вызовы без статистики {1} · неопределённые {2} · без тарифа {3}</value>
+  </data>
+  <data name="ChatContextWindow" xml:space="preserve">
+    <value>Эффективное окно контекста · {0} токенов</value>
+  </data>
+  <data name="ChatContextInput" xml:space="preserve">
+    <value>Контекст текущего запроса · учтённый вход {0} · оценка входа {1}</value>
+  </data>
+  <data name="ChatRequestStatus" xml:space="preserve">
+    <value>Идентификатор запроса {0} · {1}</value>
+  </data>
+  <data name="ChatContextUtilization" xml:space="preserve">
+    <value>Заполнение контекста · по данным модели {0} · по оценке {1}</value>
+  </data>
+  <data name="ChatBudgetReached" xml:space="preserve">
+    <value>Запрошенный вызов превышает доступный локальный лимит.</value>
+  </data>
+  <data name="ChatContextExceeded" xml:space="preserve">
+    <value>Запрос превышает эффективное окно контекста.</value>
+  </data>
+  <data name="ChatSessionModelUnavailable" xml:space="preserve">
+    <value>Выбранная модель не поддерживает заданные лимиты сеанса.</value>
   </data>
 </root>

@@ -1,0 +1,22 @@
+global using System;
+global using System.Collections.Generic;
+global using System.Globalization;
+global using System.IO;
+global using System.Linq;
+global using System.Text.Json;
+global using System.Threading;
+
+global using AICore.Configurations;
+global using AICore.Contracts.Models;
+global using AICore.Contracts.Models.Sessions;
+global using AICore.Sessions.Abstractions;
+global using AICore.Sessions.Exceptions;
+global using AICore.Sessions.Models;
+global using AICore.Sessions.Persistence.Sqlite;
+global using AICore.Sessions.Services;
+global using AICore.Sessions.Usage;
+global using Microsoft.Data.Sqlite;
+global using Microsoft.Extensions.Configuration;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.DependencyInjection.Extensions;
+global using Microsoft.Extensions.Options;

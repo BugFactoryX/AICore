@@ -26,7 +26,7 @@ public static class AppSettings
                     continue;
                 }
 
-                if ((section.Name is ElasticsearchOptions.SectionName or LocalDataOptions.SectionName)
+                if ((section.Name is ElasticsearchOptions.SectionName or LocalDataOptions.SectionName or SessionsOptions.SectionName)
                     && section.Value.ValueKind == JsonValueKind.Object)
                 {
                     continue;
@@ -53,6 +53,13 @@ public static class AppSettings
             {
                 var path = ConfigurationPath.Combine(LocalDataOptions.SectionName, nameof(LocalDataOptions.RootPath));
                 configuration.AddInMemoryCollection([new KeyValuePair<string, string?>(path, dataRoot)]);
+            }
+
+            var seedProfile = Environment.GetEnvironmentVariable($"{ElasticsearchOptions.SectionName}__{nameof(ElasticsearchOptions.CatalogSeedProfile)}");
+            if (!string.IsNullOrEmpty(seedProfile))
+            {
+                var path = ConfigurationPath.Combine(ElasticsearchOptions.SectionName, nameof(ElasticsearchOptions.CatalogSeedProfile));
+                configuration.AddInMemoryCollection([new KeyValuePair<string, string?>(path, seedProfile)]);
             }
 
             return configuration.Build();
