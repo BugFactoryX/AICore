@@ -4,7 +4,7 @@
 
 AICore is a .NET platform for building and evaluating AI workflows. Its 12-project Clean Architecture separates task-specific modules from model providers, search adapters, and client tools. The included Clothing Search module turns natural-language requests into validated product queries.
 
-[Ollama Quick Start](#quick-start) · [OpenAI – ChatGPT OAuth Quick Start](#chatgpt-oauth-quick-start)
+[Ollama Quick Start](#quick-start) · [OpenAI – ChatGPT OAuth Quick Start](#chatgpt-oauth-quick-start) · [Isolated Windows runtime and Visual Studio](docs/getting-started.md#run-with-the-isolated-windows-runtime)
 
 ## Technology Stack & Badges
 
@@ -65,25 +65,21 @@ Each connection selects one model. For API-key mode, set `UseChatGPT` to `false`
 
 Use your ChatGPT account without an API key. Open PowerShell in the checkout directory that contains `AICore.sln`. You need the .NET 10 SDK, an eligible ChatGPT account, and the [dedicated AICore Elasticsearch instance](docs/getting-started.md#prepare-the-dedicated-elasticsearch-instance) for the Clothing Search demo.
 
-1. In [`Common/AICore.Configurations/Configurations/llm-connections.json`](Common/AICore.Configurations/Configurations/llm-connections.json), replace the existing entry with `"Id": "OpenAI"` using the OpenAI object below. Keep any other entries in `LLMConnections`. The active module selects the connection it uses.
+1. Add the following object to the existing `LLMConnections` array in [`llm-connections.json`](Common/AICore.Configurations/Configurations/llm-connections.json). Using `OpenAIChatGPT` as a separate connection ID lets you keep the existing OpenAI API-key connection.
 
    ```json
    {
-     "LLMConnections": [
-       {
-         "Id": "OpenAI",
-         "Provider": "OpenAI",
-         "Endpoint": "https://api.openai.com/v1/",
-         "ModelId": "gpt-6.2-sol",
-         "ApiKey": "",
-         "UseChatGPT": true,
-         "TimeoutSeconds": 300
-       }
-     ]
+     "Id": "OpenAIChatGPT",
+     "Provider": "OpenAI",
+     "Endpoint": "https://api.openai.com/v1/",
+     "ModelId": "gpt-6.2-sol",
+     "ApiKey": "",
+     "UseChatGPT": true,
+     "TimeoutSeconds": 300
    }
    ```
 
-   `ModelId` is the model to request. `UseChatGPT` enables browser-based OAuth. Leave `ApiKey` empty. Use a separate connection ID for OAuth if you want to keep an API key on the OpenAI connection. For the connection you select, leave both the local secret and its environment override unset. `TimeoutSeconds` limits the model call, including reading the response.
+   `ModelId` is the model to request. `UseChatGPT` enables browser-based OAuth. Leave `ApiKey` empty and leave the local secret and environment override for `OpenAIChatGPT` unset. `TimeoutSeconds` limits the model call, including reading the response.
 
 2. Set [`Common/AICore.Configurations/Configurations/active-modules.json`](Common/AICore.Configurations/Configurations/active-modules.json) as shown. `ConnectionId` selects the LLM connection used by the active `ClothingSearch` module.
 
@@ -93,7 +89,7 @@ Use your ChatGPT account without an API key. Open PowerShell in the checkout dir
        "Chat": [
          {
            "Id": "ClothingSearch",
-           "ConnectionId": "OpenAI"
+           "ConnectionId": "OpenAIChatGPT"
          }
        ]
      }
@@ -118,7 +114,7 @@ Use your ChatGPT account without an API key. Open PowerShell in the checkout dir
    dotnet build .\AICore.sln -c Release
    ```
 
-6. Start the API and Console from the solution root in separate PowerShell terminals.
+6. Start the API from the solution root. After the [health check](docs/getting-started.md#verify-the-local-setup) returns HTTP 200, start the Console from a separate PowerShell terminal.
 
    ```powershell
    # API
@@ -153,17 +149,7 @@ dotnet run --project Tools/AICore.Benchmark -c Release --no-build -- list
 dotnet publish Tools/AICore.MCP -c Release -o .artifacts/AICore.MCP
 ```
 
-| MCP tool | Purpose |
-| --- | --- |
-| `list_benchmarks` | List benchmark profiles and execution limits. |
-| `start_benchmark` | Start a benchmark and return its run ID. |
-| `get_benchmark_status` | Read run state and outcome counts. |
-| `get_benchmark_results` | Read metrics and results, including partial results. |
-| `cancel_benchmark` | Request cancellation of a run owned by the current server. |
-| `resume_benchmark` | Resume an eligible run or regenerate its reports. |
-| `get_test_case` | Inspect an approved fixture and its expected result. |
-| `get_failed_cases` | Inspect failed or unscored attempts and field metrics. |
-| `compare_benchmarks` | Compare saved runs and report limits on comparability. |
+The [MCP tool reference](docs/benchmarking.md#mcp-server) lists the available tools and their inputs.
 
 Starting or resuming a benchmark requires approval and may send fixture prompts to the configured external provider and incur costs.
 
@@ -219,7 +205,7 @@ AICore.sln       Solution entry point
    dotnet build AICore.sln -c Release
    ```
 
-5. Run the API and Console from the repository root in separate terminals.
+5. Start the API from the repository root. After the [health check](docs/getting-started.md#verify-the-local-setup) returns HTTP 200, start the Console from a separate terminal.
 
    ```sh
    # API

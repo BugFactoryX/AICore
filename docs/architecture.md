@@ -37,7 +37,9 @@ flowchart TD
     Modules --> Contracts
     Business --> Contracts
     LLM --> Modules
+    LLM --> Config
     Elastic --> Business
+    Elastic --> Config
     Console["AICore.Console"] --> Config
     Console --> Contracts
     Console --> Locale
@@ -46,7 +48,7 @@ flowchart TD
     Bench --> Contracts
 ```
 
-`AICore.Configurations` is under `Common` in the solution and the checkout. API, Console, and Benchmark reference it directly. The MCP host receives it through Benchmark. Common projects provide shared configuration, wire contracts, and UI resources. Module selection options remain in Application, and LLM connection options remain in Infrastructure. See the [configuration file and packaging inventory](configuration.md#file-locations).
+`AICore.Configurations` is under `Common` in the solution and the checkout. API, Console, Benchmark, LLMClients, and Elasticsearch reference it directly. The MCP host receives it through Benchmark. Common projects provide shared configuration, wire contracts, and UI resources. Module selection options remain in Application, and LLM connection options remain in Infrastructure. See the [configuration file and packaging inventory](configuration.md#file-locations).
 
 The API composition root uses the Infrastructure factory to bind each active module's connection and binds the BusinessLogic `IClothingProductSearch` port to the Elasticsearch adapter. The factory selects and constructs `OllamaClient` or `OpenAiClient`. [ServiceRegistration](../Presentation/AICore.API/DependencyInjection/ServiceRegistration.cs) · [LLMClientFactory](../Infrastructure/AICore.LLMClients/Clients/LLMClientFactory.cs) The [startup seed](getting-started.md#prepare-the-dedicated-elasticsearch-instance) verifies the dedicated cluster and shares the singleton Elastic client with search. Console and Benchmark share DTOs with the API and use HTTP and SignalR to communicate across the process boundary.
 

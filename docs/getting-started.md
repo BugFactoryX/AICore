@@ -1,16 +1,16 @@
 # Getting Started
 
-Follow the [Ollama Quick Start](../README.md#quick-start) for the shipped local connection or the [OpenAI – ChatGPT OAuth Quick Start](../README.md#chatgpt-oauth-quick-start) to configure and run the app with your ChatGPT account. Both walkthroughs use the same local Elasticsearch catalog. This guide covers Release publishing and local verification.
+Follow the [Ollama Quick Start](../README.md#quick-start) for the shipped local connection or the [OpenAI – ChatGPT OAuth Quick Start](../README.md#chatgpt-oauth-quick-start) to configure and run the app with your ChatGPT account. Both walkthroughs use the same local Elasticsearch catalog. This guide covers Release publishing, the isolated Windows runtime, and local verification.
 
 ## Prepare the dedicated Elasticsearch instance
 
-The local AICore setup uses an Elasticsearch 9.5.4 container named `aicore-elasticsearch` and a dedicated `aicore-elasticsearch-data` volume. The host binding is `127.0.0.1:9201` and the cluster is `aicore-cluster`. Before creating resources, inspect Docker containers, port reservations, and volume ownership. Leave existing Elasticsearch services and their volumes in place. If port 9201 is occupied, choose a free loopback port other than 9200 and update the AICore endpoint.
+The local AICore setup uses an Elasticsearch 9.5.4 container named `aicore-elasticsearch` and a dedicated `aicore-elasticsearch-data` volume. The default host binding is `127.0.0.1:9201` and the cluster is `aicore-cluster`. Before creating resources, inspect Docker containers, port reservations, and volume ownership. Leave existing Elasticsearch services and their volumes in place. If port 9201 is occupied during a fresh setup, select a free loopback port other than 9200 and use it in both the Docker binding and `Elasticsearch.Endpoint`.
 
-For a fresh instance, enable Elasticsearch security and HTTP TLS. Issue a certificate with the loopback IP in its subject alternative names, mount its PKCS#12 keystore read-only, and publish the dedicated container on `127.0.0.1:9201`. The current local setup stores the keystore in `Secrets/elasticsearch-http.p12` under the protected data root. Follow the [Elasticsearch HTTPS setup](https://www.elastic.co/docs/deploy-manage/security/set-up-basic-security-plus-https) and [certificate tool reference](https://www.elastic.co/docs/reference/elasticsearch/command-line-tools/certutil).
+For a fresh instance, enable Elasticsearch security and HTTP TLS. Issue a certificate with the loopback IP in its subject alternative names, mount its PKCS#12 keystore read-only, and publish the dedicated container on the selected loopback port. The current local setup stores the keystore in `Secrets/elasticsearch-http.p12` under the protected data root. Follow the [Elasticsearch HTTPS setup](https://www.elastic.co/docs/deploy-manage/security/set-up-basic-security-plus-https) and [certificate tool reference](https://www.elastic.co/docs/reference/elasticsearch/command-line-tools/certutil).
 
 Use an Elasticsearch API key with cluster `monitor` and index `create_index`, `create_doc`, `read`, `view_index_metadata`, and `monitor` on exactly `iacore-clothing-products-v1`. Store the encoded value as `Elasticsearch.ApiKey` in the external [secrets file](configuration.md#local-data-directory). Set `Elasticsearch.ClusterUuid` and `Elasticsearch.CertificateSha256` in the existing [appsettings.json](../Common/AICore.Configurations/Configurations/appsettings.json) to the verified cluster UUID and server certificate fingerprint, then rebuild. Use the existing volume and certificate when restarting an already provisioned AICore instance.
 
-The [typed seed](../Infrastructure/AICore.Elasticsearch/SeedGenerators/SeedGenerator.cs) runs before the API listens. For verification, use a client that validates the HTTPS certificate and holds the index-scoped key. Read `/`, `/iacore-clothing-products-v1/_mapping`, and `/iacore-clothing-products-v1/_count` to confirm the cluster identity, mapping, and document count. [Seed behavior and diagnostics](configuration.md#elasticsearch)
+The [typed seed](../Infrastructure/AICore.Elasticsearch/SeedGenerators/SeedGenerator.cs) runs before the API listens. For verification, use a client that validates the HTTPS certificate and holds the index-scoped key. Read `/`, `/iacore-clothing-products-v1/_mapping`, and `/iacore-clothing-products-v1/_count` to confirm the cluster identity, mapping, and document count. [Seed behavior and diagnostics](configuration.md#elasticsearch-clothing-catalog)
 
 ## Publish and run
 
@@ -30,7 +30,7 @@ cd Presentation/AICore.API/bin/Release/net10.0/publish
 dotnet AICore.API.dll
 ```
 
-From the repository root in another terminal, enter the console publish directory and start the client.
+After the [API health check](#verify-the-local-setup) returns HTTP 200, enter the console publish directory from the repository root in another terminal and start the client.
 
 ```sh
 cd Tools/AICore.Console/bin/Release/net10.0/publish
@@ -40,6 +40,52 @@ dotnet AICore.Console.dll
 Each package reads its own `Configurations/` directory. Keep the API and client copies of `Api.BaseUrl` aligned. For source changes to shared runtime settings, use the [configuration inventory](configuration.md#file-locations) and rebuild or republish the affected hosts.
 
 The API, Benchmark CLI, and MCP use the same protected `LocalData.RootPath`. Configure it before starting these hosts. For the supplied OpenAI connection, set the API key in the local secrets file or its environment override. [Local data directory](configuration.md#local-data-directory) · [Connection settings](configuration.md#active-module-and-model-connection)
+
+## Run with the isolated Windows runtime
+
+This workstation has the Microsoft x64 .NET Runtime and ASP.NET Core Runtime 10.0.16 in `C:\Biztonsági mentések\Projekt\AICore.Data\Runtime\dotnet-10.0.16-win-x64`. Build the solution once with the installed .NET SDK.
+
+```powershell
+Set-Location -LiteralPath 'C:\Biztonsági mentések\Projekt\AICore'
+& "$env:ProgramFiles\dotnet\dotnet.exe" build .\AICore.sln -c Debug
+```
+
+Run the following setup in each PowerShell terminal used to start AICore. The list should include `Microsoft.NETCore.App 10.0.16` and `Microsoft.AspNetCore.App 10.0.16` under the isolated directory. [Microsoft runtime discovery](https://learn.microsoft.com/en-us/dotnet/core/runtime-discovery/troubleshoot-app-launch)
+
+```powershell
+Set-Location -LiteralPath 'C:\Biztonsági mentések\Projekt\AICore'
+$aicoreDotnet = 'C:\Biztonsági mentések\Projekt\AICore.Data\Runtime\dotnet-10.0.16-win-x64\dotnet.exe'
+& $aicoreDotnet --list-runtimes
+```
+
+Check that the [dedicated AICore Elasticsearch instance](#prepare-the-dedicated-elasticsearch-instance) is available at `https://127.0.0.1:9201`, then start the API in the first terminal.
+
+```powershell
+& $aicoreDotnet .\Presentation\AICore.API\bin\Debug\net10.0\AICore.API.dll
+```
+
+Wait for the API to listen. In the second terminal, check for HTTP 200 and start the Console. Both hosts use the packaged `Api.BaseUrl` setting. The address below is the current default.
+
+```powershell
+(Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:5000/api/health').StatusCode
+& $aicoreDotnet .\Tools\AICore.Console\bin\Debug\net10.0\AICore.Console.dll
+```
+
+The Console displays the active module and model when it reaches the main menu. Choose **Exit** to close the Console and press Ctrl+C in the API terminal to stop the server. Startup and the health check do not send a model prompt.
+
+### Debug in Visual Studio
+
+Open `AICore.sln` in Visual Studio 2026. With the Debug build running from PowerShell, select **Debug > Attach to Process** (Ctrl+Alt+P) and attach to the local `dotnet.exe` process for `AICore.API.dll` or `AICore.Console.dll`. If several processes have the same name, identify the two AICore processes by command line and PID. [Visual Studio debugger documentation](https://learn.microsoft.com/en-us/visualstudio/debugger/attach-to-running-processes-with-the-visual-studio-debugger)
+
+For F5, start a new Visual Studio instance from PowerShell with `DOTNET_ROOT_X64` set in that shell. The generated x64 application executables inherit this runtime selection. [Microsoft .NET environment variables](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-environment-variables)
+
+```powershell
+Set-Location -LiteralPath 'C:\Biztonsági mentések\Projekt\AICore'
+$env:DOTNET_ROOT_X64 = 'C:\Biztonsági mentések\Projekt\AICore.Data\Runtime\dotnet-10.0.16-win-x64'
+& 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\devenv.exe' .\AICore.sln
+```
+
+Select `AICore.API` as the startup project and use the `AICore.API` project profile. Start the Console after the API responds to health. To debug the Console with F5, keep the API running in its own terminal and select `AICore.Console` as the startup project. When paused in the debugger, check **Debug > Windows > Modules** for `System.Private.CoreLib.dll` under the isolated runtime's `shared\Microsoft.NETCore.App\10.0.16` directory. [Visual Studio Modules window](https://learn.microsoft.com/en-us/visualstudio/debugger/how-to-use-the-modules-window)
 
 ## Use the console chat
 
@@ -76,6 +122,12 @@ To check localization, set `Localization.DefaultCulture` in the console output c
 | API stops during startup | Check the packaged JSON files and startup output. The API validates its loopback address, module connections, and the dedicated Elasticsearch cluster and seed before listening. |
 | Console cannot reach the API | Check the health endpoint and confirm both hosts use the same `Api.BaseUrl`. |
 | Metadata works but chat fails | Confirm the [dedicated Elasticsearch instance](#prepare-the-dedicated-elasticsearch-instance) is still reachable and check the catalog with a read-only count. For Ollama, check the server and run `ollama list`. For OAuth, stop the API and rerun `--chatgpt-models` as the API's OS user. Follow the [OAuth session guide](ai/llm-providers.md#chatgpt-oauth) if the command reports a sign-in or consent error. Check the [chat error codes](api-reference.md#errors-and-cancellation). |
+
+## Deferred operations task for the machine-wide runtime
+
+The system-wide x64 and x86 .NET Runtime and ASP.NET Core Runtime are still at 10.0.11. The machine-wide part of P1/2 remains open. During an approved maintenance window, a Windows administrator can apply the official Microsoft 10.0.16 installers for those two frameworks and both installed architectures. Keep earlier .NET major versions installed. [Microsoft .NET 10 downloads](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+
+Inventory the existing runtimes and running .NET applications before servicing the machine. Afterwards, use `dotnet.exe --list-runtimes` from both `Program Files\dotnet` and `Program Files (x86)\dotnet` to verify 10.0.16 and compare the other runtime versions. Check affected applications, rebuild `AICore.sln` in Release, and run `dotnet list AICore.sln package --vulnerable --include-transitive`. Verify AICore API startup and the generation-free OpenAI `GET /v1/models` request from the machine runtime before closing the remaining item.
 
 ## Benchmark the chat path
 

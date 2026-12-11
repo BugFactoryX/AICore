@@ -32,7 +32,7 @@ The API, Benchmark CLI, and MCP share `LocalData.RootPath` from the common `apps
 
 | Relative path | Contents |
 | --- | --- |
-| `Secrets/secrets.json` | Optional per-connection API keys, keyed by connection ID under `LLMConnections` |
+| `Secrets/secrets.json` | Per-connection LLM API keys under `LLMConnections` and `Elasticsearch.ApiKey` for the enabled catalog |
 | `ChatGPT/` | OAuth session and lock. Windows sessions retain current-user DPAPI protection. |
 | `Benchmark/<run-id>/` | Benchmark journals, results and reports |
 
@@ -68,7 +68,7 @@ Each `LLMConnections` entry describes one model connection. Activate modules and
 
 The supplied `ClothingSearch` configuration selects connection `OpenAI` with model `gpt-6.1-terra` in API-key mode. The alternative `OllamaConnectionQwen3` uses `qwen3:8b` at `http://localhost:11434` with temperature `0.2`, a `2048`-token generation limit, and a `300`-second timeout.
 
-When reusing an older output copy, update any `LLMConnections` entry that still uses `AuthenticationType` to the current `ApiKey` and `UseChatGPT` shape. `Elasticsearch.AuthenticationType` is a separate setting and remains `None` for the supported local catalog.
+When reusing an older output copy, update any `LLMConnections` entry that still uses `AuthenticationType` to the current `ApiKey` and `UseChatGPT` shape. The local catalog uses its own [Elasticsearch authentication settings](#elasticsearch-clothing-catalog).
 
 For API-key mode, set `UseChatGPT` to `false`. In the protected `Secrets/secrets.json`, set the `ApiKey` property on the connection object under `LLMConnections`. For the supplied OpenAI connection the path is `LLMConnections:OpenAI:ApiKey`. The environment variable `LLMConnections__OpenAI__ApiKey` can override it. The same lookup applies to Ollama. Keep the key outside the repository and shell command history. Restart the API after changing a key. An empty effective key with `UseChatGPT` set to `false` sends requests without an authorization header.
 
