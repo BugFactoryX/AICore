@@ -1,0 +1,1193 @@
+{
+  "Version": 2,
+  "Catalog": {
+    "IndexName": "iacore-clothing-benchmark-v2",
+    "MaximumSequenceNumber": 99,
+    "SeedFingerprint": "f8d6527b928265103df7f9157a8c14669e1472a32c57f5e7f467b6298cee6f65"
+  },
+  "Cases": [
+    {
+      "Id": "add-and-retain",
+      "Turns": [
+        {
+          "Prompt": "Pólót keresek.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-01", "BENCH-0001-02", "BENCH-0001-03", "BENCH-0001-04", "BENCH-0001-05", "BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10"] },
+              { "Id": "BENCH-0017", "Skus": ["BENCH-0017-01", "BENCH-0017-02", "BENCH-0017-03", "BENCH-0017-04", "BENCH-0017-05", "BENCH-0017-06", "BENCH-0017-07", "BENCH-0017-08", "BENCH-0017-09", "BENCH-0017-10"] },
+              { "Id": "BENCH-0033", "Skus": ["BENCH-0033-01", "BENCH-0033-02", "BENCH-0033-03", "BENCH-0033-04", "BENCH-0033-05", "BENCH-0033-06", "BENCH-0033-07", "BENCH-0033-08", "BENCH-0033-09", "BENCH-0033-10"] },
+              { "Id": "BENCH-0049", "Skus": ["BENCH-0049-01", "BENCH-0049-02", "BENCH-0049-03", "BENCH-0049-04", "BENCH-0049-05", "BENCH-0049-06", "BENCH-0049-07", "BENCH-0049-08", "BENCH-0049-09", "BENCH-0049-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-01", "BENCH-0065-02", "BENCH-0065-03", "BENCH-0065-04", "BENCH-0065-05", "BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-01", "BENCH-0081-02", "BENCH-0081-03", "BENCH-0081-04", "BENCH-0081-05", "BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10"] },
+              { "Id": "BENCH-0097", "Skus": ["BENCH-0097-01", "BENCH-0097-02", "BENCH-0097-03", "BENCH-0097-04", "BENCH-0097-05", "BENCH-0097-06", "BENCH-0097-07", "BENCH-0097-08", "BENCH-0097-09", "BENCH-0097-10"] }
+            ],
+            "Total": 7
+          }
+        },
+        {
+          "Prompt": "Legyen fekete.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["fekete"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10"] }
+            ],
+            "Total": 3
+          }
+        },
+        {
+          "Prompt": "Csak készleten lévő legyen.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["fekete"] },
+                {
+                  "Field": "availability",
+                  "Kind": "required",
+                  "Match": "boolean",
+                  "Flag": true
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-08", "BENCH-0081-09"] }
+            ],
+            "Total": 3
+          }
+        },
+        {
+          "Prompt": "A mérete XL legyen.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["fekete"] },
+                {
+                  "Field": "availability",
+                  "Kind": "required",
+                  "Match": "boolean",
+                  "Flag": true
+                },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["XL"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-09"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-09"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-09"] }
+            ],
+            "Total": 3
+          }
+        }
+      ]
+    },
+    {
+      "Id": "replace-size",
+      "Turns": [
+        {
+          "Prompt": "Esőkabátot keresek M méretben.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["M"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-02", "BENCH-0008-07"] },
+              { "Id": "BENCH-0024", "Skus": ["BENCH-0024-02", "BENCH-0024-07"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-02", "BENCH-0040-07"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-02", "BENCH-0056-07"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-02", "BENCH-0072-07"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-02", "BENCH-0088-07"] }
+            ],
+            "Total": 6
+          }
+        },
+        {
+          "Prompt": "Inkább XL-eset.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["XL"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-04", "BENCH-0008-09"] },
+              { "Id": "BENCH-0024", "Skus": ["BENCH-0024-04", "BENCH-0024-09"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-04", "BENCH-0040-09"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-04", "BENCH-0056-09"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-04", "BENCH-0072-09"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-04", "BENCH-0088-09"] }
+            ],
+            "Total": 6
+          }
+        },
+        {
+          "Prompt": "A bézs is jó, de a bordó is megfelel. A kettő közül valamelyik legyen.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["XL"] },
+                { "Field": "color", "Kind": "required", "Match": "anyOf", "Values": ["bordó", "bézs"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-04", "BENCH-0008-09"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-04", "BENCH-0040-09"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-04", "BENCH-0056-09"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-09"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-09"] }
+            ],
+            "Total": 5
+          }
+        },
+        {
+          "Prompt": "Ezek közül a legdrágább legyen elöl.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["XL"] },
+                { "Field": "color", "Kind": "required", "Match": "anyOf", "Values": ["bordó", "bézs"] }
+              ],
+              "Sort": "mostExpensive"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-09", "BENCH-0008-04"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-04", "BENCH-0056-09"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-04", "BENCH-0040-09"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-09"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-09"] }
+            ],
+            "Total": 5
+          }
+        }
+      ]
+    },
+    {
+      "Id": "replace-color",
+      "Turns": [
+        {
+          "Prompt": "Fekete pólót keresek.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["fekete"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10"] }
+            ],
+            "Total": 3
+          }
+        },
+        {
+          "Prompt": "Inkább bézs legyen a fekete helyett.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["bézs"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-01", "BENCH-0001-02", "BENCH-0001-03", "BENCH-0001-04", "BENCH-0001-05"] }
+            ],
+            "Total": 1
+          }
+        },
+        {
+          "Prompt": "Sötétkék is lehet a bézs mellett.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "anyOf", "Values": ["bézs", "sötétkék"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-01", "BENCH-0001-02", "BENCH-0001-03", "BENCH-0001-04", "BENCH-0001-05"] },
+              { "Id": "BENCH-0017", "Skus": ["BENCH-0017-01", "BENCH-0017-02", "BENCH-0017-03", "BENCH-0017-04", "BENCH-0017-05"] },
+              { "Id": "BENCH-0033", "Skus": ["BENCH-0033-06", "BENCH-0033-07", "BENCH-0033-08", "BENCH-0033-09", "BENCH-0033-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-01", "BENCH-0081-02", "BENCH-0081-03", "BENCH-0081-04", "BENCH-0081-05"] }
+            ],
+            "Total": 4
+          }
+        },
+        {
+          "Prompt": "Legyen M-es.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "anyOf", "Values": ["bézs", "sötétkék"] },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["M"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-02"] },
+              { "Id": "BENCH-0017", "Skus": ["BENCH-0017-02"] },
+              { "Id": "BENCH-0033", "Skus": ["BENCH-0033-07"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-02"] }
+            ],
+            "Total": 4
+          }
+        }
+      ]
+    },
+    {
+      "Id": "price-change",
+      "Turns": [
+        {
+          "Prompt": "Esőkabátot kérek 12000 és 28000 közötti áron, a határokkal együtt.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                {
+                  "Field": "price",
+                  "Kind": "required",
+                  "Match": "range",
+                  "Minimum": 12000,
+                  "Maximum": 28000
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-01", "BENCH-0008-02", "BENCH-0008-03", "BENCH-0008-04", "BENCH-0008-05"] },
+              { "Id": "BENCH-0024", "Skus": ["BENCH-0024-01", "BENCH-0024-02", "BENCH-0024-03", "BENCH-0024-04", "BENCH-0024-05", "BENCH-0024-06", "BENCH-0024-07", "BENCH-0024-08", "BENCH-0024-09", "BENCH-0024-10"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-01", "BENCH-0040-02", "BENCH-0040-03", "BENCH-0040-04", "BENCH-0040-05", "BENCH-0040-06", "BENCH-0040-07", "BENCH-0040-08", "BENCH-0040-09", "BENCH-0040-10"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-01", "BENCH-0056-02", "BENCH-0056-03", "BENCH-0056-04", "BENCH-0056-05", "BENCH-0056-06", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09", "BENCH-0056-10"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-01", "BENCH-0072-02", "BENCH-0072-03", "BENCH-0072-04", "BENCH-0072-05", "BENCH-0072-06", "BENCH-0072-07", "BENCH-0072-08", "BENCH-0072-09", "BENCH-0072-10"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-01", "BENCH-0088-02", "BENCH-0088-03", "BENCH-0088-04", "BENCH-0088-05", "BENCH-0088-06", "BENCH-0088-07", "BENCH-0088-08", "BENCH-0088-09", "BENCH-0088-10"] }
+            ],
+            "Total": 6
+          }
+        },
+        {
+          "Prompt": "A felső határ legyen 22000.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                {
+                  "Field": "price",
+                  "Kind": "required",
+                  "Match": "range",
+                  "Minimum": 12000,
+                  "Maximum": 22000
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-01", "BENCH-0008-02", "BENCH-0008-03", "BENCH-0008-04", "BENCH-0008-05"] },
+              { "Id": "BENCH-0024", "Skus": ["BENCH-0024-01", "BENCH-0024-02", "BENCH-0024-03", "BENCH-0024-04", "BENCH-0024-05"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-01", "BENCH-0040-02", "BENCH-0040-03", "BENCH-0040-04", "BENCH-0040-05", "BENCH-0040-06", "BENCH-0040-07", "BENCH-0040-08", "BENCH-0040-09", "BENCH-0040-10"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-06", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09", "BENCH-0056-10"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-01", "BENCH-0072-02", "BENCH-0072-03", "BENCH-0072-04", "BENCH-0072-05", "BENCH-0072-06", "BENCH-0072-07", "BENCH-0072-08", "BENCH-0072-09", "BENCH-0072-10"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-01", "BENCH-0088-02", "BENCH-0088-03", "BENCH-0088-04", "BENCH-0088-05", "BENCH-0088-06", "BENCH-0088-07", "BENCH-0088-08", "BENCH-0088-09", "BENCH-0088-10"] }
+            ],
+            "Total": 6
+          }
+        },
+        {
+          "Prompt": "Legalább 15000 legyen az ár.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                {
+                  "Field": "price",
+                  "Kind": "required",
+                  "Match": "range",
+                  "Minimum": 15000,
+                  "Maximum": 22000
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-01", "BENCH-0008-02", "BENCH-0008-03", "BENCH-0008-04", "BENCH-0008-05"] },
+              { "Id": "BENCH-0024", "Skus": ["BENCH-0024-01", "BENCH-0024-02", "BENCH-0024-03", "BENCH-0024-04", "BENCH-0024-05"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-01", "BENCH-0040-02", "BENCH-0040-03", "BENCH-0040-04", "BENCH-0040-05"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-06", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09", "BENCH-0056-10"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-01", "BENCH-0072-02", "BENCH-0072-03", "BENCH-0072-04", "BENCH-0072-05", "BENCH-0072-06", "BENCH-0072-07", "BENCH-0072-08", "BENCH-0072-09", "BENCH-0072-10"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-01", "BENCH-0088-02", "BENCH-0088-03", "BENCH-0088-04", "BENCH-0088-05", "BENCH-0088-06", "BENCH-0088-07", "BENCH-0088-08", "BENCH-0088-09", "BENCH-0088-10"] }
+            ],
+            "Total": 6
+          }
+        },
+        {
+          "Prompt": "Az ár már nem számít.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-01", "BENCH-0008-02", "BENCH-0008-03", "BENCH-0008-04", "BENCH-0008-05", "BENCH-0008-06", "BENCH-0008-07", "BENCH-0008-08", "BENCH-0008-09", "BENCH-0008-10"] },
+              { "Id": "BENCH-0024", "Skus": ["BENCH-0024-01", "BENCH-0024-02", "BENCH-0024-03", "BENCH-0024-04", "BENCH-0024-05", "BENCH-0024-06", "BENCH-0024-07", "BENCH-0024-08", "BENCH-0024-09", "BENCH-0024-10"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-01", "BENCH-0040-02", "BENCH-0040-03", "BENCH-0040-04", "BENCH-0040-05", "BENCH-0040-06", "BENCH-0040-07", "BENCH-0040-08", "BENCH-0040-09", "BENCH-0040-10"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-01", "BENCH-0056-02", "BENCH-0056-03", "BENCH-0056-04", "BENCH-0056-05", "BENCH-0056-06", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09", "BENCH-0056-10"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-01", "BENCH-0072-02", "BENCH-0072-03", "BENCH-0072-04", "BENCH-0072-05", "BENCH-0072-06", "BENCH-0072-07", "BENCH-0072-08", "BENCH-0072-09", "BENCH-0072-10"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-01", "BENCH-0088-02", "BENCH-0088-03", "BENCH-0088-04", "BENCH-0088-05", "BENCH-0088-06", "BENCH-0088-07", "BENCH-0088-08", "BENCH-0088-09", "BENCH-0088-10"] }
+            ],
+            "Total": 6
+          }
+        }
+      ]
+    },
+    {
+      "Id": "drop-size",
+      "Turns": [
+        {
+          "Prompt": "XL-es fekete pólót keresek.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["XL"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["fekete"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-09"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-09"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-09"] }
+            ],
+            "Total": 3
+          }
+        },
+        {
+          "Prompt": "A méret már nem számít.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["fekete"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10"] }
+            ],
+            "Total": 3
+          }
+        },
+        {
+          "Prompt": "Legyen akciós.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["fekete"] },
+                {
+                  "Field": "isOnSale",
+                  "Kind": "required",
+                  "Match": "boolean",
+                  "Flag": true
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10"] }
+            ],
+            "Total": 2
+          }
+        },
+        {
+          "Prompt": "Az akció most már mindegy.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["fekete"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10"] }
+            ],
+            "Total": 3
+          }
+        }
+      ]
+    },
+    {
+      "Id": "brand-negation",
+      "Turns": [
+        {
+          "Prompt": "Esőkabátot kérek, készletről.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                {
+                  "Field": "availability",
+                  "Kind": "required",
+                  "Match": "boolean",
+                  "Flag": true
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-01", "BENCH-0008-02", "BENCH-0008-03", "BENCH-0008-04", "BENCH-0008-05", "BENCH-0008-06", "BENCH-0008-07", "BENCH-0008-08", "BENCH-0008-09", "BENCH-0008-10"] },
+              { "Id": "BENCH-0024", "Skus": ["BENCH-0024-01", "BENCH-0024-02", "BENCH-0024-03", "BENCH-0024-05", "BENCH-0024-07", "BENCH-0024-08", "BENCH-0024-09", "BENCH-0024-10"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-01", "BENCH-0040-02", "BENCH-0040-03", "BENCH-0040-04", "BENCH-0040-05", "BENCH-0040-06", "BENCH-0040-08", "BENCH-0040-09"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-01", "BENCH-0056-02", "BENCH-0056-03", "BENCH-0056-05", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-01", "BENCH-0072-02", "BENCH-0072-03", "BENCH-0072-04", "BENCH-0072-05", "BENCH-0072-07", "BENCH-0072-08", "BENCH-0072-10"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-01", "BENCH-0088-02", "BENCH-0088-03", "BENCH-0088-05", "BENCH-0088-06", "BENCH-0088-09", "BENCH-0088-10"] }
+            ],
+            "Total": 6
+          }
+        },
+        {
+          "Prompt": "Maple Verge mégse legyen.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                {
+                  "Field": "availability",
+                  "Kind": "required",
+                  "Match": "boolean",
+                  "Flag": true
+                },
+                { "Field": "brand", "Kind": "excluded", "Match": "exactMatch", "Values": ["maple verge"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0024", "Skus": ["BENCH-0024-01", "BENCH-0024-02", "BENCH-0024-03", "BENCH-0024-05", "BENCH-0024-07", "BENCH-0024-08", "BENCH-0024-09", "BENCH-0024-10"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-01", "BENCH-0040-02", "BENCH-0040-03", "BENCH-0040-04", "BENCH-0040-05", "BENCH-0040-06", "BENCH-0040-08", "BENCH-0040-09"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-01", "BENCH-0056-02", "BENCH-0056-03", "BENCH-0056-05", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-01", "BENCH-0072-02", "BENCH-0072-03", "BENCH-0072-04", "BENCH-0072-05", "BENCH-0072-07", "BENCH-0072-08", "BENCH-0072-10"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-01", "BENCH-0088-02", "BENCH-0088-03", "BENCH-0088-05", "BENCH-0088-06", "BENCH-0088-09", "BENCH-0088-10"] }
+            ],
+            "Total": 5
+          }
+        },
+        {
+          "Prompt": "Az Amber Loom is legyen kizárva a Maple Verge mellett.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                {
+                  "Field": "availability",
+                  "Kind": "required",
+                  "Match": "boolean",
+                  "Flag": true
+                },
+                { "Field": "brand", "Kind": "excluded", "Match": "anyOf", "Values": ["maple verge", "amber loom"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0024", "Skus": ["BENCH-0024-01", "BENCH-0024-02", "BENCH-0024-03", "BENCH-0024-05", "BENCH-0024-07", "BENCH-0024-08", "BENCH-0024-09", "BENCH-0024-10"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-01", "BENCH-0040-02", "BENCH-0040-03", "BENCH-0040-04", "BENCH-0040-05", "BENCH-0040-06", "BENCH-0040-08", "BENCH-0040-09"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-01", "BENCH-0056-02", "BENCH-0056-03", "BENCH-0056-05", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-01", "BENCH-0072-02", "BENCH-0072-03", "BENCH-0072-04", "BENCH-0072-05", "BENCH-0072-07", "BENCH-0072-08", "BENCH-0072-10"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-01", "BENCH-0088-02", "BENCH-0088-03", "BENCH-0088-05", "BENCH-0088-06", "BENCH-0088-09", "BENCH-0088-10"] }
+            ],
+            "Total": 5
+          }
+        },
+        {
+          "Prompt": "Töröld a márkára vonatkozó kizárásokat.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                {
+                  "Field": "availability",
+                  "Kind": "required",
+                  "Match": "boolean",
+                  "Flag": true
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-01", "BENCH-0008-02", "BENCH-0008-03", "BENCH-0008-04", "BENCH-0008-05", "BENCH-0008-06", "BENCH-0008-07", "BENCH-0008-08", "BENCH-0008-09", "BENCH-0008-10"] },
+              { "Id": "BENCH-0024", "Skus": ["BENCH-0024-01", "BENCH-0024-02", "BENCH-0024-03", "BENCH-0024-05", "BENCH-0024-07", "BENCH-0024-08", "BENCH-0024-09", "BENCH-0024-10"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-01", "BENCH-0040-02", "BENCH-0040-03", "BENCH-0040-04", "BENCH-0040-05", "BENCH-0040-06", "BENCH-0040-08", "BENCH-0040-09"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-01", "BENCH-0056-02", "BENCH-0056-03", "BENCH-0056-05", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-01", "BENCH-0072-02", "BENCH-0072-03", "BENCH-0072-04", "BENCH-0072-05", "BENCH-0072-07", "BENCH-0072-08", "BENCH-0072-10"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-01", "BENCH-0088-02", "BENCH-0088-03", "BENCH-0088-05", "BENCH-0088-06", "BENCH-0088-09", "BENCH-0088-10"] }
+            ],
+            "Total": 6
+          }
+        }
+      ]
+    },
+    {
+      "Id": "change-preference",
+      "Turns": [
+        {
+          "Prompt": "Pólót keresek. A fekete előny.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "preferred", "Match": "exactMatch", "Values": ["fekete"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10", "BENCH-0001-01", "BENCH-0001-02", "BENCH-0001-03", "BENCH-0001-04", "BENCH-0001-05"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10", "BENCH-0065-01", "BENCH-0065-02", "BENCH-0065-03", "BENCH-0065-04", "BENCH-0065-05"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10", "BENCH-0081-01", "BENCH-0081-02", "BENCH-0081-03", "BENCH-0081-04", "BENCH-0081-05"] },
+              { "Id": "BENCH-0017", "Skus": ["BENCH-0017-01", "BENCH-0017-02", "BENCH-0017-03", "BENCH-0017-04", "BENCH-0017-05", "BENCH-0017-06", "BENCH-0017-07", "BENCH-0017-08", "BENCH-0017-09", "BENCH-0017-10"] },
+              { "Id": "BENCH-0033", "Skus": ["BENCH-0033-01", "BENCH-0033-02", "BENCH-0033-03", "BENCH-0033-04", "BENCH-0033-05", "BENCH-0033-06", "BENCH-0033-07", "BENCH-0033-08", "BENCH-0033-09", "BENCH-0033-10"] },
+              { "Id": "BENCH-0049", "Skus": ["BENCH-0049-01", "BENCH-0049-02", "BENCH-0049-03", "BENCH-0049-04", "BENCH-0049-05", "BENCH-0049-06", "BENCH-0049-07", "BENCH-0049-08", "BENCH-0049-09", "BENCH-0049-10"] },
+              { "Id": "BENCH-0097", "Skus": ["BENCH-0097-01", "BENCH-0097-02", "BENCH-0097-03", "BENCH-0097-04", "BENCH-0097-05", "BENCH-0097-06", "BENCH-0097-07", "BENCH-0097-08", "BENCH-0097-09", "BENCH-0097-10"] }
+            ],
+            "Total": 7
+          }
+        },
+        {
+          "Prompt": "A bézs kapjon előnyt a fekete helyett.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "preferred", "Match": "exactMatch", "Values": ["bézs"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-01", "BENCH-0001-02", "BENCH-0001-03", "BENCH-0001-04", "BENCH-0001-05", "BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10"] },
+              { "Id": "BENCH-0017", "Skus": ["BENCH-0017-01", "BENCH-0017-02", "BENCH-0017-03", "BENCH-0017-04", "BENCH-0017-05", "BENCH-0017-06", "BENCH-0017-07", "BENCH-0017-08", "BENCH-0017-09", "BENCH-0017-10"] },
+              { "Id": "BENCH-0033", "Skus": ["BENCH-0033-01", "BENCH-0033-02", "BENCH-0033-03", "BENCH-0033-04", "BENCH-0033-05", "BENCH-0033-06", "BENCH-0033-07", "BENCH-0033-08", "BENCH-0033-09", "BENCH-0033-10"] },
+              { "Id": "BENCH-0049", "Skus": ["BENCH-0049-01", "BENCH-0049-02", "BENCH-0049-03", "BENCH-0049-04", "BENCH-0049-05", "BENCH-0049-06", "BENCH-0049-07", "BENCH-0049-08", "BENCH-0049-09", "BENCH-0049-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-01", "BENCH-0065-02", "BENCH-0065-03", "BENCH-0065-04", "BENCH-0065-05", "BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-01", "BENCH-0081-02", "BENCH-0081-03", "BENCH-0081-04", "BENCH-0081-05", "BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10"] },
+              { "Id": "BENCH-0097", "Skus": ["BENCH-0097-01", "BENCH-0097-02", "BENCH-0097-03", "BENCH-0097-04", "BENCH-0097-05", "BENCH-0097-06", "BENCH-0097-07", "BENCH-0097-08", "BENCH-0097-09", "BENCH-0097-10"] }
+            ],
+            "Total": 7
+          }
+        },
+        {
+          "Prompt": "Az akció is legyen előny.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "preferred", "Match": "exactMatch", "Values": ["bézs"] },
+                {
+                  "Field": "isOnSale",
+                  "Kind": "preferred",
+                  "Match": "boolean",
+                  "Flag": true
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-01", "BENCH-0001-02", "BENCH-0001-03", "BENCH-0001-04", "BENCH-0001-05", "BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10"] },
+              { "Id": "BENCH-0017", "Skus": ["BENCH-0017-01", "BENCH-0017-02", "BENCH-0017-03", "BENCH-0017-04", "BENCH-0017-05", "BENCH-0017-06", "BENCH-0017-07", "BENCH-0017-08", "BENCH-0017-09", "BENCH-0017-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10", "BENCH-0081-01", "BENCH-0081-02", "BENCH-0081-03", "BENCH-0081-04", "BENCH-0081-05"] },
+              { "Id": "BENCH-0097", "Skus": ["BENCH-0097-01", "BENCH-0097-02", "BENCH-0097-03", "BENCH-0097-04", "BENCH-0097-05", "BENCH-0097-06", "BENCH-0097-07", "BENCH-0097-08", "BENCH-0097-09", "BENCH-0097-10"] },
+              { "Id": "BENCH-0033", "Skus": ["BENCH-0033-01", "BENCH-0033-02", "BENCH-0033-03", "BENCH-0033-04", "BENCH-0033-05", "BENCH-0033-06", "BENCH-0033-07", "BENCH-0033-08", "BENCH-0033-09", "BENCH-0033-10"] },
+              { "Id": "BENCH-0049", "Skus": ["BENCH-0049-01", "BENCH-0049-02", "BENCH-0049-03", "BENCH-0049-04", "BENCH-0049-05", "BENCH-0049-06", "BENCH-0049-07", "BENCH-0049-08", "BENCH-0049-09", "BENCH-0049-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-01", "BENCH-0065-02", "BENCH-0065-03", "BENCH-0065-04", "BENCH-0065-05", "BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] }
+            ],
+            "Total": 7
+          }
+        },
+        {
+          "Prompt": "A szín szerinti preferenciát töröld.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                {
+                  "Field": "isOnSale",
+                  "Kind": "preferred",
+                  "Match": "boolean",
+                  "Flag": true
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10", "BENCH-0001-01", "BENCH-0001-02", "BENCH-0001-03", "BENCH-0001-04", "BENCH-0001-05"] },
+              { "Id": "BENCH-0017", "Skus": ["BENCH-0017-01", "BENCH-0017-02", "BENCH-0017-03", "BENCH-0017-04", "BENCH-0017-05", "BENCH-0017-06", "BENCH-0017-07", "BENCH-0017-08", "BENCH-0017-09", "BENCH-0017-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10", "BENCH-0081-01", "BENCH-0081-02", "BENCH-0081-03", "BENCH-0081-04", "BENCH-0081-05"] },
+              { "Id": "BENCH-0097", "Skus": ["BENCH-0097-01", "BENCH-0097-02", "BENCH-0097-03", "BENCH-0097-04", "BENCH-0097-05", "BENCH-0097-06", "BENCH-0097-07", "BENCH-0097-08", "BENCH-0097-09", "BENCH-0097-10"] },
+              { "Id": "BENCH-0033", "Skus": ["BENCH-0033-01", "BENCH-0033-02", "BENCH-0033-03", "BENCH-0033-04", "BENCH-0033-05", "BENCH-0033-06", "BENCH-0033-07", "BENCH-0033-08", "BENCH-0033-09", "BENCH-0033-10"] },
+              { "Id": "BENCH-0049", "Skus": ["BENCH-0049-01", "BENCH-0049-02", "BENCH-0049-03", "BENCH-0049-04", "BENCH-0049-05", "BENCH-0049-06", "BENCH-0049-07", "BENCH-0049-08", "BENCH-0049-09", "BENCH-0049-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-01", "BENCH-0065-02", "BENCH-0065-03", "BENCH-0065-04", "BENCH-0065-05", "BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] }
+            ],
+            "Total": 7
+          }
+        }
+      ]
+    },
+    {
+      "Id": "reset-search",
+      "Turns": [
+        {
+          "Prompt": "Esőkabátot keresek, bordót.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["bordó"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-06", "BENCH-0008-07", "BENCH-0008-08", "BENCH-0008-09", "BENCH-0008-10"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-06", "BENCH-0040-07", "BENCH-0040-08", "BENCH-0040-09", "BENCH-0040-10"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-06", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09", "BENCH-0056-10"] }
+            ],
+            "Total": 3
+          }
+        },
+        {
+          "Prompt": "Az ár legyen legfeljebb 23000.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["bordó"] },
+                {
+                  "Field": "price",
+                  "Kind": "required",
+                  "Match": "range",
+                  "Maximum": 23000
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-06", "BENCH-0040-07", "BENCH-0040-08", "BENCH-0040-09", "BENCH-0040-10"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-06", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09", "BENCH-0056-10"] }
+            ],
+            "Total": 2
+          }
+        },
+        {
+          "Prompt": "Kezdj új keresést. Most túracipőt mutass.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["túracipő"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0011", "Skus": ["BENCH-0011-01", "BENCH-0011-02", "BENCH-0011-03", "BENCH-0011-04", "BENCH-0011-05", "BENCH-0011-06", "BENCH-0011-07", "BENCH-0011-08", "BENCH-0011-09", "BENCH-0011-10", "BENCH-0011-11", "BENCH-0011-12"] },
+              { "Id": "BENCH-0027", "Skus": ["BENCH-0027-01", "BENCH-0027-02", "BENCH-0027-03", "BENCH-0027-04", "BENCH-0027-05", "BENCH-0027-06", "BENCH-0027-07", "BENCH-0027-08", "BENCH-0027-09", "BENCH-0027-10", "BENCH-0027-11", "BENCH-0027-12"] },
+              { "Id": "BENCH-0043", "Skus": ["BENCH-0043-01", "BENCH-0043-02", "BENCH-0043-03", "BENCH-0043-04", "BENCH-0043-05", "BENCH-0043-06", "BENCH-0043-07", "BENCH-0043-08", "BENCH-0043-09", "BENCH-0043-10", "BENCH-0043-11", "BENCH-0043-12"] },
+              { "Id": "BENCH-0059", "Skus": ["BENCH-0059-01", "BENCH-0059-02", "BENCH-0059-03", "BENCH-0059-04", "BENCH-0059-05", "BENCH-0059-06", "BENCH-0059-07", "BENCH-0059-08", "BENCH-0059-09", "BENCH-0059-10", "BENCH-0059-11", "BENCH-0059-12"] },
+              { "Id": "BENCH-0075", "Skus": ["BENCH-0075-01", "BENCH-0075-02", "BENCH-0075-03", "BENCH-0075-04", "BENCH-0075-05", "BENCH-0075-06", "BENCH-0075-07", "BENCH-0075-08", "BENCH-0075-09", "BENCH-0075-10", "BENCH-0075-11", "BENCH-0075-12"] },
+              { "Id": "BENCH-0091", "Skus": ["BENCH-0091-01", "BENCH-0091-02", "BENCH-0091-03", "BENCH-0091-04", "BENCH-0091-05", "BENCH-0091-06", "BENCH-0091-07", "BENCH-0091-08", "BENCH-0091-09", "BENCH-0091-10", "BENCH-0091-11", "BENCH-0091-12"] }
+            ],
+            "Total": 6
+          }
+        },
+        {
+          "Prompt": "Készleten lévő 42-eseket kérek.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["túracipő"] },
+                {
+                  "Field": "availability",
+                  "Kind": "required",
+                  "Match": "boolean",
+                  "Flag": true
+                },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["42"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0027", "Skus": ["BENCH-0027-03", "BENCH-0027-09"] },
+              { "Id": "BENCH-0043", "Skus": ["BENCH-0043-03", "BENCH-0043-09"] },
+              { "Id": "BENCH-0059", "Skus": ["BENCH-0059-03"] },
+              { "Id": "BENCH-0075", "Skus": ["BENCH-0075-03"] },
+              { "Id": "BENCH-0091", "Skus": ["BENCH-0091-03", "BENCH-0091-09"] }
+            ],
+            "Total": 5
+          }
+        }
+      ]
+    },
+    {
+      "Id": "context-retention",
+      "Turns": [
+        {
+          "Prompt": "A teljes katalógust kérem, legolcsóbb elöl.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [],
+              "Sort": "cheapest"
+            },
+            "Products": [
+              { "Id": "BENCH-0064", "Skus": ["BENCH-0064-04", "BENCH-0064-05", "BENCH-0064-06", "BENCH-0064-01", "BENCH-0064-02", "BENCH-0064-03"] },
+              { "Id": "BENCH-0048", "Skus": ["BENCH-0048-04", "BENCH-0048-05", "BENCH-0048-06", "BENCH-0048-01", "BENCH-0048-02", "BENCH-0048-03"] },
+              { "Id": "BENCH-0023", "Skus": ["BENCH-0023-01", "BENCH-0023-02", "BENCH-0023-03", "BENCH-0023-04", "BENCH-0023-05", "BENCH-0023-06", "BENCH-0023-07", "BENCH-0023-08", "BENCH-0023-09", "BENCH-0023-10"] },
+              { "Id": "BENCH-0096", "Skus": ["BENCH-0096-01", "BENCH-0096-02", "BENCH-0096-03", "BENCH-0096-04", "BENCH-0096-05", "BENCH-0096-06"] },
+              { "Id": "BENCH-0087", "Skus": ["BENCH-0087-01", "BENCH-0087-02", "BENCH-0087-03", "BENCH-0087-04", "BENCH-0087-05", "BENCH-0087-06", "BENCH-0087-07", "BENCH-0087-08", "BENCH-0087-09", "BENCH-0087-10"] },
+              { "Id": "BENCH-0017", "Skus": ["BENCH-0017-01", "BENCH-0017-02", "BENCH-0017-03", "BENCH-0017-04", "BENCH-0017-05", "BENCH-0017-06", "BENCH-0017-07", "BENCH-0017-08", "BENCH-0017-09", "BENCH-0017-10"] },
+              { "Id": "BENCH-0055", "Skus": ["BENCH-0055-01", "BENCH-0055-02", "BENCH-0055-03", "BENCH-0055-04", "BENCH-0055-05", "BENCH-0055-06", "BENCH-0055-07", "BENCH-0055-08", "BENCH-0055-09", "BENCH-0055-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10", "BENCH-0081-01", "BENCH-0081-02", "BENCH-0081-03", "BENCH-0081-04", "BENCH-0081-05"] },
+              { "Id": "BENCH-0032", "Skus": ["BENCH-0032-01", "BENCH-0032-02", "BENCH-0032-03", "BENCH-0032-04", "BENCH-0032-05", "BENCH-0032-06"] },
+              { "Id": "BENCH-0047", "Skus": ["BENCH-0047-06", "BENCH-0047-07", "BENCH-0047-08", "BENCH-0047-09", "BENCH-0047-10", "BENCH-0047-01", "BENCH-0047-02", "BENCH-0047-03", "BENCH-0047-04", "BENCH-0047-05"] }
+            ],
+            "Total": 100
+          }
+        },
+        {
+          "Prompt": "Szűkítsd a lábbelik kategóriára.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "category", "Kind": "required", "Match": "exactMatch", "Values": ["lábbelik"] }
+              ],
+              "Sort": "cheapest"
+            },
+            "Products": [
+              { "Id": "BENCH-0013", "Skus": ["BENCH-0013-01", "BENCH-0013-02", "BENCH-0013-03", "BENCH-0013-04", "BENCH-0013-05", "BENCH-0013-06", "BENCH-0013-07", "BENCH-0013-08", "BENCH-0013-09", "BENCH-0013-10", "BENCH-0013-11", "BENCH-0013-12", "BENCH-0013-13", "BENCH-0013-14", "BENCH-0013-15", "BENCH-0013-16"] },
+              { "Id": "BENCH-0093", "Skus": ["BENCH-0093-01", "BENCH-0093-02", "BENCH-0093-03", "BENCH-0093-04", "BENCH-0093-05", "BENCH-0093-06", "BENCH-0093-07", "BENCH-0093-08", "BENCH-0093-09", "BENCH-0093-10", "BENCH-0093-11", "BENCH-0093-12", "BENCH-0093-13", "BENCH-0093-14", "BENCH-0093-15", "BENCH-0093-16"] },
+              { "Id": "BENCH-0044", "Skus": ["BENCH-0044-01", "BENCH-0044-02", "BENCH-0044-03", "BENCH-0044-04", "BENCH-0044-05", "BENCH-0044-06", "BENCH-0044-07", "BENCH-0044-08", "BENCH-0044-09", "BENCH-0044-10", "BENCH-0044-11", "BENCH-0044-12"] },
+              { "Id": "BENCH-0045", "Skus": ["BENCH-0045-01", "BENCH-0045-02", "BENCH-0045-03", "BENCH-0045-04", "BENCH-0045-05", "BENCH-0045-06", "BENCH-0045-07", "BENCH-0045-08", "BENCH-0045-09", "BENCH-0045-10", "BENCH-0045-11", "BENCH-0045-12", "BENCH-0045-13", "BENCH-0045-14", "BENCH-0045-15", "BENCH-0045-16"] },
+              { "Id": "BENCH-0012", "Skus": ["BENCH-0012-07", "BENCH-0012-08", "BENCH-0012-09", "BENCH-0012-10", "BENCH-0012-11", "BENCH-0012-12", "BENCH-0012-01", "BENCH-0012-02", "BENCH-0012-03", "BENCH-0012-04", "BENCH-0012-05", "BENCH-0012-06"] },
+              { "Id": "BENCH-0029", "Skus": ["BENCH-0029-01", "BENCH-0029-02", "BENCH-0029-03", "BENCH-0029-04", "BENCH-0029-05", "BENCH-0029-06", "BENCH-0029-07", "BENCH-0029-08", "BENCH-0029-09", "BENCH-0029-10", "BENCH-0029-11", "BENCH-0029-12", "BENCH-0029-13", "BENCH-0029-14", "BENCH-0029-15", "BENCH-0029-16"] },
+              { "Id": "BENCH-0092", "Skus": ["BENCH-0092-01", "BENCH-0092-02", "BENCH-0092-03", "BENCH-0092-04", "BENCH-0092-05", "BENCH-0092-06", "BENCH-0092-07", "BENCH-0092-08", "BENCH-0092-09", "BENCH-0092-10", "BENCH-0092-11", "BENCH-0092-12"] },
+              { "Id": "BENCH-0077", "Skus": ["BENCH-0077-01", "BENCH-0077-02", "BENCH-0077-03", "BENCH-0077-04", "BENCH-0077-05", "BENCH-0077-06", "BENCH-0077-07", "BENCH-0077-08", "BENCH-0077-09", "BENCH-0077-10", "BENCH-0077-11", "BENCH-0077-12", "BENCH-0077-13", "BENCH-0077-14", "BENCH-0077-15", "BENCH-0077-16"] },
+              { "Id": "BENCH-0060", "Skus": ["BENCH-0060-01", "BENCH-0060-02", "BENCH-0060-03", "BENCH-0060-04", "BENCH-0060-05", "BENCH-0060-06", "BENCH-0060-07", "BENCH-0060-08", "BENCH-0060-09", "BENCH-0060-10", "BENCH-0060-11", "BENCH-0060-12"] },
+              { "Id": "BENCH-0028", "Skus": ["BENCH-0028-07", "BENCH-0028-08", "BENCH-0028-09", "BENCH-0028-10", "BENCH-0028-11", "BENCH-0028-12", "BENCH-0028-01", "BENCH-0028-02", "BENCH-0028-03", "BENCH-0028-04", "BENCH-0028-05", "BENCH-0028-06"] }
+            ],
+            "Total": 24
+          }
+        },
+        {
+          "Prompt": "A korábbi keresés beállításait tartsd meg. Kifejezetten a találatok további szűkítését kérem, a korábbi sorrend megtartásával. Vegyük figyelembe, hogy a ténylegesen elérhető méret fontosabb az általános választéknál. Maradjon a lábbeli kategória, és legyen a méret 42. A szín, az anyag, a szezon és a márka továbbra is szabadon választható.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "category", "Kind": "required", "Match": "exactMatch", "Values": ["lábbelik"] },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["42"] }
+              ],
+              "Sort": "cheapest"
+            },
+            "Products": [
+              { "Id": "BENCH-0030", "Skus": ["BENCH-0030-14", "BENCH-0030-06"] },
+              { "Id": "BENCH-0043", "Skus": ["BENCH-0043-09", "BENCH-0043-03"] },
+              { "Id": "BENCH-0062", "Skus": ["BENCH-0062-06", "BENCH-0062-14"] },
+              { "Id": "BENCH-0094", "Skus": ["BENCH-0094-14", "BENCH-0094-06"] },
+              { "Id": "BENCH-0046", "Skus": ["BENCH-0046-14", "BENCH-0046-06"] },
+              { "Id": "BENCH-0014", "Skus": ["BENCH-0014-06", "BENCH-0014-14"] },
+              { "Id": "BENCH-0091", "Skus": ["BENCH-0091-09", "BENCH-0091-03"] },
+              { "Id": "BENCH-0078", "Skus": ["BENCH-0078-14", "BENCH-0078-06"] },
+              { "Id": "BENCH-0059", "Skus": ["BENCH-0059-09", "BENCH-0059-03"] },
+              { "Id": "BENCH-0075", "Skus": ["BENCH-0075-03", "BENCH-0075-09"] }
+            ],
+            "Total": 12
+          }
+        },
+        {
+          "Prompt": "És csak készletről.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "category", "Kind": "required", "Match": "exactMatch", "Values": ["lábbelik"] },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["42"] },
+                {
+                  "Field": "availability",
+                  "Kind": "required",
+                  "Match": "boolean",
+                  "Flag": true
+                }
+              ],
+              "Sort": "cheapest"
+            },
+            "Products": [
+              { "Id": "BENCH-0030", "Skus": ["BENCH-0030-14", "BENCH-0030-06"] },
+              { "Id": "BENCH-0043", "Skus": ["BENCH-0043-09", "BENCH-0043-03"] },
+              { "Id": "BENCH-0062", "Skus": ["BENCH-0062-06", "BENCH-0062-14"] },
+              { "Id": "BENCH-0094", "Skus": ["BENCH-0094-14", "BENCH-0094-06"] },
+              { "Id": "BENCH-0046", "Skus": ["BENCH-0046-14"] },
+              { "Id": "BENCH-0014", "Skus": ["BENCH-0014-06"] },
+              { "Id": "BENCH-0091", "Skus": ["BENCH-0091-09", "BENCH-0091-03"] },
+              { "Id": "BENCH-0075", "Skus": ["BENCH-0075-03"] },
+              { "Id": "BENCH-0027", "Skus": ["BENCH-0027-03", "BENCH-0027-09"] },
+              { "Id": "BENCH-0078", "Skus": ["BENCH-0078-06"] }
+            ],
+            "Total": 11
+          }
+        }
+      ]
+    },
+    {
+      "Id": "history-isolation",
+      "Turns": [
+        {
+          "Prompt": "Pólót kérek, csak feketét.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["fekete"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10"] }
+            ],
+            "Total": 3
+          }
+        },
+        {
+          "Prompt": "/next",
+          "Expected": {
+            "Intent": "pageUnavailable"
+          },
+          "History": "branch"
+        },
+        {
+          "Prompt": "Túracipőt kérek, 42-es méretben.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["túracipő"] },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["42"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0011", "Skus": ["BENCH-0011-03", "BENCH-0011-09"] },
+              { "Id": "BENCH-0027", "Skus": ["BENCH-0027-03", "BENCH-0027-09"] },
+              { "Id": "BENCH-0043", "Skus": ["BENCH-0043-03", "BENCH-0043-09"] },
+              { "Id": "BENCH-0059", "Skus": ["BENCH-0059-03", "BENCH-0059-09"] },
+              { "Id": "BENCH-0075", "Skus": ["BENCH-0075-03", "BENCH-0075-09"] },
+              { "Id": "BENCH-0091", "Skus": ["BENCH-0091-03", "BENCH-0091-09"] }
+            ],
+            "Total": 6
+          }
+        },
+        {
+          "Prompt": "A pólóknál csak készleten lévőket mutass.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["póló"] },
+                { "Field": "color", "Kind": "required", "Match": "exactMatch", "Values": ["fekete"] },
+                {
+                  "Field": "availability",
+                  "Kind": "required",
+                  "Match": "boolean",
+                  "Flag": true
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-08", "BENCH-0081-09"] }
+            ],
+            "Total": 3
+          },
+          "History": "main"
+        }
+      ]
+    },
+    {
+      "Id": "reopen-session",
+      "Turns": [
+        {
+          "Prompt": "Esőkabátot keresek, bordót vagy bézst.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                { "Field": "color", "Kind": "required", "Match": "anyOf", "Values": ["bordó", "bézs"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-01", "BENCH-0008-02", "BENCH-0008-03", "BENCH-0008-04", "BENCH-0008-05", "BENCH-0008-06", "BENCH-0008-07", "BENCH-0008-08", "BENCH-0008-09", "BENCH-0008-10"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-01", "BENCH-0040-02", "BENCH-0040-03", "BENCH-0040-04", "BENCH-0040-05", "BENCH-0040-06", "BENCH-0040-07", "BENCH-0040-08", "BENCH-0040-09", "BENCH-0040-10"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-01", "BENCH-0056-02", "BENCH-0056-03", "BENCH-0056-04", "BENCH-0056-05", "BENCH-0056-06", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09", "BENCH-0056-10"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-06", "BENCH-0072-07", "BENCH-0072-08", "BENCH-0072-09", "BENCH-0072-10"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-06", "BENCH-0088-07", "BENCH-0088-08", "BENCH-0088-09", "BENCH-0088-10"] }
+            ],
+            "Total": 5
+          }
+        },
+        {
+          "Prompt": "Legfeljebb 28000 legyen az ár.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                { "Field": "color", "Kind": "required", "Match": "anyOf", "Values": ["bordó", "bézs"] },
+                {
+                  "Field": "price",
+                  "Kind": "required",
+                  "Match": "range",
+                  "Maximum": 28000
+                }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-01", "BENCH-0008-02", "BENCH-0008-03", "BENCH-0008-04", "BENCH-0008-05"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-01", "BENCH-0040-02", "BENCH-0040-03", "BENCH-0040-04", "BENCH-0040-05", "BENCH-0040-06", "BENCH-0040-07", "BENCH-0040-08", "BENCH-0040-09", "BENCH-0040-10"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-01", "BENCH-0056-02", "BENCH-0056-03", "BENCH-0056-04", "BENCH-0056-05", "BENCH-0056-06", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09", "BENCH-0056-10"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-06", "BENCH-0072-07", "BENCH-0072-08", "BENCH-0072-09", "BENCH-0072-10"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-06", "BENCH-0088-07", "BENCH-0088-08", "BENCH-0088-09", "BENCH-0088-10"] }
+            ],
+            "Total": 5
+          }
+        },
+        {
+          "Prompt": "Legyen XL-es.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                { "Field": "color", "Kind": "required", "Match": "anyOf", "Values": ["bordó", "bézs"] },
+                {
+                  "Field": "price",
+                  "Kind": "required",
+                  "Match": "range",
+                  "Maximum": 28000
+                },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["XL"] }
+              ],
+              "Sort": "relevance"
+            },
+            "Products": [
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-04"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-04", "BENCH-0040-09"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-04", "BENCH-0056-09"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-09"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-09"] }
+            ],
+            "Total": 5
+          },
+          "Reopen": true
+        },
+        {
+          "Prompt": "A legdrágább elöl.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] },
+                { "Field": "color", "Kind": "required", "Match": "anyOf", "Values": ["bordó", "bézs"] },
+                {
+                  "Field": "price",
+                  "Kind": "required",
+                  "Match": "range",
+                  "Maximum": 28000
+                },
+                { "Field": "size", "Kind": "required", "Match": "exactMatch", "Values": ["XL"] }
+              ],
+              "Sort": "mostExpensive"
+            },
+            "Products": [
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-04", "BENCH-0056-09"] },
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-04", "BENCH-0040-09"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-09"] },
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-04"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-09"] }
+            ],
+            "Total": 5
+          }
+        }
+      ]
+    },
+    {
+      "Id": "page-without-model",
+      "Turns": [
+        {
+          "Prompt": "A teljes katalógust kérem, legolcsóbb elöl.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [],
+              "Sort": "cheapest"
+            },
+            "Products": [
+              { "Id": "BENCH-0064", "Skus": ["BENCH-0064-04", "BENCH-0064-05", "BENCH-0064-06", "BENCH-0064-01", "BENCH-0064-02", "BENCH-0064-03"] },
+              { "Id": "BENCH-0048", "Skus": ["BENCH-0048-04", "BENCH-0048-05", "BENCH-0048-06", "BENCH-0048-01", "BENCH-0048-02", "BENCH-0048-03"] },
+              { "Id": "BENCH-0023", "Skus": ["BENCH-0023-01", "BENCH-0023-02", "BENCH-0023-03", "BENCH-0023-04", "BENCH-0023-05", "BENCH-0023-06", "BENCH-0023-07", "BENCH-0023-08", "BENCH-0023-09", "BENCH-0023-10"] },
+              { "Id": "BENCH-0096", "Skus": ["BENCH-0096-01", "BENCH-0096-02", "BENCH-0096-03", "BENCH-0096-04", "BENCH-0096-05", "BENCH-0096-06"] },
+              { "Id": "BENCH-0087", "Skus": ["BENCH-0087-01", "BENCH-0087-02", "BENCH-0087-03", "BENCH-0087-04", "BENCH-0087-05", "BENCH-0087-06", "BENCH-0087-07", "BENCH-0087-08", "BENCH-0087-09", "BENCH-0087-10"] },
+              { "Id": "BENCH-0017", "Skus": ["BENCH-0017-01", "BENCH-0017-02", "BENCH-0017-03", "BENCH-0017-04", "BENCH-0017-05", "BENCH-0017-06", "BENCH-0017-07", "BENCH-0017-08", "BENCH-0017-09", "BENCH-0017-10"] },
+              { "Id": "BENCH-0055", "Skus": ["BENCH-0055-01", "BENCH-0055-02", "BENCH-0055-03", "BENCH-0055-04", "BENCH-0055-05", "BENCH-0055-06", "BENCH-0055-07", "BENCH-0055-08", "BENCH-0055-09", "BENCH-0055-10"] },
+              { "Id": "BENCH-0081", "Skus": ["BENCH-0081-06", "BENCH-0081-07", "BENCH-0081-08", "BENCH-0081-09", "BENCH-0081-10", "BENCH-0081-01", "BENCH-0081-02", "BENCH-0081-03", "BENCH-0081-04", "BENCH-0081-05"] },
+              { "Id": "BENCH-0032", "Skus": ["BENCH-0032-01", "BENCH-0032-02", "BENCH-0032-03", "BENCH-0032-04", "BENCH-0032-05", "BENCH-0032-06"] },
+              { "Id": "BENCH-0047", "Skus": ["BENCH-0047-06", "BENCH-0047-07", "BENCH-0047-08", "BENCH-0047-09", "BENCH-0047-10", "BENCH-0047-01", "BENCH-0047-02", "BENCH-0047-03", "BENCH-0047-04", "BENCH-0047-05"] }
+            ],
+            "Total": 100
+          }
+        },
+        {
+          "Prompt": "/next",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [],
+              "Sort": "cheapest"
+            },
+            "Products": [
+              { "Id": "BENCH-0097", "Skus": ["BENCH-0097-01", "BENCH-0097-02", "BENCH-0097-03", "BENCH-0097-04", "BENCH-0097-05", "BENCH-0097-06", "BENCH-0097-07", "BENCH-0097-08", "BENCH-0097-09", "BENCH-0097-10"] },
+              { "Id": "BENCH-0065", "Skus": ["BENCH-0065-01", "BENCH-0065-02", "BENCH-0065-03", "BENCH-0065-04", "BENCH-0065-05", "BENCH-0065-06", "BENCH-0065-07", "BENCH-0065-08", "BENCH-0065-09", "BENCH-0065-10"] },
+              { "Id": "BENCH-0033", "Skus": ["BENCH-0033-01", "BENCH-0033-02", "BENCH-0033-03", "BENCH-0033-04", "BENCH-0033-05", "BENCH-0033-06", "BENCH-0033-07", "BENCH-0033-08", "BENCH-0033-09", "BENCH-0033-10"] },
+              { "Id": "BENCH-0079", "Skus": ["BENCH-0079-06", "BENCH-0079-07", "BENCH-0079-08", "BENCH-0079-09", "BENCH-0079-10", "BENCH-0079-01", "BENCH-0079-02", "BENCH-0079-03", "BENCH-0079-04", "BENCH-0079-05"] },
+              { "Id": "BENCH-0080", "Skus": ["BENCH-0080-01", "BENCH-0080-02", "BENCH-0080-03", "BENCH-0080-04", "BENCH-0080-05", "BENCH-0080-06"] },
+              { "Id": "BENCH-0016", "Skus": ["BENCH-0016-01", "BENCH-0016-02", "BENCH-0016-03", "BENCH-0016-04", "BENCH-0016-05", "BENCH-0016-06"] },
+              { "Id": "BENCH-0049", "Skus": ["BENCH-0049-06", "BENCH-0049-07", "BENCH-0049-08", "BENCH-0049-09", "BENCH-0049-10", "BENCH-0049-01", "BENCH-0049-02", "BENCH-0049-03", "BENCH-0049-04", "BENCH-0049-05"] },
+              { "Id": "BENCH-0031", "Skus": ["BENCH-0031-01", "BENCH-0031-02", "BENCH-0031-03", "BENCH-0031-04", "BENCH-0031-05", "BENCH-0031-06", "BENCH-0031-07", "BENCH-0031-08", "BENCH-0031-09", "BENCH-0031-10"] },
+              { "Id": "BENCH-0035", "Skus": ["BENCH-0035-06", "BENCH-0035-07", "BENCH-0035-08", "BENCH-0035-09", "BENCH-0035-10", "BENCH-0035-01", "BENCH-0035-02", "BENCH-0035-03", "BENCH-0035-04", "BENCH-0035-05"] },
+              { "Id": "BENCH-0063", "Skus": ["BENCH-0063-01", "BENCH-0063-02", "BENCH-0063-03", "BENCH-0063-04", "BENCH-0063-05", "BENCH-0063-06", "BENCH-0063-07", "BENCH-0063-08", "BENCH-0063-09", "BENCH-0063-10"] }
+            ],
+            "Total": 100,
+            "Offset": 10
+          }
+        },
+        {
+          "Prompt": "/next",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [],
+              "Sort": "cheapest"
+            },
+            "Products": [
+              { "Id": "BENCH-0013", "Skus": ["BENCH-0013-01", "BENCH-0013-02", "BENCH-0013-03", "BENCH-0013-04", "BENCH-0013-05", "BENCH-0013-06", "BENCH-0013-07", "BENCH-0013-08", "BENCH-0013-09", "BENCH-0013-10", "BENCH-0013-11", "BENCH-0013-12", "BENCH-0013-13", "BENCH-0013-14", "BENCH-0013-15", "BENCH-0013-16"] },
+              { "Id": "BENCH-0067", "Skus": ["BENCH-0067-01", "BENCH-0067-02", "BENCH-0067-03", "BENCH-0067-04", "BENCH-0067-05", "BENCH-0067-06", "BENCH-0067-07", "BENCH-0067-08", "BENCH-0067-09", "BENCH-0067-10"] },
+              { "Id": "BENCH-0071", "Skus": ["BENCH-0071-06", "BENCH-0071-07", "BENCH-0071-08", "BENCH-0071-09", "BENCH-0071-10", "BENCH-0071-01", "BENCH-0071-02", "BENCH-0071-03", "BENCH-0071-04", "BENCH-0071-05"] },
+              { "Id": "BENCH-0007", "Skus": ["BENCH-0007-01", "BENCH-0007-02", "BENCH-0007-03", "BENCH-0007-04", "BENCH-0007-05", "BENCH-0007-06", "BENCH-0007-07", "BENCH-0007-08", "BENCH-0007-09", "BENCH-0007-10"] },
+              { "Id": "BENCH-0051", "Skus": ["BENCH-0051-06", "BENCH-0051-07", "BENCH-0051-08", "BENCH-0051-09", "BENCH-0051-10", "BENCH-0051-01", "BENCH-0051-02", "BENCH-0051-03", "BENCH-0051-04", "BENCH-0051-05"] },
+              { "Id": "BENCH-0001", "Skus": ["BENCH-0001-06", "BENCH-0001-07", "BENCH-0001-08", "BENCH-0001-09", "BENCH-0001-10", "BENCH-0001-01", "BENCH-0001-02", "BENCH-0001-03", "BENCH-0001-04", "BENCH-0001-05"] },
+              { "Id": "BENCH-0015", "Skus": ["BENCH-0015-06", "BENCH-0015-07", "BENCH-0015-08", "BENCH-0015-09", "BENCH-0015-10", "BENCH-0015-01", "BENCH-0015-02", "BENCH-0015-03", "BENCH-0015-04", "BENCH-0015-05"] },
+              { "Id": "BENCH-0019", "Skus": ["BENCH-0019-01", "BENCH-0019-02", "BENCH-0019-03", "BENCH-0019-04", "BENCH-0019-05", "BENCH-0019-06", "BENCH-0019-07", "BENCH-0019-08", "BENCH-0019-09", "BENCH-0019-10"] },
+              { "Id": "BENCH-0086", "Skus": ["BENCH-0086-01", "BENCH-0086-02", "BENCH-0086-03", "BENCH-0086-04", "BENCH-0086-05", "BENCH-0086-06", "BENCH-0086-07", "BENCH-0086-08", "BENCH-0086-09", "BENCH-0086-10"] },
+              { "Id": "BENCH-0093", "Skus": ["BENCH-0093-01", "BENCH-0093-02", "BENCH-0093-03", "BENCH-0093-04", "BENCH-0093-05", "BENCH-0093-06", "BENCH-0093-07", "BENCH-0093-08", "BENCH-0093-09", "BENCH-0093-10", "BENCH-0093-11", "BENCH-0093-12", "BENCH-0093-13", "BENCH-0093-14", "BENCH-0093-15", "BENCH-0093-16"] }
+            ],
+            "Total": 100,
+            "Offset": 20
+          }
+        },
+        {
+          "Prompt": "Most szűkítsd a találatokat esőkabátra.",
+          "Expected": {
+            "Intent": "search",
+            "Criteria": {
+              "Conditions": [
+                { "Field": "productType", "Kind": "required", "Match": "exactMatch", "Values": ["esőkabát"] }
+              ],
+              "Sort": "cheapest"
+            },
+            "Products": [
+              { "Id": "BENCH-0040", "Skus": ["BENCH-0040-06", "BENCH-0040-07", "BENCH-0040-08", "BENCH-0040-09", "BENCH-0040-10", "BENCH-0040-01", "BENCH-0040-02", "BENCH-0040-03", "BENCH-0040-04", "BENCH-0040-05"] },
+              { "Id": "BENCH-0056", "Skus": ["BENCH-0056-06", "BENCH-0056-07", "BENCH-0056-08", "BENCH-0056-09", "BENCH-0056-10", "BENCH-0056-01", "BENCH-0056-02", "BENCH-0056-03", "BENCH-0056-04", "BENCH-0056-05"] },
+              { "Id": "BENCH-0072", "Skus": ["BENCH-0072-06", "BENCH-0072-07", "BENCH-0072-08", "BENCH-0072-09", "BENCH-0072-10", "BENCH-0072-01", "BENCH-0072-02", "BENCH-0072-03", "BENCH-0072-04", "BENCH-0072-05"] },
+              { "Id": "BENCH-0088", "Skus": ["BENCH-0088-01", "BENCH-0088-02", "BENCH-0088-03", "BENCH-0088-04", "BENCH-0088-05", "BENCH-0088-06", "BENCH-0088-07", "BENCH-0088-08", "BENCH-0088-09", "BENCH-0088-10"] },
+              { "Id": "BENCH-0008", "Skus": ["BENCH-0008-01", "BENCH-0008-02", "BENCH-0008-03", "BENCH-0008-04", "BENCH-0008-05", "BENCH-0008-06", "BENCH-0008-07", "BENCH-0008-08", "BENCH-0008-09", "BENCH-0008-10"] },
+              { "Id": "BENCH-0024", "Skus": ["BENCH-0024-01", "BENCH-0024-02", "BENCH-0024-03", "BENCH-0024-04", "BENCH-0024-05", "BENCH-0024-06", "BENCH-0024-07", "BENCH-0024-08", "BENCH-0024-09", "BENCH-0024-10"] }
+            ],
+            "Total": 6
+          }
+        }
+      ]
+    }
+  ]
+}

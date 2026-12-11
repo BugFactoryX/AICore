@@ -175,88 +175,125 @@ internal sealed class SqliteSessionStore(LocalDataPaths paths, SessionsOptions o
                 RequireSessionExists(connection, transaction, sessionId);
             }
 
-            using var totals = SessionDatabase.Command(connection, transaction, $"""
-                SELECT sum(reported_input), sum(reported_output), sum(reported_total), sum(reported_cached), sum(reported_reasoning), sum(reported_cache_write),
-                       sum(estimated_input), sum(estimated_output), sum(estimated_total), sum(estimated_cached), sum(estimated_reasoning), sum(estimated_cache_write),
-                       count(CASE WHEN reported_input IS NOT NULL OR reported_output IS NOT NULL OR reported_total IS NOT NULL
-                                    OR reported_cached IS NOT NULL OR reported_reasoning IS NOT NULL OR reported_cache_write IS NOT NULL THEN 1 END),
-                       count(*), CASE WHEN count(*) = count({CountedTokens}) THEN sum({CountedTokens}) END,
-                       count(CASE WHEN c.status = $reserved THEN 1 END), count(CASE WHEN c.status = $uncertain THEN 1 END),
-                       sum(CASE WHEN c.status = $reserved THEN c.estimated_total END), count(c.cost_micros),
-                       count(CASE WHEN c.status = $reserved THEN c.cost_micros END)
-                {UsageFilter};
-                """, ("$session", sessionId), ("$history", historyId), ("$skipped", (int)ModelCallStatus.NotDispatched),
-                ("$reserved", (int)ModelCallStatus.Reserved), ("$uncertain", (int)ModelCallStatus.Uncertain));
-            ModelTokensDto? reported;
-            ModelTokensDto? estimated;
-            long coverage;
-            long calls;
-            long? budgetedTokens;
-            long reserved;
-            long uncertain;
-            long? reservedTokens;
-            long unpriced;
-            long pricedReservations;
-            using (var reader = totals.ExecuteReader())
-            {
-                if (!reader.Read())
-                {
-                    throw new SessionException(SessionErrorCode.StorageUnavailable);
-                }
-
-                reported = ReadTokens(reader, 0);
-                estimated = ReadTokens(reader, TokenColumnCount);
-                var countsStart = 2 * TokenColumnCount;
-                coverage = reader.GetInt64(countsStart);
-                calls = reader.GetInt64(countsStart + 1);
-                budgetedTokens = reader.IsDBNull(countsStart + 2) ? null : reader.GetInt64(countsStart + 2);
-                reserved = reader.GetInt64(countsStart + 3);
-                uncertain = reader.GetInt64(countsStart + 4);
-                reservedTokens = reserved == 0 ? 0 : ReadLong(reader, countsStart + 5);
-                unpriced = calls - reader.GetInt64(countsStart + 6);
-                pricedReservations = reader.GetInt64(countsStart + 7);
-            }
-
-            var costs = new List<SessionMoneyDto>();
-            var reservedCosts = new List<SessionMoneyDto>();
-            using var cost = SessionDatabase.Command(connection, transaction,
-                $"""
-                SELECT cost_currency, sum(cost_micros), sum(CASE WHEN c.status = $reserved THEN cost_micros END)
-                {UsageFilter} AND cost_currency IS NOT NULL GROUP BY cost_currency ORDER BY cost_currency;
-                """, ("$session", sessionId), ("$history", historyId), ("$skipped", (int)ModelCallStatus.NotDispatched),
-                ("$reserved", (int)ModelCallStatus.Reserved));
-            using var costReader = cost.ExecuteReader();
-            while (costReader.Read())
-            {
-                var currency = costReader.GetString(0);
-                costs.Add(new SessionMoneyDto(currency, costReader.GetInt64(1)));
-                if (ReadLong(costReader, 2) is { } reservedAmount)
-                {
-                    reservedCosts.Add(new SessionMoneyDto(currency, reservedAmount));
-                }
-            }
-
-            return new SessionUsageDto(sessionId, historyId, reported, estimated, costs.ToArray(), coverage, calls - coverage - reserved)
-            {
-                BudgetedTokens = budgetedTokens,
-                ReservedCallCount = reserved,
-                UncertainCallCount = uncertain,
-                ReservedTokens = reservedTokens,
-                ReservedCosts = pricedReservations == reserved ? reservedCosts.ToArray() : null,
-                UnpricedCallCount = unpriced
-            };
+            return ReadUsage(connection, transaction, sessionId, historyId, requestId: null);
         });
 
-    public ChatTurnDetailDto GetTurn(Guid sessionId, Guid requestId, CancellationToken cancellationToken) =>
+    private static SessionUsageDto ReadUsage(SqliteConnection connection, SqliteTransaction transaction, Guid sessionId, Guid? historyId,
+        Guid? requestId)
+    {
+        using var totals = SessionDatabase.Command(connection, transaction, $"""
+            SELECT CASE WHEN $request IS NULL OR count(reported_input) = count(*) THEN sum(reported_input) END,
+                   CASE WHEN $request IS NULL OR count(reported_output) = count(*) THEN sum(reported_output) END,
+                   CASE WHEN $request IS NULL OR count(reported_total) = count(*) THEN sum(reported_total) END,
+                   CASE WHEN $request IS NULL OR count(reported_cached) = count(*) THEN sum(reported_cached) END,
+                   CASE WHEN $request IS NULL OR count(reported_reasoning) = count(*) THEN sum(reported_reasoning) END,
+                   CASE WHEN $request IS NULL OR count(reported_cache_write) = count(*) THEN sum(reported_cache_write) END,
+                   sum(estimated_input), sum(estimated_output), sum(estimated_total), sum(estimated_cached), sum(estimated_reasoning), sum(estimated_cache_write),
+                   count(CASE WHEN reported_input IS NOT NULL OR reported_output IS NOT NULL OR reported_total IS NOT NULL
+                                OR reported_cached IS NOT NULL OR reported_reasoning IS NOT NULL OR reported_cache_write IS NOT NULL THEN 1 END),
+                   count(*), CASE WHEN count(*) = count({CountedTokens}) THEN sum({CountedTokens}) END,
+                   count(CASE WHEN c.status = $reserved THEN 1 END), count(CASE WHEN c.status = $uncertain THEN 1 END),
+                   sum(CASE WHEN c.status = $reserved THEN c.estimated_total END), count(c.cost_micros),
+                   count(CASE WHEN c.status = $reserved THEN c.cost_micros END)
+            {UsageFilter} AND ($request IS NULL OR c.request_id = $request);
+            """, ("$session", sessionId), ("$history", historyId), ("$request", requestId), ("$skipped", (int)ModelCallStatus.NotDispatched),
+            ("$reserved", (int)ModelCallStatus.Reserved), ("$uncertain", (int)ModelCallStatus.Uncertain));
+        ModelTokensDto? reported;
+        ModelTokensDto? estimated;
+        long coverage;
+        long calls;
+        long? budgetedTokens;
+        long reserved;
+        long uncertain;
+        long? reservedTokens;
+        long unpriced;
+        long pricedReservations;
+        using (var reader = totals.ExecuteReader())
+        {
+            if (!reader.Read())
+            {
+                throw new SessionException(SessionErrorCode.StorageUnavailable);
+            }
+
+            reported = ReadTokens(reader, 0);
+            estimated = ReadTokens(reader, TokenColumnCount);
+            var countsStart = 2 * TokenColumnCount;
+            coverage = reader.GetInt64(countsStart);
+            calls = reader.GetInt64(countsStart + 1);
+            budgetedTokens = reader.IsDBNull(countsStart + 2) ? null : reader.GetInt64(countsStart + 2);
+            reserved = reader.GetInt64(countsStart + 3);
+            uncertain = reader.GetInt64(countsStart + 4);
+            reservedTokens = reserved == 0 ? 0 : ReadLong(reader, countsStart + 5);
+            unpriced = calls - reader.GetInt64(countsStart + 6);
+            pricedReservations = reader.GetInt64(countsStart + 7);
+        }
+
+        var costs = new List<SessionMoneyDto>();
+        var reservedCosts = new List<SessionMoneyDto>();
+        using var cost = SessionDatabase.Command(connection, transaction,
+            $"""
+            SELECT cost_currency, sum(cost_micros), sum(CASE WHEN c.status = $reserved THEN cost_micros END)
+            {UsageFilter} AND ($request IS NULL OR c.request_id = $request) AND cost_currency IS NOT NULL
+            GROUP BY cost_currency ORDER BY cost_currency;
+            """, ("$session", sessionId), ("$history", historyId), ("$request", requestId), ("$skipped", (int)ModelCallStatus.NotDispatched),
+            ("$reserved", (int)ModelCallStatus.Reserved));
+        using var costReader = cost.ExecuteReader();
+        while (costReader.Read())
+        {
+            var currency = costReader.GetString(0);
+            costs.Add(new SessionMoneyDto(currency, costReader.GetInt64(1)));
+            if (ReadLong(costReader, 2) is { } reservedAmount)
+            {
+                reservedCosts.Add(new SessionMoneyDto(currency, reservedAmount));
+            }
+        }
+
+        return new SessionUsageDto(sessionId, historyId, reported, estimated, costs.ToArray(), coverage, calls - coverage - reserved)
+        {
+            BudgetedTokens = budgetedTokens,
+            ReservedCallCount = reserved,
+            UncertainCallCount = uncertain,
+            ReservedTokens = reservedTokens,
+            ReservedCosts = pricedReservations == reserved ? reservedCosts.ToArray() : null,
+            UnpricedCallCount = unpriced
+        };
+    }
+
+    public ChatTurnDetailDto GetTurn(Guid sessionId, Guid requestId, CancellationToken cancellationToken, bool includeUsage = false) =>
         _database.InTransaction(false, cancellationToken, (connection, transaction) =>
         {
             var turn = FindTurn(connection, transaction, sessionId, requestId) ?? throw new SessionException(SessionErrorCode.NotFound);
+            if (includeUsage)
+            {
+                var usage = ReadUsage(connection, transaction, sessionId, historyId: null, requestId);
+                return turn with { Usage = usage, ReportedInputTokens = usage.ReportedTokens?.Input, EstimatedInputTokens = usage.EstimatedTokens?.Input };
+            }
+
             using var totals = SessionDatabase.Command(connection, transaction, """
                 SELECT CASE WHEN count(*) = count(reported_input) THEN sum(reported_input) END, sum(estimated_input)
                 FROM model_calls WHERE session_id = $session AND request_id = $request AND status <> $skipped;
                 """, ("$session", sessionId), ("$request", requestId), ("$skipped", (int)ModelCallStatus.NotDispatched));
             using var reader = totals.ExecuteReader();
             return reader.Read() ? turn with { ReportedInputTokens = ReadLong(reader, 0), EstimatedInputTokens = ReadLong(reader, 1) } : turn;
+        });
+
+    public ClothingSearchPageDto? GetLatestClothingSearch(ChatTurnReceiptDto turn, CancellationToken cancellationToken) =>
+        _database.InTransaction(false, cancellationToken, (connection, transaction) =>
+        {
+            using var query = SessionDatabase.Command(connection, transaction, """
+                SELECT t.response_metadata
+                FROM turns t JOIN history_entries e
+                    ON e.session_id = t.session_id AND e.history_id = t.history_id AND e.request_id = t.request_id AND e.role = $user
+                WHERE t.session_id = $session AND t.history_id = $history AND t.request_id <> $request
+                    AND t.module_id = $module AND t.status = $completed
+                    AND json_type(t.response_metadata, $property) = 'object'
+                ORDER BY e.sequence DESC LIMIT 1;
+                """, ("$session", turn.SessionId), ("$history", turn.HistoryId), ("$request", turn.RequestId),
+                ("$module", turn.Route.ModuleId), ("$completed", (int)ChatTurnStatus.Completed), ("$user", (int)HistoryEntryRole.User),
+                ("$property", "$." + nameof(ChatResponseDto.ClothingSearch)));
+            using var reader = query.ExecuteReader();
+            return reader.Read() ? JsonSerializer.Deserialize<ChatResponseDto>(reader.GetString(0))?.ClothingSearch
+                ?? throw new InvalidDataException("The stored clothing search is invalid.") : null;
         });
 
     public ChatTurnAdmission AdmitTurn(ChatTurnStart request, DateTimeOffset startedAt, CancellationToken cancellationToken) =>
@@ -313,7 +350,10 @@ internal sealed class SqliteSessionStore(LocalDataPaths paths, SessionsOptions o
                 ?? throw new SessionException(SessionErrorCode.NotFound);
             if (current.Receipt.Status != ChatTurnStatus.Pending)
             {
-                return current.Receipt.Status == request.Status && current.Response == request.Response
+                var sameResponse = current.Response == request.Response
+                    || (current.Response?.ClothingSearch is not null && request.Response?.ClothingSearch is not null
+                        && JsonElement.DeepEquals(JsonSerializer.SerializeToElement(current.Response), JsonSerializer.SerializeToElement(request.Response)));
+                return current.Receipt.Status == request.Status && sameResponse
                     ? current : throw new SessionException(SessionErrorCode.Conflict);
             }
 

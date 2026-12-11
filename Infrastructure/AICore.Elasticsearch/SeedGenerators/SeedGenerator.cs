@@ -5,7 +5,7 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
 {
     public const string ClothingIndexName = "iacore-clothing-products-v1";
     public const string DevelopmentIndexName = "iacore-clothing-products-v2";
-    public const string BenchmarkIndexName = "iacore-clothing-benchmark-v2";
+    public const string BenchmarkIndexName = ElasticsearchOptions.BenchmarkClothingIndexName;
     private const string IndexAlreadyExists = "resource_already_exists_exception";
     private const string DocumentAlreadyExists = "version_conflict_engine_exception";
     private const string NoPipeline = "_none";

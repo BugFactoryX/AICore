@@ -21,8 +21,72 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
         "Покажите весь каталог"
     ];
 
+    internal bool UsesAdvancedCatalog => productSearch.UsesAdvancedCatalog;
+
     internal Task<ClothingCatalogRevisionDto?> GetCatalogRevisionAsync(CancellationToken cancellationToken) =>
         productSearch.GetRevisionAsync(cancellationToken);
+
+    internal Task<string?> GetBenchmarkFingerprintAsync(CancellationToken cancellationToken) =>
+        productSearch.GetBenchmarkFingerprintAsync(cancellationToken);
+
+    internal async Task<ClothingSearchPageDto?> SearchAdvancedAsync(string input, ClothingSearchIntentResult intent,
+        ClothingSearchCriteriaDto? previous, ClothingCatalogRevisionDto? expectedCatalog, CancellationToken cancellationToken)
+    {
+        if (intent.Edits is not { Length: <= ClothingSearchCriteria.MaximumConditions } edits
+            || (intent.AllProducts && edits.Length != 0)
+            || ((intent.Reset || intent.AllProducts) && !HasEvidence(input, intent.ResetEvidence))
+            || (intent.Sort is { } sort && (!Enum.IsDefined(sort) || !HasEvidence(input, intent.SortEvidence))))
+        {
+            return null;
+        }
+
+        var prior = !intent.Reset && !intent.AllProducts ? previous : null;
+        var conditions = prior?.Conditions.ToList() ?? new List<ClothingSearchConditionDto>();
+        foreach (var edit in edits)
+        {
+            if (edit is null || !HasEvidence(input, edit.Evidence))
+            {
+                return null;
+            }
+
+            switch (edit)
+            {
+                case { Operation: ClothingSearchEditOperation.Set, Condition: { } proposed, RemoveField: null, RemoveKind: null }:
+                    var normalized = ClothingSearchCriteria.Normalize(proposed);
+                    if (normalized is null)
+                    {
+                        return null;
+                    }
+
+                    conditions.RemoveAll(condition => condition.Field == normalized.Field && condition.Kind == normalized.Kind);
+                    conditions.Add(normalized);
+                    break;
+                case { Operation: ClothingSearchEditOperation.Remove, Condition: null, RemoveField: { } field }:
+                    if (!Enum.IsDefined(field) || edit.RemoveKind is { } kind && !Enum.IsDefined(kind))
+                    {
+                        return null;
+                    }
+
+                    conditions.RemoveAll(condition => condition.Field == field && (edit.RemoveKind is null || edit.RemoveKind == condition.Kind));
+                    break;
+                default:
+                    return null;
+            }
+        }
+
+        if (conditions.Count > ClothingSearchCriteria.MaximumConditions || (conditions.Count == 0 && !intent.AllProducts && prior is null))
+        {
+            return null;
+        }
+
+        var order = intent.Sort ?? prior?.Sort ?? ClothingSearchSort.Relevance;
+        var criteria = new ClothingSearchCriteriaDto(conditions.ToArray(), order);
+        return await productSearch.FindAdvancedAsync(new ClothingSearchQuery(criteria, 0, expectedCatalog), cancellationToken);
+    }
+
+    internal Task<ClothingSearchPageDto> NextPageAsync(ClothingSearchPageDto previous, CancellationToken cancellationToken) =>
+        productSearch.FindAdvancedAsync(new ClothingSearchQuery(previous.Criteria, previous.Offset + previous.PageSize, previous.CatalogRevision),
+            cancellationToken);
 
     internal async Task<ClothingSearchResult> SearchAsync(string input, ClothingIntentResult intent, LlmMessageDto[] history,
         CancellationToken cancellationToken)
@@ -122,6 +186,9 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
 
         return false;
     }
+
+    private static bool HasEvidence(string input, string? evidence) =>
+        !string.IsNullOrWhiteSpace(evidence) && input.Contains(evidence, StringComparison.Ordinal);
 
     private static bool HasMisclassifiedCorrection(string input, List<ExtractionConditionDto> conditions)
     {

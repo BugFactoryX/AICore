@@ -48,7 +48,7 @@ public sealed class SessionsController(SessionService sessions) : ControllerBase
 
     [HttpGet("{sessionId:guid}/turns/{requestId:guid}")]
     public ActionResult<ChatTurnDetailDto> GetTurn(Guid sessionId, Guid requestId, CancellationToken cancellationToken) =>
-        Ok(sessions.GetTurn(sessionId, requestId, cancellationToken));
+        Ok(sessions.GetTurn(sessionId, requestId, cancellationToken, includeBenchmarkUsage: true));
 }
 
 internal sealed class SessionErrorsAttribute : ExceptionFilterAttribute

@@ -22,4 +22,7 @@ public sealed record ChatTurnDetailDto(ChatTurnReceiptDto Receipt, ChatResponseD
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? EstimatedInputTokens { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SessionUsageDto? Usage { get; init; }
 }

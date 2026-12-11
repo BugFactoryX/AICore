@@ -123,11 +123,11 @@ public sealed class SessionService(ISessionStore store, TimeProvider timeProvide
         };
     }
 
-    public ChatTurnDetailDto GetTurn(Guid sessionId, Guid requestId, CancellationToken cancellationToken)
+    public ChatTurnDetailDto GetTurn(Guid sessionId, Guid requestId, CancellationToken cancellationToken, bool includeBenchmarkUsage = false)
     {
         RequireId(sessionId);
         RequireId(requestId);
-        return store.GetTurn(sessionId, requestId, cancellationToken);
+        return store.GetTurn(sessionId, requestId, cancellationToken, includeBenchmarkUsage && options.Scope == SessionDataScope.Benchmark);
     }
 
     public ChatTurnDetailDto BeginTurn(ChatTurnStart request, CancellationToken cancellationToken)
@@ -135,6 +135,9 @@ public sealed class SessionService(ISessionStore store, TimeProvider timeProvide
         RequireId(request.HistoryId);
         return AdmitTurn(request, cancellationToken).Turn;
     }
+
+    public ClothingSearchPageDto? GetLatestClothingSearch(ChatTurnReceiptDto turn, CancellationToken cancellationToken) =>
+        store.GetLatestClothingSearch(turn, cancellationToken);
 
     public ChatTurnAdmission AdmitTurn(ChatTurnStart request, CancellationToken cancellationToken)
     {

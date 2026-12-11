@@ -1,10 +1,13 @@
 namespace AICore.Elasticsearch.ClothingSearch;
 
 public sealed class ClothingProductSearch(ElasticsearchClient client, string clothingIndex, string clusterName,
-    string clusterUuid, bool enabled, ILogger<ClothingProductSearch> logger) : IClothingProductSearch
+    string clusterUuid, bool enabled, ILogger<ClothingProductSearch> logger, bool advancedCatalog = false) : IClothingProductSearch
 {
     private const int ResultLimit = 20;
     private const int FacetLimit = 128;
+    private const int MaximumResultWindow = 10_000;
+
+    public bool UsesAdvancedCatalog => advancedCatalog;
 
     public async Task<ClothingCatalogRevisionDto?> GetRevisionAsync(CancellationToken cancellationToken) =>
         enabled ? await ReadRevisionAsync(cancellationToken) : null;
@@ -14,7 +17,8 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
         // The SDK represents named aggregations as a dictionary in the request protocol.
         var aggregations = ClothingFields.Filterable.ToDictionary(field => field,
             field => (Aggregation)new TermsAggregation { Field = field, Size = FacetLimit }, StringComparer.Ordinal);
-        var response = await SearchAsync(new SearchRequest(clothingIndex) { Size = 0, Aggregations = aggregations }, nameof(GetFacetsAsync), cancellationToken);
+        var (response, _) = await SearchAsync<ClothingProduct>(new SearchRequest(clothingIndex) { Size = 0, Aggregations = aggregations },
+            nameof(GetFacetsAsync), cancellationToken);
         var facets = new List<ClothingFacet>();
         foreach (var field in ClothingFields.Filterable)
         {
@@ -86,7 +90,7 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
                 new SortOptions { Field = new FieldSort { Field = ClothingFields.ProductId, Order = SortOrder.Asc } }
             ]
         };
-        var response = await SearchAsync(request, nameof(FindAsync), cancellationToken);
+        var (response, _) = await SearchAsync<ClothingProduct>(request, nameof(FindAsync), cancellationToken);
         var products = new List<ClothingProduct>(response.Hits.Count);
         foreach (var hit in response.Hits)
         {
@@ -102,7 +106,70 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
         return products;
     }
 
-    private async Task<SearchResponse<ClothingProduct>> SearchAsync(SearchRequest request, string operation, CancellationToken cancellationToken)
+    public async Task<ClothingSearchPageDto> FindAdvancedAsync(ClothingSearchQuery query, CancellationToken cancellationToken)
+    {
+        if (!UsesAdvancedCatalog || query.Offset is < 0 or > MaximumResultWindow - ClothingSearchCriteria.PageSize)
+        {
+            throw new InvalidOperationException("The selected clothing catalog or page does not support advanced search.");
+        }
+
+        var request = AdvancedClothingQuery.Create(clothingIndex, query);
+        var (response, revision) = await SearchAsync<ClothingProductFamily>(request, nameof(FindAdvancedAsync), cancellationToken,
+            query.ExpectedCatalog);
+        var total = ExactTotal(response.HitsMetadata.Total);
+        if (response.Shards is not { Total: > 0, Failed: 0 } || response.Shards.Total != response.Shards.Successful
+            || response.Hits.Count != Math.Min(ClothingSearchCriteria.PageSize, Math.Max(total - query.Offset, 0)))
+        {
+            throw new HttpRequestException("Elasticsearch did not return a complete advanced clothing page.");
+        }
+
+        var products = new List<ClothingSearchProductDto>(response.Hits.Count);
+        foreach (var hit in response.Hits)
+        {
+            if (hit.Index != clothingIndex || hit.Source is not { Variants: not null } family
+                || string.IsNullOrEmpty(family.ProductId) || family.ProductId != hit.Id
+                || hit.InnerHits?.TryGetValue(AdvancedClothingQuery.MatchedVariants, out var variants) != true
+                || variants?.Hits is not { Hits.Count: > 0 } variantPage || variantPage.Hits.Count != ExactTotal(variantPage.Total))
+            {
+                throw new HttpRequestException("Elasticsearch did not return verified matching clothing variants.");
+            }
+
+            var matches = new List<ClothingSearchVariantDto>(variantPage.Hits.Count);
+            foreach (var variantHit in variantPage.Hits)
+            {
+                if (variantHit.Index != clothingIndex || variantHit.Id != hit.Id
+                    || variantHit.Nested is not { Field: AdvancedClothingQuery.VariantsPath, Offset: >= 0, Nested: null } nested
+                    || nested.Offset >= family.Variants.Length || family.Variants[nested.Offset] is not { Sku.Length: > 0 } variant
+                    || matches.Exists(existing => existing.Sku == variant.Sku))
+                {
+                    throw new HttpRequestException("Elasticsearch returned an invalid nested clothing hit.");
+                }
+
+                matches.Add(new ClothingSearchVariantDto(variant.Sku, variant.Color, variant.Size, variant.Price, variant.OriginalPrice,
+                    variant.Currency, variant.StockQuantity, variant.Availability, variant.IsOnSale));
+            }
+
+            products.Add(new ClothingSearchProductDto(family.ProductId, family.ProductName, family.Brand, family.Rating,
+                family.ReviewCount, matches.ToArray()));
+        }
+
+        return new ClothingSearchPageDto(query.Criteria, revision, products.ToArray(), total, query.Offset, ClothingSearchCriteria.PageSize);
+    }
+
+    public async Task<string?> GetBenchmarkFingerprintAsync(CancellationToken cancellationToken)
+    {
+        if (!enabled || clothingIndex != SeedGenerators.SeedGenerator.BenchmarkIndexName)
+        {
+            return null;
+        }
+
+        var mappings = await client.ReadWireAsync<Dictionary<string, CatalogMapping>>(
+            $"/{clothingIndex}/_mapping?filter_path=*.mappings._meta.catalog_revision", cancellationToken);
+        return mappings.Count == 1 && mappings.TryGetValue(clothingIndex, out var index) ? index.Mappings?.Meta?.CatalogRevision : null;
+    }
+
+    private async Task<(SearchResponse<TDocument> Response, ClothingCatalogRevisionDto Revision)> SearchAsync<TDocument>(SearchRequest request,
+        string operation, CancellationToken cancellationToken, ClothingCatalogRevisionDto? expectedCatalog = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!enabled)
@@ -112,11 +179,15 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
 
         request.AllowPartialSearchResults = false;
         var started = Stopwatch.GetTimestamp();
-        SearchResponse<ClothingProduct> response;
         try
         {
             var revision = await ReadRevisionAsync(cancellationToken);
-            response = await client.SearchAsync<ClothingProduct>(request, cancellationToken);
+            if (expectedCatalog is not null && revision != expectedCatalog)
+            {
+                throw new ClothingCatalogChangedException();
+            }
+
+            var response = await client.SearchAsync<TDocument>(request, cancellationToken);
             response.EnsureSuccess(cancellationToken);
             if (response.TimedOut)
             {
@@ -125,8 +196,15 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
 
             if (await ReadRevisionAsync(cancellationToken) != revision)
             {
+                if (UsesAdvancedCatalog)
+                {
+                    throw new ClothingCatalogChangedException();
+                }
+
                 throw new HttpRequestException("The clothing catalog changed during the search.");
             }
+
+            return (response, revision);
         }
         catch (UnsupportedProductException)
         {
@@ -138,7 +216,12 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
             logger.LogInformation("Elasticsearch {Operation} ended after {DurationMs} ms.", operation, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
 
-        return response;
+    }
+
+    private static long ExactTotal(Union<TotalHits, long>? value)
+    {
+        var count = value?.Match(total => total is { Relation: TotalHitsRelation.Eq } ? total.Value : -1, total => total) ?? -1;
+        return count >= 0 ? count : throw new HttpRequestException("Elasticsearch did not return an exact result count.");
     }
 
     private async Task<ClothingCatalogRevisionDto> ReadRevisionAsync(CancellationToken cancellationToken)
@@ -146,4 +229,8 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
         await client.VerifyInstanceAsync(clusterName, clusterUuid, cancellationToken);
         return await client.ReadIndexRevisionAsync(clothingIndex, cancellationToken);
     }
+
+    private sealed record CatalogMapping(MappingMetadata? Mappings);
+    private sealed record MappingMetadata([property: JsonPropertyName("_meta")] CatalogMetadata? Meta);
+    private sealed record CatalogMetadata(string? CatalogRevision);
 }

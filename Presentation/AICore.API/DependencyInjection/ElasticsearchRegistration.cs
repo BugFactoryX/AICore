@@ -27,7 +27,13 @@ internal static class ElasticsearchRegistration
             .Validate(settings => settings.Indices?.ClothingProducts == SeedGenerator.ClothingIndexName,
                 $"Elasticsearch:Indices:ClothingProducts must be {SeedGenerator.ClothingIndexName}.")
             .Validate(settings => Enum.IsDefined(settings.CatalogSeedProfile), "Elasticsearch:CatalogSeedProfile is invalid.")
-            .Validate(settings => !settings.Enabled || settings.CatalogSeedProfile is CatalogSeedProfile.Legacy or CatalogSeedProfile.Disabled
+            .Validate(settings => settings.CatalogSearchProfile is CatalogSeedProfile.Legacy or CatalogSeedProfile.Development or CatalogSeedProfile.Benchmark,
+                "Elasticsearch:CatalogSearchProfile is invalid.")
+            .Validate(settings => !settings.Enabled || settings.CatalogSearchProfile == CatalogSeedProfile.Legacy
+                || settings.CatalogSeedProfile == CatalogSeedProfile.Disabled || settings.CatalogSeedProfile == settings.CatalogSearchProfile,
+                "Advanced search requires a disabled seed or a seed of the same catalog profile.")
+            .Validate(settings => !settings.Enabled || (settings.CatalogSearchProfile == CatalogSeedProfile.Legacy
+                && settings.CatalogSeedProfile is CatalogSeedProfile.Legacy or CatalogSeedProfile.Disabled)
                 || (settings.ClusterName == ApprovedCatalogCluster && settings.Endpoint is { Port: ApprovedCatalogPort } endpoint
                     && endpoint.Host == IPAddress.Loopback.ToString()),
                 "The advanced catalog profiles require the approved AICore cluster at https://127.0.0.1:9201.")
@@ -49,7 +55,9 @@ internal static class ElasticsearchRegistration
                 .RequestTimeout(TimeSpan.FromSeconds(settings.RequestTimeoutSeconds));
             if (settings.Enabled)
             {
-                var apiKey = ReadApiKey(provider.GetRequiredService<LocalDataPaths>(), settings.CatalogSeedProfile);
+                var credentialProfile = settings.CatalogSearchProfile == CatalogSeedProfile.Legacy
+                    ? settings.CatalogSeedProfile : settings.CatalogSearchProfile;
+                var apiKey = ReadApiKey(provider.GetRequiredService<LocalDataPaths>(), credentialProfile);
                 clientSettings.Authentication(new ApiKey(apiKey))
                     .ServerCertificateValidationCallback((_, certificate, _, errors) =>
                         ValidateCertificate(certificate, errors, settings.CertificateSha256));
@@ -60,9 +68,11 @@ internal static class ElasticsearchRegistration
         services.AddSingleton<IClothingProductSearch>(provider =>
         {
             var settings = provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value;
+            var searchIndex = SeedGenerator.IndexFor(settings.CatalogSearchProfile)
+                ?? throw new InvalidOperationException("The selected clothing search profile has no concrete index.");
             return new ClothingProductSearch(provider.GetRequiredService<ElasticsearchClient>(),
-                settings.Indices.ClothingProducts, settings.ClusterName, settings.ClusterUuid, settings.Enabled,
-                provider.GetRequiredService<ILogger<ClothingProductSearch>>());
+                searchIndex, settings.ClusterName, settings.ClusterUuid, settings.Enabled,
+                provider.GetRequiredService<ILogger<ClothingProductSearch>>(), settings.CatalogSearchProfile != CatalogSeedProfile.Legacy);
         });
         services.AddSingleton<ISeedGenerator>(provider =>
         {

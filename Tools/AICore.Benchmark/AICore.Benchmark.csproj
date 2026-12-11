@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="AICore.Tests" />
     <ProjectReference Include="../../Common/AICore.Configurations/AICore.Configurations.csproj" />
     <ProjectReference Include="../../Common/AICore.Contracts/AICore.Contracts.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
@@ -11,6 +12,9 @@
     <None Update="Benchmarks/Profiles/clothing-smoke.json;Benchmarks/Datasets/clothing-search.hu.v1.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Benchmarks/Profiles/clothing-extraction.json;Benchmarks/Datasets/clothing-extraction.hu.v1.json"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Benchmarks/Profiles/clothing-search-v2.json;Benchmarks/Profiles/session-dialogue-v2.json;
+                  Benchmarks/Datasets/clothing-search.hu.v2.json;Benchmarks/Datasets/session-dialogue.hu.v2.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

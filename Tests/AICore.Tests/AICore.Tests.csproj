@@ -7,6 +7,8 @@
     <ProjectReference Include="../../Presentation/AICore.API/AICore.API.csproj" />
     <ProjectReference Include="../../Common/AICore.Sessions/AICore.Sessions.csproj" />
     <ProjectReference Include="../../Tools/AICore.Console/AICore.Console.csproj" />
+    <ProjectReference Include="../../Tools/AICore.Benchmark/AICore.Benchmark.csproj" />
+    <ProjectReference Include="../../Tools/AICore.MCP/AICore.MCP.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="MSTest.TestAdapter" />

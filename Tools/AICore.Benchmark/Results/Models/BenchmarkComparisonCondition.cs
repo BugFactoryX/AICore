@@ -9,5 +9,10 @@ internal enum BenchmarkComparisonCondition
     RecordedIdentityUnavailable,
     EffectiveSettingsAndPromptRevisionUnverified,
     RuntimeRevisionMismatch,
-    PromptRevisionChanged
+    PromptRevisionChanged,
+    CatalogRevisionMismatch,
+    ModelOrConnectionChanged,
+    ContextPolicyChanged,
+    GenerationSettingsChanged,
+    PricingRevisionChanged
 }

@@ -16,6 +16,7 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
     public int? FailAfterCreates { get; set; }
     public long? SequenceNumber { get; set; }
     public JsonElement? Mapping { get; set; }
+    public Func<JsonElement, object>? AdvancedSearchReply { get; set; }
 
     public ElasticsearchClient CreateClient()
     {
@@ -45,8 +46,13 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
         }
 
         var indexPath = $"/{indexName}";
-        var content = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+        var content = request.Content is null ? string.Empty : await ReadContentAsync(request.Content, cancellationToken);
         if (path == indexPath)
+        {
+            return IndexResponse(method, content);
+        }
+
+        if (path == $"{indexPath}/_mapping" && method == HttpMethod.Get)
         {
             return IndexResponse(method, content);
         }
@@ -132,6 +138,19 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
         });
     }
 
+    private static async Task<string> ReadContentAsync(HttpContent content, CancellationToken cancellationToken)
+    {
+        if (!content.Headers.ContentEncoding.Contains("gzip", StringComparer.OrdinalIgnoreCase))
+        {
+            return await content.ReadAsStringAsync(cancellationToken);
+        }
+
+        await using var compressed = await content.ReadAsStreamAsync(cancellationToken);
+        await using var decompressed = new GZipStream(compressed, CompressionMode.Decompress);
+        using var reader = new StreamReader(decompressed, Encoding.UTF8);
+        return await reader.ReadToEndAsync(cancellationToken);
+    }
+
     private HttpResponseMessage BulkResponse(string content)
     {
         var lines = content.Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -167,6 +186,11 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
     private HttpResponseMessage SearchResponse(string content)
     {
         using var body = JsonDocument.Parse(content);
+        if (AdvancedSearchReply is { } reply)
+        {
+            return Json(HttpStatusCode.OK, reply(body.RootElement));
+        }
+
         var query = body.RootElement.GetProperty("query").GetProperty("bool");
         var required = Clauses(query, "filter");
         var preferred = Clauses(query, "should");
@@ -184,8 +208,15 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
         ? new { _index = indexName, _id = id, found = true, _source = document }
         : new { _index = indexName, _id = id, found = false };
 
-    private static JsonElement[] Clauses(JsonElement query, string kind) =>
-        query.TryGetProperty(kind, out var clauses) ? clauses.EnumerateArray().ToArray() : [];
+    private static JsonElement[] Clauses(JsonElement query, string kind)
+    {
+        if (!query.TryGetProperty(kind, out var clauses))
+        {
+            return [];
+        }
+
+        return clauses.ValueKind == JsonValueKind.Object ? [clauses] : clauses.EnumerateArray().ToArray();
+    }
 
     private static bool Matches(JsonElement product, JsonElement clause)
     {

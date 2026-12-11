@@ -7,13 +7,21 @@ public sealed class BenchmarkTools(BenchmarkRunService benchmark)
     private const string ApprovedProfileVariable = "AICORE_MCP_APPROVED_PROFILE";
 
     [McpServerTool(Name = "list_benchmarks", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("List approved benchmark profiles and their execution limits.")]
+    [Description("List approved benchmark profiles, execution limits, and model-call plans for v2 profiles.")]
     public async Task<BenchmarkProfilesDto> ListAsync(CancellationToken cancellationToken)
     {
         var profiles = await ToToolResponseAsync(benchmark.ListBenchmarksAsync(cancellationToken));
-        return new BenchmarkProfilesDto(profiles.Select(profile => new BenchmarkProfileDto(profile.Id, profile.ModuleId, profile.DatasetId,
-            profile.MaxParallelism, profile.WarmupRequests, profile.Repetitions, profile.ConnectionTimeoutSeconds,
-            profile.CaseTimeoutSeconds, profile.RunTimeoutSeconds)).ToArray());
+        var results = new BenchmarkProfileDto[profiles.Length];
+        for (var index = 0; index < profiles.Length; index++)
+        {
+            var profile = profiles[index];
+            var plan = await ToToolResponseAsync(benchmark.GetProfilePlanAsync(profile.Id, cancellationToken));
+            results[index] = new BenchmarkProfileDto(profile.Id, profile.ModuleId, profile.DatasetId,
+                profile.MaxParallelism, profile.WarmupRequests, profile.Repetitions, profile.ConnectionTimeoutSeconds,
+                profile.CaseTimeoutSeconds, profile.RunTimeoutSeconds) { Plan = plan };
+        }
+
+        return new BenchmarkProfilesDto(results);
     }
 
     [McpServerTool(Name = "start_benchmark", Destructive = false, Idempotent = true, OpenWorld = true, UseStructuredContent = true)]
@@ -35,7 +43,7 @@ public sealed class BenchmarkTools(BenchmarkRunService benchmark)
         ToToolResponseAsync(benchmark.GetStatusAsync(runId, cancellationToken));
 
     [McpServerTool(Name = "get_benchmark_results", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Get the benchmark summary and measured statistics, including partial results.")]
+    [Description("Get measured statistics and per-conversation and turn evidence for v2, including partial results.")]
     public Task<BenchmarkResultDto> GetResultsAsync(Guid runId, CancellationToken cancellationToken) =>
         ToToolResponseAsync(benchmark.GetResultsAsync(runId, cancellationToken));
 
@@ -60,7 +68,7 @@ public sealed class BenchmarkTools(BenchmarkRunService benchmark)
         ToToolResponseAsync(benchmark.GetTestCaseAsync(datasetId, caseId, datasetFingerprint, cancellationToken));
 
     [McpServerTool(Name = "get_failed_cases", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Read a page of failed or unscored measured attempts and the run's extraction metrics. Use caseId to focus on one test case.")]
+    [Description("Read failed or unscored measured attempts, with turn outcomes and field differences for v2. Use caseId to focus on one test case.")]
     public Task<BenchmarkFailedCasesDto> GetFailedCasesAsync(Guid runId, CancellationToken cancellationToken, string? caseId = null,
         int offset = 0, int limit = 5) =>
         ToToolResponseAsync(benchmark.GetFailedCasesAsync(runId, caseId, offset, limit, cancellationToken));

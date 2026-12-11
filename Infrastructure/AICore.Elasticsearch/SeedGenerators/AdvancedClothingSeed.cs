@@ -11,9 +11,10 @@ internal sealed record AdvancedClothingSeed(CatalogSeedProfile Profile, uint See
     private const string Currency = "HUF";
     private const int ColorCount = 2;
     private const int PriceStep = 100;
-    private const int ValuesPerPercent = 100;
+    private const int FullPercent = 100;
     private const int MinimumRatingTenths = 31;
     private const int RatingRange = 20;
+    private const decimal RatingScale = 10m;
     private const int StockLimit = 36;
     private const int ReviewLimit = 980;
     private const int SaleFrequency = 3;
@@ -72,17 +73,17 @@ internal sealed record AdvancedClothingSeed(CatalogSeedProfile Profile, uint See
         };
         var products = new List<ClothingProductFamily>(count);
         var random = new SeedSequence(seed);
+        var brandOffset = profile == CatalogSeedProfile.Benchmark ? Series.Length : 0;
         for (var ordinal = 0; ordinal < count; ordinal++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var template = Templates[ordinal % Templates.Length];
-            var brandOffset = profile == CatalogSeedProfile.Benchmark ? Series.Length : 0;
             var brand = Brands[(ordinal + ordinal / Brands.Length + brandOffset) % Brands.Length];
             var series = Series[random.Next(Series.Length)];
             var productId = FormattableString.Invariant($"{prefix}-{ordinal + 1:D4}");
             var productName = $"{brand} {series} {template.ProductType}";
-            var description = $"{template.Material} anyagú {template.ProductType}. {template.Style} stílus, {template.Pattern} kivitel, {template.Season} viselet.";
-            var rating = (MinimumRatingTenths + random.Next(RatingRange)) / 10m;
+            var description = $"A {template.ProductType} anyaga {template.Material}, kivitele {template.Pattern}. A termék {template.Style} stílusú, szezonja {template.Season}.";
+            var rating = (MinimumRatingTenths + random.Next(RatingRange)) / RatingScale;
             var reviewCount = random.Next(ReviewLimit) + 1;
             var variants = CreateVariants(productId, template, ref random);
             products.Add(new ClothingProductFamily(productId, productName, description, brand, template.Category, template.ProductType,
@@ -120,7 +121,7 @@ internal sealed record AdvancedClothingSeed(CatalogSeedProfile Profile, uint See
             var priceRange = (template.MaximumPrice - template.MinimumPrice) / PriceStep;
             var originalPrice = template.MinimumPrice + random.Next(priceRange + 1) * PriceStep;
             var discount = random.Next(SaleFrequency) == 0 ? Discounts[random.Next(Discounts.Length)] : 0;
-            var price = originalPrice * (ValuesPerPercent - discount) / ValuesPerPercent;
+            var price = originalPrice * (FullPercent - discount) / FullPercent;
             foreach (var size in template.Sizes)
             {
                 var quantity = random.Next(OutOfStockFrequency) == 0 ? 0 : random.Next(StockLimit) + 1;

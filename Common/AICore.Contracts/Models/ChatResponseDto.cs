@@ -12,4 +12,10 @@ public sealed record ChatResponseDto(string Text)
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ChatTurnReceiptDto? Turn { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClothingSearchPageDto? ClothingSearch { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClothingSearchOutcome? ClothingSearchOutcome { get; init; }
 }

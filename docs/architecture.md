@@ -13,7 +13,7 @@ The solution contains 14 projects across seven solution folders matching the phy
 | [`Modules`](../Application/AICore.Modules/) | Owns prompt orchestration, model-call execution, AI features, intent extraction, and the Clothing Search plugin | BusinessLogic, Contracts, Domain, Sessions |
 | [`Domain`](../Domain/AICore.Domain/) | Owns `ChatPrompt` and rejects blank prompt text | None |
 | [`LLMClients`](../Infrastructure/AICore.LLMClients/) | Owns connection resolution, provider clients, and ChatGPT OAuth | Modules, Configurations |
-| [`Elasticsearch`](../Infrastructure/AICore.Elasticsearch/) | Implements the BusinessLogic catalog contract and the startup seed for the dedicated demo index | BusinessLogic, Configurations |
+| [`Elasticsearch`](../Infrastructure/AICore.Elasticsearch/) | Implements the BusinessLogic legacy and advanced catalog operations and owns the typed startup seed for each approved catalog profile | BusinessLogic, Configurations |
 | [`Configurations`](../Common/AICore.Configurations/) | Owns runtime JSON, its shared loader, and typed runtime settings | None |
 | [`Contracts`](../Common/AICore.Contracts/) | Shares REST and hub routes, DTOs, chat error codes, and the versioned extraction result | None |
 | [`Localization`](../Common/AICore.Localization/) | Provides neutral English and translated RESX resources | None |

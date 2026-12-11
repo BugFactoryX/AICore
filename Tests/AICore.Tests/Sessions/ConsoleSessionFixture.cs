@@ -5,36 +5,38 @@ internal sealed class ConsoleSessionFixture : IAsyncDisposable
     private readonly PrivateSessionTestData data = new();
     private WebApplication? app;
 
-    public ConsoleSessionFixture()
+    public ConsoleSessionFixture(SessionDataScope keyScope = SessionDataScope.Interactive)
     {
-        Key = data.CreateKey(SessionDataScope.Interactive);
+        Key = data.CreateKey(keyScope);
     }
 
     public string Key { get; }
+    public LocalDataPaths Paths => data.Paths;
     public Uri Address => new((app ?? throw new InvalidOperationException("The console fixture is stopped.")).Urls.Single());
     public SessionService Sessions => (app ?? throw new InvalidOperationException("The console fixture is stopped."))
         .Services.GetRequiredService<SessionService>();
 
     public async Task StartAsync(CancellationToken cancellationToken, SyntheticChat.Provider? provider = null,
-        SessionBudgetOptions? budget = null, SessionDataScope scope = SessionDataScope.Interactive)
+        SessionBudgetOptions? budget = null, SessionDataScope scope = SessionDataScope.Interactive,
+        Func<IServiceProvider, IChatModule>? createModule = null, SessionModelOptions? model = null, int port = 0)
     {
         var client = provider ?? new SyntheticChat.Provider();
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0));
+        builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, port));
         builder.Services.AddSingleton(data.Paths);
         builder.Services.AddSessions(builder.Configuration);
         builder.Services.Configure<SessionsOptions>(options =>
         {
             options.Enabled = true;
             options.Scope = scope;
-            options.Models = [SyntheticChat.Model()];
+            options.Models = [model ?? SyntheticChat.Model()];
             options.Budget = budget;
         });
         SessionAccessRegistration.Register(builder.Services);
         builder.Services.AddSingleton<LlmCallExecutor>();
         builder.Services.AddSingleton<IReadOnlyList<IChatModule>>(services =>
-            [new SyntheticChat.Module(services.GetRequiredService<LlmCallExecutor>(), client)]);
+            [createModule?.Invoke(services) ?? new SyntheticChat.Module(services.GetRequiredService<LlmCallExecutor>(), client)]);
         builder.Services.AddSingleton<PromptOrchestrator>();
         builder.Services.AddSignalR();
         builder.Services.AddControllers().AddApplicationPart(typeof(SessionsController).Assembly);

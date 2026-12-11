@@ -32,7 +32,7 @@ The API, Console, Benchmark CLI, and MCP use `LocalData.RootPath` from the commo
 
 | Relative path | Contents |
 | --- | --- |
-| `Secrets/secrets.json` | Per-connection LLM API keys under `LLMConnections` and `Elasticsearch.ApiKey` for the enabled catalog |
+| `Secrets/secrets.json` | Per-connection LLM API keys under `LLMConnections`, the legacy `Elasticsearch.ApiKey`, and scoped v2 keys under `Elasticsearch.CatalogSeedKeys` |
 | `Secrets/session-client.key` | Local bearer credential for Interactive scope |
 | `Secrets/benchmark-session-client.key` | Distinct local bearer credential for Benchmark scope |
 | `ChatGPT/` | OAuth session and lock. Windows sessions retain current-user DPAPI protection. |
@@ -74,13 +74,31 @@ On startup the API upgrades version-one session databases in a transaction. The 
 
 ## Elasticsearch clothing catalog
 
-The API binds and validates the `Elasticsearch` section. The supplied configuration selects `https://127.0.0.1:9201`, `AuthenticationType: ApiKey`, a five-second request timeout, and `Indices.ClothingProducts: iacore-clothing-products-v1`. Use a loopback HTTPS address with a root path and no URI credentials, query, or fragment. Port 9200 is reserved for other Elasticsearch services. Set `Elasticsearch.ApiKey` in the protected external `Secrets/secrets.json` file. With `Enabled` set to `false`, startup skips the seed and catalog searches return `RequestFailed`.
+The API binds and validates the `Elasticsearch` section. The supplied configuration selects `https://127.0.0.1:9201`, API key authentication, a five-second request timeout, and `iacore-clothing-products-v1` for `Indices.ClothingProducts`. `Enabled=false` disables both seed and search. `CatalogSeedProfile` selects a single startup seed. Set `Elasticsearch__CatalogSeedProfile` in the API process environment to override the packaged profile for that run.
+
+| `CatalogSeedProfile` | Index and contents | Credential in `Secrets/secrets.json` |
+| --- | --- | --- |
+| `Legacy` (default) | `iacore-clothing-products-v1`, five demo products | `Elasticsearch.ApiKey` |
+| `Development` | `iacore-clothing-products-v2`, 1,000 generated families | `Elasticsearch.CatalogSeedKeys.Development` |
+| `Benchmark` | `iacore-clothing-benchmark-v2`, 100 fixed families | `Elasticsearch.CatalogSeedKeys.Benchmark` |
+| `Disabled` | Skip startup seed. | Key selected by the search profile |
+
+`CatalogSearchProfile` selects the exact search index separately. It accepts `Legacy` (default), `Development`, or `Benchmark` and uses the corresponding concrete name in the table. The existing twelve benchmark fixtures use `Legacy`. An advanced search profile requires either a `Disabled` seed or a seed of the same profile. A `Legacy` search profile can still run with an advanced seed profile. The API selects the v2 profile's key whenever a v2 search or seed is configured. The v2 profiles require the approved AICore instance at `https://127.0.0.1:9201`. The selected key has cluster `monitor`, index `read` and `monitor` on v1, and `create_index`, `create_doc`, `read`, `view_index_metadata`, and `monitor` on its exact v2 index. [Elasticsearch privileges](https://www.elastic.co/docs/reference/elasticsearch/security-privileges)
+
+For read-only interactive development against the provisioned v2 index, start the API with these process settings. Use `Benchmark` in the search setting to read the separate v2 benchmark catalog.
+
+```powershell
+$env:Elasticsearch__CatalogSeedProfile = 'Disabled'
+$env:Elasticsearch__CatalogSearchProfile = 'Development'
+```
 
 `CertificateSha256` pins the TLS leaf for the shared read/write transport. The client also verifies the certificate name and validity and disables redirects and proxies. `ClusterName` and `ClusterUuid` identify the [dedicated AICore instance](getting-started.md#prepare-the-dedicated-elasticsearch-instance). Search and facets check cluster and concrete index identity, and reject a catalog revision change during the read.
 
-Before listening, startup takes the `elasticsearch-seed.lock` file lease under `LocalData.RootPath`. AICore processes sharing that root serialize seed attempts. The seed verifies the strict mapping and a complete explicit zero count before creating five deterministic IDs. It disables the default ingest pipeline and rejects a final pipeline. It waits for the created documents to become searchable. A partial seed causes a startup diagnostic while preserving existing documents. Keep administrative index changes outside the seed window. The lease coordinates AICore writers using the same root.
+Before listening, startup takes the `elasticsearch-seed.lock` file lease under `LocalData.RootPath`. AICore processes sharing that root serialize seed attempts. The seed writes using deterministic IDs and create-only operations after validating the strict mapping and a complete zero count. For v2 it checks the exact index UUID and requires an unused primary sequence, which also guards against still-unrefreshed writes. It disables the default ingest pipeline, rejects a final pipeline, and waits for the created documents to become searchable. A partial or unexpected v2 catalog stops startup for review and preserves the documents. Keep administrative changes outside the seed window.
 
-The demo returns up to 20 hits per request. A filtered search reports an error if a field has more than 128 distinct catalog values. The application uses those facets to validate the extracted values after the model call.
+V2 maps `productName` and `description` as analyzed text. IDs and categorical fields are keywords. `rating`, `price`, and `originalPrice` use scaled decimals. `reviewCount` and `stockQuantity` use integers, and `availability` and `isOnSale` use booleans. Each variant is a strict nested object so its SKU, color, size, price, and stock remain associated. The mapping `_meta` records the profile, generator seed, generator version, and SHA-256 catalog revision. Startup verifies the stored families and variants against that revision while checking the concrete index sequence for changes. [Mapping implementation](../Infrastructure/AICore.Elasticsearch/SeedGenerators/ClothingIndexMapping.cs) · [Elasticsearch nested fields](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/nested)
+
+The legacy demo returns up to 20 hits per request. Its filtered searches validate extracted values against complete facets. The v2 search returns up to ten product families per page, with only the variants that match the same set of variant conditions. [Advanced clothing search](ai/modules.md#advanced-clothing-search)
 
 ## Active module and model connection
 

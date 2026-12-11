@@ -8,6 +8,7 @@ global using System.Threading;
 
 global using AICore.Configurations;
 global using AICore.Contracts.Models;
+global using AICore.Contracts.Models.Clothing;
 global using AICore.Contracts.Models.Sessions;
 global using AICore.Sessions.Abstractions;
 global using AICore.Sessions.Exceptions;

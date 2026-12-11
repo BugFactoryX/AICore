@@ -1,6 +1,6 @@
 namespace AICore.Benchmark.Clients;
 
-internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<ApiOptions> settings, ILogger<BenchmarkApiClient> logger)
+internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<ApiOptions> settings, LocalDataPaths paths, ILogger<BenchmarkApiClient> logger)
 {
     internal const string HttpClientName = "BenchmarkApi";
     internal const int MaxMetadataBytes = 64 * 1024;
@@ -19,7 +19,7 @@ internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<Ap
             var modules = await metadata.Content.ReadFromJsonAsync<ActiveModuleDto[]>(deadline.Token);
             var matches = modules?.Where(module => module is not null
                 && string.Equals(module.ModuleId, moduleId, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
-            if (matches is [var target] && target.RuntimeRevision is { PromptSha256.Length: 64, Catalog: not null } revision
+            if (matches is [var target] && target.RuntimeRevision is { PromptSha256.Length: BenchmarkLimits.Sha256HexLength, Catalog: not null } revision
                 && target.ModuleId == revision.ModuleId && target.Provider == revision.Provider && target.ModelId == revision.ModelId
                 && !string.IsNullOrWhiteSpace(revision.ConnectionId))
             {
@@ -34,13 +34,13 @@ internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<Ap
         throw TargetUnavailable("metadata", cancellationToken);
     }
 
-    public async Task<HubConnection> ConnectAsync(int timeoutSeconds, CancellationToken cancellationToken)
+    public async Task<HubConnection> ConnectAsync(int timeoutSeconds, CancellationToken cancellationToken, bool useSession = false)
     {
         var connection = new HubConnectionBuilder().WithUrl(new Uri(settings.Value.BaseUrl, ApiEndpoints.ChatHub), options =>
         {
             options.Transports = HttpTransportType.WebSockets;
             options.SkipNegotiation = true;
-            options.WebSocketFactory = OpenWebSocketAsync;
+            options.WebSocketFactory = (context, token) => OpenWebSocketAsync(context, token, useSession);
         }).Build();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
@@ -81,7 +81,48 @@ internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<Ap
         }
     }
 
-    private async ValueTask<WebSocket> OpenWebSocketAsync(WebSocketConnectionContext context, CancellationToken cancellationToken)
+    public async Task<SessionDetailDto> CreateSessionAsync(int timeoutSeconds, CancellationToken cancellationToken) =>
+        await SessionRequestAsync<SessionDetailDto>(new HttpRequestMessage(HttpMethod.Post, ApiEndpoints.Sessions)
+        {
+            Content = JsonContent.Create(new CreateSessionRequestDto(Guid.NewGuid(), "Benchmark"))
+        }, timeoutSeconds, cancellationToken) ?? throw TargetUnavailable("session", cancellationToken);
+
+    public async Task<SessionDetailDto> ReopenSessionAsync(Guid id, int timeoutSeconds, CancellationToken cancellationToken) =>
+        await SessionRequestAsync<SessionDetailDto>(new HttpRequestMessage(HttpMethod.Get, $"{ApiEndpoints.Sessions}/{id:D}"), timeoutSeconds,
+            cancellationToken) ?? throw TargetUnavailable("session", cancellationToken);
+
+    public Task<ChatTurnDetailDto?> GetTurnAsync(Guid sessionId, Guid requestId, int timeoutSeconds, CancellationToken cancellationToken) =>
+        SessionRequestAsync<ChatTurnDetailDto>(new HttpRequestMessage(HttpMethod.Get,
+            $"{ApiEndpoints.Sessions}/{sessionId:D}/turns/{requestId:D}"), timeoutSeconds, cancellationToken, allowMissing: true);
+
+    private async Task<T?> SessionRequestAsync<T>(HttpRequestMessage request, int timeoutSeconds, CancellationToken cancellationToken,
+        bool allowMissing = false) where T : class
+    {
+        using (request)
+        using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        using (var client = factory.CreateClient(HttpClientName))
+        {
+            deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+            try
+            {
+                AddSessionCredentials(client);
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, deadline.Token);
+                if (allowMissing && response.StatusCode == HttpStatusCode.NotFound)
+                {
+                    return null;
+                }
+
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadFromJsonAsync<T>(deadline.Token) ?? throw TargetUnavailable("session", cancellationToken);
+            }
+            catch (Exception exception) when (IsTransportFailure(exception))
+            {
+                throw TargetUnavailable("session", cancellationToken, exception);
+            }
+        }
+    }
+
+    private async ValueTask<WebSocket> OpenWebSocketAsync(WebSocketConnectionContext context, CancellationToken cancellationToken, bool useSession)
     {
         if (!context.Uri.IsLoopback)
         {
@@ -94,6 +135,11 @@ internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<Ap
         socket.Options.CollectHttpResponseDetails = true;
         try
         {
+            if (useSession)
+            {
+                AddSessionCredentials(client);
+            }
+
             await socket.ConnectAsync(context.Uri, client, cancellationToken);
             return socket;
         }
@@ -107,6 +153,25 @@ internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<Ap
             }
 
             throw;
+        }
+    }
+
+    private void AddSessionCredentials(HttpClient client)
+    {
+        if (client.BaseAddress is not { IsLoopback: true })
+        {
+            throw new BenchmarkRunException(BenchmarkError.TargetUnavailable);
+        }
+
+        var key = LocalSessionKey.Read(paths, SessionDataScope.Benchmark);
+        try
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Convert.ToHexString(key));
+            client.DefaultRequestHeaders.Add(ApiEndpoints.SessionScopeHeader, nameof(SessionDataScope.Benchmark));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
         }
     }
 
@@ -127,5 +192,5 @@ internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<Ap
     }
 
     private static bool IsTransportFailure(Exception exception) => exception is HttpRequestException or WebSocketException
-        or HubException or JsonException or IOException or InvalidOperationException or OperationCanceledException;
+        or HubException or JsonException or IOException or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException;
 }

@@ -1,0 +1,13 @@
+{
+  "BenchmarkProfile": {
+    "Id": "session-dialogue-v2",
+    "ModuleId": "ClothingSearch",
+    "DatasetId": "session-dialogue.hu.v2",
+    "MaxParallelism": 2,
+    "WarmupRequests": 1,
+    "Repetitions": 2,
+    "ConnectionTimeoutSeconds": 10,
+    "CaseTimeoutSeconds": 180,
+    "RunTimeoutSeconds": 3600
+  }
+}

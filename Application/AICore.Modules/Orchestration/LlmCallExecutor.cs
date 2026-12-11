@@ -8,9 +8,9 @@ public sealed class LlmCallExecutor(SessionService sessions, ILogger<LlmCallExec
     private const string OpenAiProvider = "OpenAI";
 
     public async Task<LlmExecutionResult> ExecuteAsync(ILLMClient client, LlmRequestDto request, SessionTurnContext? context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool includeHistory = true)
     {
-        var prepared = context is null ? null : Prepare(request, context, cancellationToken);
+        var prepared = context is null ? null : Prepare(request, context, cancellationToken, includeHistory);
         var effective = prepared?.Request ?? request;
         var started = Stopwatch.GetTimestamp();
         var attempted = false;
@@ -47,7 +47,8 @@ public sealed class LlmCallExecutor(SessionService sessions, ILogger<LlmCallExec
         return new LlmExecutionResult(response, effective.History, effective.MaxOutputTokens, effective.ContextWindowTokens);
     }
 
-    private PreparedModelCall Prepare(LlmRequestDto request, SessionTurnContext context, CancellationToken cancellationToken)
+    private PreparedModelCall Prepare(LlmRequestDto request, SessionTurnContext context, CancellationToken cancellationToken,
+        bool includeHistory)
     {
         var turn = context.Turn;
         var policy = sessions.GetModelPolicy(turn.Route, context.RuntimeSettings.UseChatGPT);
@@ -60,7 +61,7 @@ public sealed class LlmCallExecutor(SessionService sessions, ILogger<LlmCallExec
             throw new SessionException(SessionErrorCode.ContextLimitExceeded);
         }
 
-        var (history, contextTokens) = ReadHistory(turn, inputLimit - baseInput, cancellationToken);
+        var (history, contextTokens) = includeHistory ? ReadHistory(turn, inputLimit - baseInput, cancellationToken) : (Array.Empty<LlmMessageDto>(), 0L);
         var freshEstimate = new ModelTokensDto(baseInput, output, baseInput + output);
         var estimate = new ModelTokensDto(baseInput + contextTokens, output, baseInput + contextTokens + output);
         var reservation = sessions.ReserveCall(turn, estimate, freshEstimate, policy.Tariff, cancellationToken);

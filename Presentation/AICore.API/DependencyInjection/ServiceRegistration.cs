@@ -71,11 +71,22 @@ internal static class ServiceRegistration
                 var connection = provider.GetRequiredService<LLMClientFactory>().GetConnection(clothing.ConnectionId);
                 var runtime = new ChatRuntimeRevisionDto(clothing.Id, connection.Id, connection.Provider, connection.ModelId,
                     connection.UseChatGPT, connection.Temperature, connection.MaxTokens, connection.TimeoutSeconds);
+                runtime = AddBenchmarkPolicy(provider, runtime, connection);
+                var labels = new ClothingSearchLabels(
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchSummary, culture),
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchRating, culture),
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchInStock, culture),
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchOutOfStock, culture),
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchSale, culture),
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchNextPage, culture),
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchPageUnavailable, culture),
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchPageStale, culture),
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchCriteriaRejected, culture));
                 return ActivatorUtilities.CreateInstance<ClothingSearchModule>(provider, extraction, runtime,
                     Messages.GetForCulture(LocalizationKeys.ClothingSearchHelp, culture),
                     Messages.GetForCulture(LocalizationKeys.ClothingSearchClarifyIntent, culture),
                     Messages.GetForCulture(LocalizationKeys.ClothingSearchNoProducts, culture),
-                    Messages.GetForCulture(LocalizationKeys.ClothingSearchResults, culture));
+                    Messages.GetForCulture(LocalizationKeys.ClothingSearchResults, culture), labels);
             });
         }
 
@@ -97,6 +108,29 @@ internal static class ServiceRegistration
         });
         services.AddSingleton<LlmCallExecutor>();
         services.AddSingleton<PromptOrchestrator>();
+    }
+
+    private static ChatRuntimeRevisionDto AddBenchmarkPolicy(IServiceProvider provider, ChatRuntimeRevisionDto runtime, LlmConnectionOptions connection)
+    {
+        var sessions = provider.GetRequiredService<IOptions<SessionsOptions>>().Value;
+        if (sessions is not { Enabled: true, Scope: SessionDataScope.Benchmark }
+            || provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value.CatalogSearchProfile != CatalogSeedProfile.Benchmark)
+        {
+            return runtime;
+        }
+
+        var route = new ModelRouteDto(runtime.ModuleId, runtime.ConnectionId, runtime.Provider, runtime.ModelId);
+        var policy = provider.GetRequiredService<SessionService>().GetModelPolicy(route, runtime.UseChatGPT);
+        var output = Math.Min(runtime.MaxTokens ?? policy.MaxOutputTokens, policy.MaxOutputTokens);
+        var input = Math.Min(policy.ContextWindowTokens - output, policy.Tariff?.MaxInputTokens ?? int.MaxValue);
+        var context = sessions.Budget is null ? ClothingSearchModule.ContextPolicyRevision
+            : ClothingSearchModule.ContextPolicyRevision + "/" + Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(sessions.Budget)));
+        return runtime with
+        {
+            CatalogIndexName = SeedGenerator.BenchmarkIndexName,
+            BenchmarkPolicy = new(context, policy.ContextWindowTokens, input, runtime.UseChatGPT ? null : output,
+                policy.Tariff?.Revision, LlmConnectionValidation.IsOllama(connection) ? false : null)
+        };
     }
 
     private static void RegisterListener(WebApplicationBuilder builder, IConfiguration settings)

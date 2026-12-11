@@ -4,9 +4,10 @@ public static class BenchmarkRegistration
 {
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(20);
 
-    public static void AddBenchmark(this IServiceCollection services)
+    public static void AddBenchmark(this IServiceCollection services) => AddBenchmark(services, AppSettings.Load());
+
+    internal static void AddBenchmark(this IServiceCollection services, IConfiguration configuration)
     {
-        var configuration = AppSettings.Load();
         services.AddOptions<ApiOptions>()
             .Bind(configuration.GetRequiredSection(ApiOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .Validate(settings => settings.HasLoopbackHttpAddress(), "Benchmark target must be an absolute loopback HTTP address.")

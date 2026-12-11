@@ -55,11 +55,14 @@ public static class AppSettings
                 configuration.AddInMemoryCollection([new KeyValuePair<string, string?>(path, dataRoot)]);
             }
 
-            var seedProfile = Environment.GetEnvironmentVariable($"{ElasticsearchOptions.SectionName}__{nameof(ElasticsearchOptions.CatalogSeedProfile)}");
-            if (!string.IsNullOrEmpty(seedProfile))
+            foreach (var option in new[] { nameof(ElasticsearchOptions.CatalogSeedProfile), nameof(ElasticsearchOptions.CatalogSearchProfile) })
             {
-                var path = ConfigurationPath.Combine(ElasticsearchOptions.SectionName, nameof(ElasticsearchOptions.CatalogSeedProfile));
-                configuration.AddInMemoryCollection([new KeyValuePair<string, string?>(path, seedProfile)]);
+                var profile = Environment.GetEnvironmentVariable($"{ElasticsearchOptions.SectionName}__{option}");
+                if (!string.IsNullOrEmpty(profile))
+                {
+                    var path = ConfigurationPath.Combine(ElasticsearchOptions.SectionName, option);
+                    configuration.AddInMemoryCollection([new KeyValuePair<string, string?>(path, profile)]);
+                }
             }
 
             return configuration.Build();

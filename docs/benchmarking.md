@@ -28,9 +28,24 @@ The [`clothing-smoke` profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clo
 
 The smoke evaluator sends prompts through `/extract` and scores the ordered `matchedIds` array. It leaves malformed or uncertain results unscored. A response with empty IDs and only unsupported required-field issues can be scored against the fixture's expected IDs. This records the evaluated outcome for that fixture. To establish a catalog absence, check the exact criteria in the authoritative catalog. The current smoke evaluator revision is `clothing-search/3`. Saved runs retain their recorded evaluator revision and scores. [Clothing Search evaluator](../Tools/AICore.Benchmark/Execution/Evaluation/ClothingSearchEvaluator.cs) · [Outcome attribution](engineering-guidelines.md#ai-and-search-regression-testing)
 
-The [structured profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-extraction.json) uses the [fixed extraction dataset](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-extraction.hu.v1.json). Each request uses the Clothing Search command `/extract <request>` through SignalR. Both shipped profiles exercise the stateless application path and use its versioned structured response. To verify session continuity or corrections, exercise the authenticated stateful path separately. [Stateful chat](api-reference.md#stateful-signalr-chat) · [Benchmark runner](../Tools/AICore.Benchmark/Execution/BenchmarkRunner.cs)
+The [structured profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-extraction.json) uses the [fixed extraction dataset](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-extraction.hu.v1.json). The two v1 profiles exercise the stateless `/extract <request>` command and retain all twelve Legacy fixtures. [Benchmark runner](../Tools/AICore.Benchmark/Execution/BenchmarkRunner.cs)
 
 The structured evaluator compares the versioned response with the extraction fixture. The response carries `conditions`, `matchedIds`, and `issues` separately. [Clothing Search rules and fields](ai/modules.md#clothing-search) · [Structured evaluator](../Tools/AICore.Benchmark/Execution/Evaluation/StructuredExtractionEvaluator.cs)
+
+## V2 profiles and execution plan
+
+Run the API on a dedicated loopback address with `Sessions.Enabled` set to `true`, `Sessions.Scope` set to `Benchmark`, and the existing Benchmark session credential provisioned. Point the Benchmark CLI or MCP host at that API using the same `Api.BaseUrl` and local data root. Start the API with `Elasticsearch__CatalogSearchProfile=Benchmark` and `Elasticsearch__CatalogSeedProfile=Disabled` to use the provisioned `iacore-clothing-benchmark-v2` catalog read-only. Admission checks the concrete index name, global checkpoint, seed fingerprint, and Benchmark session policy before dispatch. [Session storage and access](configuration.md#session-storage-and-access) · [Catalog configuration](configuration.md#elasticsearch-clothing-catalog)
+
+| Profile | Fixed fixtures | Measured turns over two repetitions | Warmup turns | Planned model calls including warmup |
+| --- | --- | ---: | ---: | ---: |
+| [clothing-search-v2](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-search-v2.json) | [40 one-turn searches](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-search.hu.v2.json) | 80 | 1 | 81 |
+| [session-dialogue-v2](../Tools/AICore.Benchmark/Benchmarks/Profiles/session-dialogue-v2.json) | [12 four-turn conversations](../Tools/AICore.Benchmark/Benchmarks/Datasets/session-dialogue.hu.v2.json) | 96 | 4 | 94 |
+
+Each attempt has its own REST-created session in `Benchmark/Sessions`. Warmup occupies a separate session. The dialogue fixtures include field changes across turns, explicit Sub Histories, reconnection to a saved session, and three `/next` turns per repetition. Reconnection reloads the same session through REST and opens a new SignalR connection. The synthetic restart test also stops and restarts the isolated API on that path. The six measured `/next` turns are excluded from the planned model-call total and checked against the turn ledger.
+
+For a separately authorized Ollama `qwen3:8b` and OpenAI `gpt-6.1-terra` comparison, run each profile once per configured connection with the same catalog, dataset, worker count, and API build. This plans **175 model calls per route** and **350 across both routes**. Record any changed context window, effective output limit, temperature, or tariff. The plan uses one worker by default and supports two. A run that reaches its timeout can yield partial evidence. [Provider routes](ai/llm-providers.md) · [Comparison](#read-and-compare-results)
+
+With the packaged 16,384-token session limit, the local planning ceilings are 1,327,104 tokens for `clothing-search-v2` and 1,540,096 for `session-dialogue-v2` per route. The configured OpenAI tariff and its 4,096-token output cap give upper planning estimates of **USD 2.903040** and **USD 3.368960**. These estimates use the highest configured input rate of USD 1.25 per million tokens and USD 5 per million output tokens. Provider-reported usage determines the measured result. The supplied Ollama route has no configured monetary tariff. [Packaged session model and tariff settings](../Common/AICore.Configurations/Configurations/appsettings.json)
 
 ## MCP server
 
@@ -44,14 +59,14 @@ Open a new Codex session in the trusted project. Use `list_benchmarks` to verify
 
 | Tool | Purpose and inputs |
 | --- | --- |
-| `list_benchmarks` | Lists approved profiles and execution limits. |
+| `list_benchmarks` | Lists approved profiles, execution limits, and planned v2 turns and model calls. |
 | `start_benchmark` | Starts a background run with `profileId` and a new UUID `requestId`. Optional inputs are `caseId` and `parallelism`. Retrying with the same UUID and inputs returns the existing run. |
 | `get_benchmark_status` | Reads state and outcome counts by `runId`. |
-| `get_benchmark_results` | Reads the report by `runId`, including partial results while active. |
+| `get_benchmark_results` | Reads partial or final results by `runId`, including v2 turn, conversation, and usage evidence. |
 | `cancel_benchmark` | Requests cancellation of a run owned by this host using `runId`. |
 | `resume_benchmark` | Resumes an eligible run by `runId` after checking its recorded conditions, or recovers reports for a fully recorded run. |
 | `get_test_case` | Reads an approved fixture by `datasetId` and `caseId`, optionally pinned to a dataset fingerprint. |
-| `get_failed_cases` | Reads a page of failed or unscored attempts and extraction metrics by `runId`, with an optional case filter. |
+| `get_failed_cases` | Reads failed or unscored attempts by `runId`, with faulty turn numbers, typed condition differences, and an optional case filter. |
 | `compare_benchmarks` | Compares saved baseline and candidate runs, including field accuracy and case changes. |
 
 Use the returned `runId` to poll status and fetch results. Starting or resuming a run can send dataset prompts to an external provider through the API and incur costs. The open-world tool annotation describes that effect. The profile's target module uses its API-configured connection. The benchmark limits requests to the packaged profile and dataset. On shutdown the host requests cancellation and waits for run finalization.
@@ -68,8 +83,8 @@ For new publications, the terminal `run.json`, `summary.json`, and `report.md` b
 
 | Metric | Measurement |
 | --- | --- |
-| Latency | Successful measured SignalR calls only, excluding warmup and connection setup. Reports include P50, P95, and P99. |
-| Throughput | After a run stops and measured time is known, successful, failed, and timed-out measured calls divided by that time. The interval includes worker setup and checkpoint overhead. |
+| Latency | Legacy percentiles cover successful SignalR calls. V2 case percentiles cover the complete conversation including session setup and evidence reads. Each v2 turn also records its SignalR duration. |
+| Throughput | Successful, failed, and timed-out measured cases divided by active measurement time. The interval includes worker setup and checkpoint overhead. |
 | Accuracy | Correct answers divided by scored responses. |
 | Evaluation coverage | Scored responses divided by planned measured calls. |
 
@@ -77,6 +92,10 @@ Structured evaluation compares required, preferred, and excluded fields separate
 
 The run records fingerprints for the profile and dataset, the evaluator revision, and the API's runtime revision. A new WebSocket and each successful chat response must agree with the recorded target. The runtime revision covers the connection, provider, model, generation settings, effective system prompt SHA-256, and the concrete catalog index UUID and sequence number. Record the build and applicable tool schema or output contract separately under [BENCH-002](engineering-guidelines.md#benchmark-runs). Account for any provider defaults or changes the application cannot observe when comparing runs.
 
-The current evaluator revisions score the order of the matched IDs. Legacy checkpoints keep their saved scores. Comparisons qualify an intentional prompt-only change or missing legacy runtime metadata. Changes to other measured runtime settings or the catalog mark the runs incompatible. The benchmark report measures the application request. Session usage is available through the separate [session API](api-reference.md#session-rest-endpoints).
+Legacy checkpoints keep their saved scores and comparison rules. The v2 evaluator checks intent, required, preferred and excluded conditions, numeric bounds, exact extraction, product families, variant SKUs, ordering, retained and modified criteria, history isolation, and model-free pagination. Metric-specific rates use applicable evaluated turns. Turn and conversation success rates use the planned sample counts, including missing and unscored measurements. The complete JSON report includes turn results for each measured conversation. [V2 evaluator](../Tools/AICore.Benchmark/Execution/Evaluation/AdvancedClothingEvaluator.cs)
+
+V2 usage comes from the authenticated turn ledger. Input, output, total, cached input, and reasoning token fields remain unknown when the available provider evidence is incomplete. Context utilization divides reported input tokens by the effective context window. Usage coverage measures calls with provider evidence among observed calls and reports uncertain calls and turns missing ledger evidence. Token and estimated-cost efficiency divide complete known totals by correct turns or successful conversations, respectively. [Session API](api-reference.md#session-rest-endpoints)
+
+V2 comparisons display model, generation settings, context policy, and tariff differences side by side. These changes qualify the comparison. A different catalog, prompt template, dataset, case selection, or evaluator makes the runs incompatible. The report keeps the base prompt and effective turn hashes so an intentional change in remembered criteria can be traced. Resume requires the recorded target and evaluator revisions for any remaining work.
 
 A completed run can include failed, timed-out, or unscored cases. Use the individual outcomes and coverage to interpret the CLI's lifecycle exit status. See the [MCP and Benchmark rules](engineering-guidelines.md#mcp-and-benchmark) for the repository's measurement standards.

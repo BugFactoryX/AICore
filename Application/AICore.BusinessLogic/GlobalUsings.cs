@@ -6,4 +6,5 @@ global using System.Threading;
 global using System.Threading.Tasks;
 
 global using AICore.Contracts.Models;
+global using AICore.Contracts.Models.Clothing;
 global using AICore.Contracts.Models.Extraction;

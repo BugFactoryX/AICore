@@ -4,9 +4,9 @@ namespace AICore.Tests.Catalog;
 public sealed class AdvancedClothingSeedTests(TestContext context)
 {
     [TestMethod]
-    [DataRow(CatalogSeedProfile.Development, 1_000)]
-    [DataRow(CatalogSeedProfile.Benchmark, 100)]
-    public void GeneratesDeterministicIndependentCatalogs(CatalogSeedProfile profile, int familyCount)
+    [DataRow(CatalogSeedProfile.Development, 1_000, 10_870, "838eaffba84ca0e0d2c51765bf8c778afa2e8ec3b8d9b26b26d7a2e8380bdb6d")]
+    [DataRow(CatalogSeedProfile.Benchmark, 100, 1_084, "f8d6527b928265103df7f9157a8c14669e1472a32c57f5e7f467b6298cee6f65")]
+    public void GeneratesDeterministicIndependentCatalogs(CatalogSeedProfile profile, int familyCount, int variantCount, string revision)
     {
         var catalog = AdvancedClothingSeed.Generate(profile, context.CancellationToken);
         var regenerated = AdvancedClothingSeed.Generate(profile, context.CancellationToken);
@@ -16,10 +16,12 @@ public sealed class AdvancedClothingSeedTests(TestContext context)
         var brands = catalog.Products.Select(product => product.Brand).Distinct(StringComparer.Ordinal).Count();
         var categories = catalog.Products.Select(product => product.Category).Distinct(StringComparer.Ordinal).Count();
         Assert.HasCount(familyCount, catalog.Products);
+        Assert.HasCount(variantCount, variants);
         Assert.HasCount(familyCount, catalog.Products.Select(product => product.ProductId).Distinct(StringComparer.Ordinal));
         Assert.HasCount(variants.Length, variants.Select(variant => variant.Sku).Distinct(StringComparer.Ordinal));
         Assert.IsGreaterThanOrEqualTo(20, brands);
         Assert.AreEqual(5, categories);
+        Assert.AreEqual(revision, catalog.Revision);
         Assert.AreEqual(catalog.Revision, regenerated.Revision);
         CollectionAssert.AreEqual(JsonSerializer.SerializeToUtf8Bytes(catalog.Products), JsonSerializer.SerializeToUtf8Bytes(regenerated.Products));
         Assert.AreNotEqual(catalog.Revision, other.Revision);

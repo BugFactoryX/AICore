@@ -28,6 +28,13 @@ public sealed class BenchmarkRunService : IHostedService
 
     public Task<BenchmarkOptions[]> ListBenchmarksAsync(CancellationToken cancellationToken) => _scenarios.ListAsync(cancellationToken);
 
+    public async Task<BenchmarkPlanDto?> GetProfilePlanAsync(string profileId, CancellationToken cancellationToken)
+    {
+        var scenario = await _scenarios.LoadAsync(profileId, cancellationToken);
+        return scenario.Catalog is null ? null : CreateDialoguePlan(scenario,
+            CreateWork(new BenchmarkRunRequestDto(Guid.Empty, profileId, CaseId: null, Parallelism: 1), scenario), AdvancedClothingEvaluator.Revision);
+    }
+
     public Task<BenchmarkTestCaseDto> GetTestCaseAsync(string datasetId, string caseId, string? datasetFingerprint,
         CancellationToken cancellationToken) => _scenarios.GetTestCaseAsync(datasetId, caseId, datasetFingerprint, cancellationToken);
 
@@ -173,9 +180,10 @@ public sealed class BenchmarkRunService : IHostedService
                 var work = CreateWork(runRequest, scenario);
                 var plannedCases = work.Length - scenario.Profile.WarmupRequests;
                 var evaluator = _runner.FindEvaluator(scenario.Profile.ModuleId);
-                var evaluatorRevision = scenario.Cases[0].ExpectedExtraction is not null
-                    ? StructuredExtractionEvaluator.Revision : evaluator?.Revision ?? UnscoredRevision;
-                if (existing is not null && (existing.Fingerprint != scenario.Fingerprint || existing.PlannedCases != plannedCases))
+                var evaluatorRevision = scenario.Catalog is not null ? AdvancedClothingEvaluator.Revision
+                    : scenario.Cases[0].ExpectedExtraction is not null ? StructuredExtractionEvaluator.Revision : evaluator?.Revision ?? UnscoredRevision;
+                var plan = CreateDialoguePlan(scenario, work, evaluatorRevision);
+                if (existing is not null && (existing.Fingerprint != scenario.Fingerprint || existing.PlannedCases != plannedCases || existing.Plan != plan))
                 {
                     throw new BenchmarkRunException(BenchmarkError.IncompatibleRun);
                 }
@@ -198,13 +206,14 @@ public sealed class BenchmarkRunService : IHostedService
 
                         var current = await _client.GetActiveTargetAsync(scenario.Profile.ModuleId,
                             scenario.Profile.ConnectionTimeoutSeconds, cancellationToken);
+                        BenchmarkRunner.EnsureCatalogMatches(plan?.Catalog, current);
                         BenchmarkRunner.EnsureTargetMatches(recorded, current);
                     }
                 }
 
                 var run = existing is null
                     ? new BenchmarkRunSnapshot(runRequest, scenario.Fingerprint, DateTimeOffset.UtcNow, plannedCases,
-                        BenchmarkRunState.Starting, EvaluatorRevision: evaluatorRevision)
+                        BenchmarkRunState.Starting, EvaluatorRevision: evaluatorRevision, Plan: plan)
                     : existing with
                     {
                         State = BenchmarkRunState.Starting,
@@ -319,6 +328,7 @@ public sealed class BenchmarkRunService : IHostedService
             {
                 deadline.Token.ThrowIfCancellationRequested();
                 var target = await _client.GetActiveTargetAsync(profile.ModuleId, profile.ConnectionTimeoutSeconds, deadline.Token);
+                BenchmarkRunner.EnsureCatalogMatches(run.Plan?.Catalog, target);
 
                 if (run.Target is { RuntimeRevision: not null } previous)
                 {
@@ -518,5 +528,18 @@ public sealed class BenchmarkRunService : IHostedService
         }
 
         return work.ToArray();
+    }
+
+    private static BenchmarkPlanDto? CreateDialoguePlan(BenchmarkScenario scenario, BenchmarkCaseWork[] work, string evaluatorRevision)
+    {
+        if (scenario.Catalog is not { } catalog)
+        {
+            return null;
+        }
+
+        var measured = work.Where(item => !item.Checkpoint.Warmup).SelectMany(item => item.Case.Turns ?? []).ToArray();
+        var warmup = work.Where(item => item.Checkpoint.Warmup).SelectMany(item => item.Case.Turns ?? []).ToArray();
+        return new BenchmarkPlanDto(catalog, evaluatorRevision, measured.Length, measured.Count(turn => !turn.IsPageRequest),
+            warmup.Length, warmup.Count(turn => !turn.IsPageRequest), scenario.Profile.Repetitions);
     }
 }

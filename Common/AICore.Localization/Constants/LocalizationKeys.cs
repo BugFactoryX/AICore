@@ -112,6 +112,15 @@ public static class LocalizationKeys
     public const string ClothingSearchClarifyIntent = nameof(ClothingSearchClarifyIntent);
     public const string ClothingSearchNoProducts = nameof(ClothingSearchNoProducts);
     public const string ClothingSearchResults = nameof(ClothingSearchResults);
+    public const string ClothingSearchSummary = nameof(ClothingSearchSummary);
+    public const string ClothingSearchRating = nameof(ClothingSearchRating);
+    public const string ClothingSearchInStock = nameof(ClothingSearchInStock);
+    public const string ClothingSearchOutOfStock = nameof(ClothingSearchOutOfStock);
+    public const string ClothingSearchSale = nameof(ClothingSearchSale);
+    public const string ClothingSearchNextPage = nameof(ClothingSearchNextPage);
+    public const string ClothingSearchPageUnavailable = nameof(ClothingSearchPageUnavailable);
+    public const string ClothingSearchPageStale = nameof(ClothingSearchPageStale);
+    public const string ClothingSearchCriteriaRejected = nameof(ClothingSearchCriteriaRejected);
     public const string Response = nameof(Response);
     public const string RequestTimeout = nameof(RequestTimeout);
     public const string RequestFailed = nameof(RequestFailed);

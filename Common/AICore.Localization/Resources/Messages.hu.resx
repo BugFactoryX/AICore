@@ -142,6 +142,33 @@
   <data name="ClothingSearchResults" xml:space="preserve">
     <value>Fiktív katalógus találatai</value>
   </data>
+  <data name="ClothingSearchSummary" xml:space="preserve">
+    <value>{0} termékcsalád · {1}. oldal</value>
+  </data>
+  <data name="ClothingSearchRating" xml:space="preserve">
+    <value>Értékelés {0:0.0} ({1})</value>
+  </data>
+  <data name="ClothingSearchInStock" xml:space="preserve">
+    <value>Készleten {0} db</value>
+  </data>
+  <data name="ClothingSearchOutOfStock" xml:space="preserve">
+    <value>Nincs készleten</value>
+  </data>
+  <data name="ClothingSearchSale" xml:space="preserve">
+    <value>Akció · eredeti ár {0} {1}</value>
+  </data>
+  <data name="ClothingSearchNextPage" xml:space="preserve">
+    <value>/next · Következő találati oldal</value>
+  </data>
+  <data name="ClothingSearchPageUnavailable" xml:space="preserve">
+    <value>Ebben az előzményben nincs következő találati oldal.</value>
+  </data>
+  <data name="ClothingSearchPageStale" xml:space="preserve">
+    <value>A katalógus megváltozott. Indíts új keresést.</value>
+  </data>
+  <data name="ClothingSearchCriteriaRejected" xml:space="preserve">
+    <value>A feltételek nem alkalmazhatók. Pontosítsd a kért módosítást.</value>
+  </data>
   <data name="ChatBackendError" xml:space="preserve">
     <value>Az API nem tudta befejezni a beszélgetési kérést. A kérés azonosítójával kereshető ki a hiba az API naplójából.</value>
   </data>

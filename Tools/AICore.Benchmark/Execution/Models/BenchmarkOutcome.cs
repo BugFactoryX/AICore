@@ -1,11 +1,12 @@
 namespace AICore.Benchmark.Execution.Models;
 
-internal enum BenchmarkOutcome
+public enum BenchmarkOutcome
 {
     Started,
     Succeeded,
     Failed,
     ProviderTimeout,
     ClientTimeout,
-    Cancelled
+    Cancelled,
+    Uncertain
 }

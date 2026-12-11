@@ -10,7 +10,7 @@ For a fresh instance, enable Elasticsearch security and HTTP TLS. Issue a certif
 
 Use an Elasticsearch API key with cluster `monitor` and index `create_index`, `create_doc`, `read`, `view_index_metadata`, and `monitor` on exactly `iacore-clothing-products-v1`. Store the encoded value as `Elasticsearch.ApiKey` in the external [secrets file](configuration.md#local-data-directory). Set `Elasticsearch.ClusterUuid` and `Elasticsearch.CertificateSha256` in the existing [appsettings.json](../Common/AICore.Configurations/Configurations/appsettings.json) to the verified cluster UUID and server certificate fingerprint, then rebuild. Use the existing volume and certificate when restarting an already provisioned AICore instance.
 
-The [typed seed](../Infrastructure/AICore.Elasticsearch/SeedGenerators/SeedGenerator.cs) runs before the API listens. For verification, use a client that validates the HTTPS certificate and holds the index-scoped key. Read `/`, `/iacore-clothing-products-v1/_mapping`, and `/iacore-clothing-products-v1/_count` to confirm the cluster identity, mapping, and document count. [Seed behavior and diagnostics](configuration.md#elasticsearch-clothing-catalog)
+The [typed seed](../Infrastructure/AICore.Elasticsearch/SeedGenerators/SeedGenerator.cs) runs before the API listens. The default profile seeds the v1 demo. To seed a v2 index, select `Development` or `Benchmark` in `Elasticsearch.CatalogSeedProfile`, or set `Elasticsearch__CatalogSeedProfile` for the API process. Provision the corresponding restricted key first. For verification, read `/`, `/<selected-index>/_mapping`, and `/<selected-index>/_count` with the validated HTTPS client. The v2 mapping includes the generated revision, which startup verifies against the stored documents. [Profiles and credential paths](configuration.md#elasticsearch-clothing-catalog)
 
 ## Publish and run
 
@@ -21,7 +21,7 @@ dotnet publish Presentation/AICore.API -c Release
 dotnet publish Tools/AICore.Console -c Release
 ```
 
-The API build and publish outputs include `Modules/ClothingSearch/Prompts/clothing-search.system-prompt.md`. The module reads that path relative to the application base directory at runtime. Check that the prompt is present when deploying only part of the publish output.
+The API build and publish outputs include `clothing-search.system-prompt.md` and `clothing-search-v2.system-prompt.md` under `Modules/ClothingSearch/Prompts`. The module loads the prompt for the selected search profile relative to the application base directory.
 
 From the repository root in one terminal, enter the API publish directory and start the host.
 
@@ -95,7 +95,7 @@ Select an active module when the menu offers more than one. A saved conversation
 
 | Keys and commands | Action |
 | --- | --- |
-| Enter, Left/Right, Home/End | Send the message or move the draft cursor. Enter backend commands such as `/extract` directly. Use `//` to send a Console command name as prompt text. |
+| Enter, Left/Right, Home/End | Send the message or move the draft cursor. Enter backend commands such as `/extract` and the v2 `/next` directly. Use `//` to send a Console command name as prompt text. |
 | PgUp/PgDn, Shift+PgUp/PgDn, Ctrl+Home/End | Scroll a page or three lines, or jump to the beginning or end of the loaded messages. Press PgUp at the top to load older messages from the API. |
 | F1 or `/help` | Open help. |
 | F2 or `/metrics` | Show token totals, estimated costs, and local limits for the session and selected history. The estimate comes from the local ledger. |

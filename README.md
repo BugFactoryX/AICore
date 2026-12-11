@@ -129,13 +129,13 @@ See the [OAuth session and model guide](docs/ai/llm-providers.md#chatgpt-oauth) 
 
 ## Elasticsearch Integration
 
-Clothing Search uses Elasticsearch for catalog field values and product lookup. It supports exact filters and exclusions for product type, brand, audience, color, and size, with ranking based on optional preferences.
+Clothing Search uses Elasticsearch for catalog lookup. The v2 profiles add full-text queries, typed filters, and ranked pages of matching variants. A saved conversation preserves validated criteria within its current history. Use `/next` to retrieve another page from that history. [Advanced clothing search](docs/ai/modules.md#advanced-clothing-search)
 
-At API startup, the seed service verifies the dedicated AICore cluster and its pinned UUID, creates the concrete `iacore-clothing-products-v1` index if missing, and validates its mapping. A complete count of zero triggers create-only writes of the five demo products. Existing catalog documents are preserved. [Elasticsearch setup](docs/getting-started.md#prepare-the-dedicated-elasticsearch-instance)
+At API startup, the seed service verifies the dedicated AICore cluster and uses the selected seed profile. The default search profile remains `Legacy` for the five demo products and existing fixtures. Use `Development` to search the existing 1,000-family v2 catalog in interactive development, or `Benchmark` to select the separate 100-family catalog. [Elasticsearch setup](docs/getting-started.md#prepare-the-dedicated-elasticsearch-instance) · [Catalog profiles](docs/configuration.md#elasticsearch-clothing-catalog)
 
 ## Benchmark & MCP
 
-The benchmark engine runs versioned fixtures through the public API, using REST for metadata and SignalR for chat. `clothing-smoke` checks product IDs from the versioned `/extract` result. `clothing-extraction` scores the structured response at field level and scores product matches separately. Runs record end-to-end latency, throughput, outcomes, and evaluation coverage. Results are saved as JSON and Markdown.
+The Benchmark CLI and MCP host run versioned fixtures through the public API. The two Legacy profiles measure stateless `/extract` requests against the five-product catalog. `clothing-search-v2` adds 40 one-turn search fixtures and `session-dialogue-v2` adds 12 four-turn conversations against the fixed Benchmark catalog. The v2 reports include deterministic variant and history checks, provider usage, and estimated costs. [Profiles and model-call plan](docs/benchmarking.md#v2-profiles-and-execution-plan)
 
 After the Release build, list CLI profiles and publish the local stdio server for the project's `aicore_benchmark` Codex registration. In a trusted Codex session, call `list_benchmarks` to confirm discovery. [Benchmark guide](docs/benchmarking.md) · [Codex project configuration](.codex/config.toml)
 
@@ -228,4 +228,4 @@ Rebuild after editing source settings so they are copied to the output. API keys
 
 - The API binds to loopback. Session REST endpoints and stateful chat require scope authentication. Stateless chat returns a single response per invocation. [API reference](docs/api-reference.md)
 - ChatGPT OAuth depends on account eligibility, model availability, and provider usage limits. [OpenAI preview limits](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
-- Benchmarks measure the complete API path. Provider-only latency, token counts, and time to first token are unavailable. Partial runs can resume when their recorded runtime and evaluator revisions match. Legacy partial runs remain readable. [Metrics](docs/benchmarking.md#read-and-compare-results) · [Resume behavior](docs/benchmarking.md#storage-and-resume)
+- Benchmarks measure the complete API path. V2 reports include provider-reported token counts from the Benchmark session ledger. Partial runs can resume when their recorded runtime and evaluator revisions match. [Metrics](docs/benchmarking.md#read-and-compare-results) · [Resume behavior](docs/benchmarking.md#storage-and-resume)

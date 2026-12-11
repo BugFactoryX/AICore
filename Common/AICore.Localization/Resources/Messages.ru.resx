@@ -142,6 +142,33 @@
   <data name="ClothingSearchResults" xml:space="preserve">
     <value>Результаты поиска в демонстрационном каталоге</value>
   </data>
+  <data name="ClothingSearchSummary" xml:space="preserve">
+    <value>Товарных групп {0} · страница {1}</value>
+  </data>
+  <data name="ClothingSearchRating" xml:space="preserve">
+    <value>Рейтинг {0:0.0} ({1})</value>
+  </data>
+  <data name="ClothingSearchInStock" xml:space="preserve">
+    <value>В наличии {0} шт.</value>
+  </data>
+  <data name="ClothingSearchOutOfStock" xml:space="preserve">
+    <value>Нет в наличии</value>
+  </data>
+  <data name="ClothingSearchSale" xml:space="preserve">
+    <value>Скидка · исходная цена {0} {1}</value>
+  </data>
+  <data name="ClothingSearchNextPage" xml:space="preserve">
+    <value>/next · Следующая страница результатов</value>
+  </data>
+  <data name="ClothingSearchPageUnavailable" xml:space="preserve">
+    <value>В этой истории нет следующей страницы результатов.</value>
+  </data>
+  <data name="ClothingSearchPageStale" xml:space="preserve">
+    <value>Каталог изменился. Начните новый поиск.</value>
+  </data>
+  <data name="ClothingSearchCriteriaRejected" xml:space="preserve">
+    <value>Условия не удалось применить. Уточните требуемое изменение.</value>
+  </data>
   <data name="ChatBackendError" xml:space="preserve">
     <value>API не завершил запрос чата. Используйте идентификатор запроса, чтобы найти ошибку в журнале API.</value>
   </data>
