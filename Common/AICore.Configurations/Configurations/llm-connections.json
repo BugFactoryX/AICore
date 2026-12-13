@@ -19,6 +19,15 @@
       "ApiKey": "",
       "UseChatGPT": false,
       "TimeoutSeconds": 300
+    },
+    {
+      "Id": "OpenAIChatGPT",
+      "Provider": "OpenAI",
+      "Endpoint": "https://api.openai.com/v1/",
+      "ModelId": "gpt-6.1-terra",
+      "ApiKey": "",
+      "UseChatGPT": true,
+      "TimeoutSeconds": 300
     }
   ]
 }

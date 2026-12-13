@@ -19,4 +19,14 @@
                       ../../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-search.hu.v1.json"
              Link="BenchmarkFixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="PublishMcpTestHost" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_McpHostProject Include="@(ProjectReference)" Condition="'%(ProjectReference.Filename)' == 'AICore.MCP'" />
+    </ItemGroup>
+    <MSBuild Projects="@(_McpHostProject)" Targets="Publish"
+             Properties="Configuration=$(Configuration);NoBuild=true;PublishDir=$(TargetDir)McpTestHost/" />
+    <ItemGroup>
+      <FileWrites Include="$(TargetDir)McpTestHost/**/*" />
+    </ItemGroup>
+  </Target>
 </Project>

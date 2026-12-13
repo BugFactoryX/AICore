@@ -34,8 +34,8 @@ catch (OperationCanceledException)
 {
     return 130;
 }
-catch (Exception exception) when (exception is BenchmarkRunException or IOException
-    or InvalidOperationException or UnauthorizedAccessException)
+catch (Exception exception) when (exception is BenchmarkRunException or InvalidDataException or IOException
+    or InvalidOperationException or OptionsValidationException or UnauthorizedAccessException)
 {
     Console.Error.WriteLine("AICore MCP could not start.");
     return 1;

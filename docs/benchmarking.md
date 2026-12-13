@@ -49,13 +49,15 @@ With the packaged 16,384-token session limit, the local planning ceilings are 1,
 
 ## MCP server
 
-The MCP host exposes nine tools over local stdio. Protocol messages go to stdout and diagnostics go to stderr. The trusted project registers `aicore_benchmark` and launches `.artifacts/AICore.MCP/AICore.MCP.dll`. Publish to that location. [Codex configuration](../.codex/config.toml)
+The MCP host exposes nine tools over local stdio. Protocol messages go to stdout and diagnostics go to stderr. The trusted project registers `aicore_benchmark` and launches `.artifacts/AICore.MCP/AICore.MCP.dll`. Publish to that location. On Windows, close Codex sessions using this artifact before republishing so their MCP processes release the assembly files. [Codex configuration](../.codex/config.toml)
 
 ```sh
 dotnet publish Tools/AICore.MCP -c Release -o .artifacts/AICore.MCP
 ```
 
 Open a new Codex session in the trusted project. Use `list_benchmarks` to verify discovery. The project configuration requests approval before start and resume. The MCP host additionally requires `AICORE_MCP_APPROVED_RUN_ID` and `AICORE_MCP_APPROVED_PROFILE` in its process environment. Set them to the operator-approved UUID and profile before launching that host. The six read-only tools remain available without these values. The Benchmark CLI is a separate operator entry point.
+
+Tool discovery, `list_benchmarks`, and `get_test_case` use the published package. Operations on a run require a provisioned, private [local data root](configuration.md#local-data-directory). If the root is missing or fails the access checks, run operations that reach storage return `StorageFailure`. Set `LocalData__RootPath` before launching Codex if the approved data directory differs from the packaged setting.
 
 | Tool | Purpose and inputs |
 | --- | --- |

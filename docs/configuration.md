@@ -30,6 +30,8 @@ The API uses the address to configure its listener and allowed host. The console
 
 The API, Console, Benchmark CLI, and MCP use `LocalData.RootPath` from the common `appsettings.json`. Set `LocalData__RootPath` in their process environments to override the root. Provision an existing absolute local directory outside Git and reparse points. On Windows, the current user must own the directory and be its sole allowed principal, with private access inherited by new files and directories. On Unix, restrict directories to the owner and secret files to owner read and write.
 
+The Benchmark CLI and MCP check the directory when they first access run storage or Benchmark credentials. Packaged benchmark profiles and fixtures can be read before the directory is provisioned.
+
 | Relative path | Contents |
 | --- | --- |
 | `Secrets/secrets.json` | Per-connection LLM API keys under `LLMConnections`, the legacy `Elasticsearch.ApiKey`, and scoped v2 keys under `Elasticsearch.CatalogSeedKeys` |

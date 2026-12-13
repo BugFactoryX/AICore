@@ -1,6 +1,7 @@
 [mcp_servers.aicore_benchmark]
 command = "dotnet"
 args = [".artifacts/AICore.MCP/AICore.MCP.dll"]
+env_vars = ["LocalData__RootPath", "AICORE_MCP_APPROVED_RUN_ID", "AICORE_MCP_APPROVED_PROFILE"]
 startup_timeout_sec = 20
 required = false
 enabled_tools = [

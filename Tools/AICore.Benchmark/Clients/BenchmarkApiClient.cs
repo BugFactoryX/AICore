@@ -1,6 +1,6 @@
 namespace AICore.Benchmark.Clients;
 
-internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<ApiOptions> settings, LocalDataPaths paths, ILogger<BenchmarkApiClient> logger)
+internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<ApiOptions> settings, Lazy<LocalDataPaths> paths, ILogger<BenchmarkApiClient> logger)
 {
     internal const string HttpClientName = "BenchmarkApi";
     internal const int MaxMetadataBytes = 64 * 1024;
@@ -163,7 +163,7 @@ internal sealed class BenchmarkApiClient(IHttpClientFactory factory, IOptions<Ap
             throw new BenchmarkRunException(BenchmarkError.TargetUnavailable);
         }
 
-        var key = LocalSessionKey.Read(paths, SessionDataScope.Benchmark);
+        var key = LocalSessionKey.Read(paths.Value, SessionDataScope.Benchmark);
         try
         {
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Convert.ToHexString(key));

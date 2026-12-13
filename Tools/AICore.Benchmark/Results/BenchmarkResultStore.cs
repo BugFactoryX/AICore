@@ -1,6 +1,6 @@
 namespace AICore.Benchmark.Results;
 
-internal sealed class BenchmarkResultStore(LocalDataPaths paths)
+internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
 {
     private const int MaxResultBytes = 1024 * 1024;
     private const int WindowsReplaceRetries = 8;
@@ -17,12 +17,11 @@ internal sealed class BenchmarkResultStore(LocalDataPaths paths)
     };
     private static readonly JsonSerializerOptions ReportOptions = new(JsonOptions) { WriteIndented = true };
 
-    private readonly string _root = paths.BenchmarkDirectory;
-
     public FileStream AcquireSlot()
     {
-        CreatePrivateDirectory(_root);
-        return OpenLease(Path.Combine(_root, "active.lock")) ?? throw new BenchmarkRunException(BenchmarkError.Busy);
+        var root = paths.Value.BenchmarkDirectory;
+        CreatePrivateDirectory(root);
+        return OpenLease(Path.Combine(root, "active.lock")) ?? throw new BenchmarkRunException(BenchmarkError.Busy);
     }
 
     public FileStream AcquireRun(Guid runId)
@@ -205,8 +204,9 @@ internal sealed class BenchmarkResultStore(LocalDataPaths paths)
             throw new BenchmarkRunException(BenchmarkError.InvalidRequest);
         }
 
-        var path = Path.Combine(_root, runId.ToString("N"));
-        LocalDataAccess.ValidateDirectory(_root);
+        var root = paths.Value.BenchmarkDirectory;
+        var path = Path.Combine(root, runId.ToString("N"));
+        LocalDataAccess.ValidateDirectory(root);
         LocalDataAccess.ValidateDirectory(path);
         return path;
     }

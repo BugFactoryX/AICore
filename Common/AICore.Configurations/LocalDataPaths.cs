@@ -11,7 +11,16 @@ public sealed class LocalDataPaths
             throw new InvalidDataException("LocalData:RootPath must be an absolute local directory.");
         }
 
-        var root = new DirectoryInfo(Path.GetFullPath(path));
+        DirectoryInfo root;
+        try
+        {
+            root = new DirectoryInfo(Path.GetFullPath(path));
+        }
+        catch (ArgumentException)
+        {
+            throw new InvalidDataException("LocalData:RootPath contains an invalid directory path.");
+        }
+
         if (!root.Exists)
         {
             throw new InvalidDataException("LocalData:RootPath must be provisioned before starting AICore.");

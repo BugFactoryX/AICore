@@ -83,7 +83,7 @@ public sealed class BenchmarkFixtureTests(TestContext context)
         Assert.IsTrue(extraction.Cases.All(item => item.ExpectedExtraction is not null && item.Turns is null));
 
         using var data = new PrivateSessionTestData();
-        var store = new BenchmarkResultStore(data.Paths);
+        var store = new BenchmarkResultStore(new Lazy<LocalDataPaths>(() => data.Paths));
         var id = Guid.NewGuid();
         using var slot = store.AcquireSlot();
         using var lease = store.AcquireRun(id);

@@ -15,7 +15,9 @@ public static class BenchmarkRegistration
         services.AddOptions<LocalDataOptions>()
             .Bind(configuration.GetRequiredSection(LocalDataOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
-        services.AddSingleton(provider => new LocalDataPaths(provider.GetRequiredService<IOptions<LocalDataOptions>>().Value));
+        // Fixture discovery has no local storage dependency. A failed provision check can be retried.
+        services.AddSingleton(provider => new Lazy<LocalDataPaths>(
+            () => new LocalDataPaths(provider.GetRequiredService<IOptions<LocalDataOptions>>().Value), LazyThreadSafetyMode.PublicationOnly));
 
         services.AddHttpClient(BenchmarkApiClient.HttpClientName, (provider, client) =>
             {

@@ -142,6 +142,128 @@ public sealed class StatefulBenchmarkTests(TestContext context)
         Assert.AreEqual(1, failures.Cases[0].Turns?.Single().Number);
     }
 
+    [TestMethod]
+    public async Task RunsCancelsAndResumesOverMcpWithAnIsolatedSyntheticApi()
+    {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        lifetime.CancelAfter(TimeSpan.FromSeconds(45));
+        var token = lifetime.Token;
+        const string profileId = "clothing-search-v2";
+        const string caseId = "basic-shirt";
+        var scenario = await new BenchmarkScenarioLoader().LoadAsync(profileId, token);
+        var fixture = scenario.Cases.Single(item => item.Id == caseId).Turns;
+        Assert.IsNotNull(fixture);
+        var seed = AdvancedClothingSeed.Generate(CatalogSeedProfile.Benchmark, token);
+        using var index = CreateIndex(seed, fixture, 2);
+        var inFlight = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var provider = new SyntheticChat.Provider(async (request, cancellationToken) =>
+        {
+            if (Interlocked.Increment(ref calls) == 2)
+            {
+                inFlight.SetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+
+            return Reply(request, fixture);
+        });
+        await using var api = new ConsoleSessionFixture(SessionDataScope.Benchmark);
+        await StartApiAsync(api, index, provider, token);
+        var package = BenchmarkMcpTests.CopyHostForApi(api.Paths.RootPath, api.Address);
+        var runId = Guid.NewGuid();
+        var competingId = Guid.NewGuid();
+        await using var owner = await BenchmarkMcpTests.OpenMcpAsync(api.Paths.RootPath, token, package, runId, profileId);
+        await using var competitor = await BenchmarkMcpTests.OpenMcpAsync(api.Paths.RootPath, token, package, competingId, profileId);
+        var start = new Dictionary<string, object?> { ["requestId"] = runId, ["profileId"] = profileId, ["caseId"] = caseId };
+        var run = new Dictionary<string, object?> { ["runId"] = runId };
+        BenchmarkMcpTests.RequireToolError(await owner.CallToolAsync("start_benchmark", new Dictionary<string, object?>(start)
+        {
+            ["profileId"] = "clothing-smoke"
+        }, cancellationToken: token), "OperatorApprovalRequired");
+        BenchmarkMcpTests.RequireToolError(await owner.CallToolAsync("start_benchmark", new Dictionary<string, object?>(start)
+        {
+            ["caseId"] = "unknown-case"
+        }, cancellationToken: token), "InvalidRequest");
+
+        var started = BenchmarkMcpTests.Read(await owner.CallToolAsync("start_benchmark", start, cancellationToken: token));
+        Assert.AreEqual(runId, started.GetProperty("runId").GetGuid());
+        Assert.AreEqual("starting", started.GetProperty("state").GetString());
+        await inFlight.Task.WaitAsync(token);
+        var repeated = BenchmarkMcpTests.Read(await owner.CallToolAsync("start_benchmark", start, cancellationToken: token));
+        Assert.AreEqual(runId, repeated.GetProperty("runId").GetGuid());
+        BenchmarkMcpTests.RequireToolError(await owner.CallToolAsync("start_benchmark", new Dictionary<string, object?>(start)
+        {
+            ["parallelism"] = 2
+        }, cancellationToken: token), "RequestConflict");
+        BenchmarkMcpTests.RequireToolError(await competitor.CallToolAsync("start_benchmark", new Dictionary<string, object?>(start)
+        {
+            ["requestId"] = competingId
+        }, cancellationToken: token), "Busy");
+        BenchmarkMcpTests.RequireToolError(await competitor.CallToolAsync("cancel_benchmark", run, cancellationToken: token), "NotLocalRun");
+        BenchmarkMcpTests.RequireToolError(await competitor.CallToolAsync("resume_benchmark", run, cancellationToken: token), "OperatorApprovalRequired");
+        Assert.HasCount(2, provider.Requests);
+
+        var partial = BenchmarkMcpTests.Read(await owner.CallToolAsync("get_benchmark_results", run, cancellationToken: token));
+        Assert.AreEqual("running", partial.GetProperty("status").GetProperty("state").GetString());
+        var cancel = BenchmarkMcpTests.Read(await owner.CallToolAsync("cancel_benchmark", run, cancellationToken: token));
+        Assert.AreEqual(runId, cancel.GetProperty("runId").GetGuid());
+        var slot = Path.Combine(api.Paths.BenchmarkDirectory, "active.lock");
+        var cancelled = await WaitForMcpFinalizationAsync(owner, run, "cancelled", slot, token);
+        Assert.AreEqual(1, cancelled.GetProperty("counts").GetProperty("cancelled").GetInt32());
+
+        index.SequenceNumber = seed.Products.Count;
+        BenchmarkMcpTests.RequireToolError(await owner.CallToolAsync("resume_benchmark", run, cancellationToken: token), "TargetChanged");
+        Assert.HasCount(2, provider.Requests);
+        index.SequenceNumber = seed.Products.Count - 1;
+        var resumed = BenchmarkMcpTests.Read(await owner.CallToolAsync("resume_benchmark", run, cancellationToken: token));
+        Assert.AreEqual(runId, resumed.GetProperty("runId").GetGuid());
+        var completed = await WaitForMcpFinalizationAsync(owner, run, "completed", slot, token);
+        Assert.AreEqual(1, completed.GetProperty("counts").GetProperty("cancelled").GetInt32());
+        Assert.AreEqual(1, completed.GetProperty("counts").GetProperty("correct").GetInt32());
+        Assert.HasCount(3, provider.Requests);
+        BenchmarkMcpTests.RequireToolError(await owner.CallToolAsync("resume_benchmark", run, cancellationToken: token), "RunNotResumable");
+
+        await api.StopAsync();
+        var unavailable = BenchmarkMcpTests.Read(await competitor.CallToolAsync("start_benchmark", new Dictionary<string, object?>(start)
+        {
+            ["requestId"] = competingId
+        }, cancellationToken: token));
+        Assert.AreEqual(competingId, unavailable.GetProperty("runId").GetGuid());
+        var failed = await WaitForMcpFinalizationAsync(competitor, new Dictionary<string, object?> { ["runId"] = competingId },
+            "failed", slot, token);
+        Assert.AreEqual("targetUnavailable", failed.GetProperty("error").GetString());
+        Assert.HasCount(3, provider.Requests);
+    }
+
+    private static async Task<JsonElement> WaitForMcpFinalizationAsync(McpClient client, Dictionary<string, object?> run,
+        string state, string slot, CancellationToken token)
+    {
+        while (true)
+        {
+            var status = BenchmarkMcpTests.Read(await client.CallToolAsync("get_benchmark_status", run, cancellationToken: token));
+            if (status.GetProperty("state").GetString() == state && IsSlotReleased(slot))
+            {
+                return status;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(50), token);
+        }
+    }
+
+    private static bool IsSlotReleased(string path)
+    {
+        try
+        {
+            // The final snapshot becomes visible before the run releases its global lease.
+            using var observer = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return observer.CanRead;
+        }
+        catch (IOException exception) when (LocalDataAccess.IsSharingViolation(exception))
+        {
+            return false;
+        }
+    }
+
     private static Task StartApiAsync(ConsoleSessionFixture host, SyntheticClothingIndex index, SyntheticChat.Provider provider,
         CancellationToken token, int port = 0, int contextWindow = ContextWindow)
     {
