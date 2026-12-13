@@ -52,7 +52,7 @@ Select **Új beszélgetés** (**New conversation**) and enter `Fekete férfi Nik
 The Console shows the active module and model and opens new or saved conversations.
 
 <p align="center">
-  <img src="docs/assets/console/main-menu.png" alt="AICore Console main menu showing the active module, provider, and model" width="800">
+  <img src="docs/assets/console/main-menu.png" alt="AICore Console main menu showing the active module, provider, and model" width="680">
 </p>
 
 <details>
@@ -63,7 +63,7 @@ The Console shows the active module and model and opens new or saved conversatio
   <img src="docs/assets/console/benchmark-results.png" alt="AICore benchmark CLI results from a single demo case" width="800">
 </p>
 
-The captures use the running application, a seeded test catalog, and a deterministic local model fixture.
+The chat capture reopens a saved search. Both examples use the running application, a seeded test catalog, and a deterministic local model fixture.
 
 </details>
 
@@ -115,7 +115,7 @@ dotnet run --project Tools/AICore.Benchmark -- run clothing-smoke --case black-n
 dotnet publish Tools/AICore.MCP -c Release -o .artifacts/AICore.MCP
 ```
 
-The project Codex configuration loads the published MCP server. See the [benchmark guide](docs/benchmarking.md) for catalog selection, run approvals, and saved results.
+The project Codex configuration loads the published MCP server. See the [benchmark guide](docs/benchmarking.md) for catalog selection, run approvals, Unix permissions, and saved results.
 
 ## Documentation
 

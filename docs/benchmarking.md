@@ -94,6 +94,8 @@ Use the returned `runId` to poll status and fetch results. Starting or resuming 
 
 Results live in `Benchmark/<run-id>` under the configured [local data root](configuration.md#local-data-directory). Use the same `LocalData.RootPath` across hosts to read or resume a run. One run at a time can own the result root. The host checks ownership and ACLs on the run directories and files it uses.
 
+On Unix, the result store can return `StorageFailure` if the process umask creates result files or leases with group or other permissions. For a scoped run, set `umask 077` in the shell that launches the Benchmark CLI or MCP host.
+
 The journal records each attempt before dispatch. A cancelled, interrupted, or storage-failed run can resume with missing sequence numbers when its recorded runtime, evaluator, profile, and dataset match. Recorded attempts, including uncertain ones, stay in the journal and are skipped. A legacy partial run without a verified revision remains readable and returns an incompatibility error on resume. A fully recorded run eligible for recovery can regenerate its reports from stored outcomes and scores.
 
 For new publications, the terminal `run.json`, `summary.json`, and `report.md` become visible together in `Benchmark/<run-id>/published/` by a same-volume directory rename. In-progress snapshots and the journal stay in the run directory. Older runs with reports in the run directory remain readable. CLI and MCP results read the committed snapshot and journal.

@@ -4,7 +4,7 @@ Start with the [Quick Start](../README.md#quick-start) and choose a [model conne
 
 ## Start the local demo catalog
 
-From the checkout, run `docker compose up -d`. The Compose service uses the official Elasticsearch 9.5.7 image and binds HTTP to `127.0.0.1:9200`. Docker Compose manages the container and data volume under its project name. Use Docker Engine 28 or newer for loopback port isolation. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+From the checkout, run `docker compose up -d`. The Compose service uses the official Elasticsearch 9.5.7 image and binds HTTP to `127.0.0.1:9200`. Docker Compose manages the container and data volume under its project name. The 1 GiB container limit lets Elasticsearch size the JVM for the small demo catalog. Use Docker Engine 28 or newer for loopback port isolation. [Elasticsearch Docker setup](https://www.elastic.co/docs/deploy-manage/deploy/self-managed/install-elasticsearch-docker-basic) · [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 
 The API selects `iacore-clothing-products-v1` and creates its five synthetic products on first start. The single-node Compose opt-in and the catalog ownership marker authorize the create-only seed. An existing unmarked instance can serve a compatible concrete v1 index read-only. If it has no compatible index, start Compose on its own port.
 

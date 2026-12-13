@@ -286,8 +286,7 @@ public sealed class BenchmarkMcpTests(TestContext context)
         var settings = Path.Combine(destination, "Configurations", "appsettings.json");
         var appSettings = JsonNode.Parse(File.ReadAllText(settings));
         Assert.IsNotNull(appSettings);
-        var api = appSettings[ApiOptions.SectionName];
-        Assert.IsNotNull(api);
+        var api = appSettings[ApiOptions.SectionName] ??= new JsonObject();
         api[nameof(ApiOptions.BaseUrl)] = apiAddress.AbsoluteUri;
         File.WriteAllText(settings, appSettings.ToJsonString());
         return destination;

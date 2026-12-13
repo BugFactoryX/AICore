@@ -23,7 +23,7 @@ public sealed class SessionApiTests(TestContext context)
         }
 
         var database = data.Paths.GetSessionDatabaseFile(SessionDataScope.Benchmark);
-        LocalDataAccess.CreatePrivateDirectory(Path.GetDirectoryName(database)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(database)!);
         await File.WriteAllTextAsync(database, "unrelated existing benchmark data", CancellationToken);
         Assert.ThrowsExactly<InvalidDataException>(() => LocalSessionKey.Initialize(data.Paths, SessionDataScope.Benchmark));
         Assert.IsFalse(File.Exists(data.Paths.GetSessionClientKeyFile(SessionDataScope.Benchmark)));
