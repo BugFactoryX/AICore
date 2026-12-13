@@ -6,6 +6,31 @@ public sealed class SessionApiTests(TestContext context)
     private CancellationToken CancellationToken => context.CancellationToken;
 
     [TestMethod]
+    public async Task FirstStartPublishesOnePrivateKeyAndPreservesExistingDatabaseWithMissingKey()
+    {
+        using var data = new PrivateSessionTestData();
+        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Task.Run(
+            () => LocalSessionKey.Initialize(data.Paths, SessionDataScope.Interactive), CancellationToken)));
+
+        var existing = LocalSessionKey.Read(data.Paths, SessionDataScope.Interactive);
+        LocalSessionKey.Initialize(data.Paths, SessionDataScope.Interactive);
+        CollectionAssert.AreEqual(existing, LocalSessionKey.Read(data.Paths, SessionDataScope.Interactive));
+        Assert.HasCount(1, Directory.GetFiles(data.Paths.SecretsDirectory));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                File.GetUnixFileMode(data.Paths.GetSessionClientKeyFile(SessionDataScope.Interactive)));
+        }
+
+        var database = data.Paths.GetSessionDatabaseFile(SessionDataScope.Benchmark);
+        LocalDataAccess.CreatePrivateDirectory(Path.GetDirectoryName(database)!);
+        await File.WriteAllTextAsync(database, "unrelated existing benchmark data", CancellationToken);
+        Assert.ThrowsExactly<InvalidDataException>(() => LocalSessionKey.Initialize(data.Paths, SessionDataScope.Benchmark));
+        Assert.IsFalse(File.Exists(data.Paths.GetSessionClientKeyFile(SessionDataScope.Benchmark)));
+        Assert.AreEqual("unrelated existing benchmark data", await File.ReadAllTextAsync(database, CancellationToken));
+    }
+
+    [TestMethod]
     public async Task AuthenticatedRestSupportsTheSessionLifecycle()
     {
         using var data = new PrivateSessionTestData();

@@ -6,9 +6,12 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
     public IBenchmarkEvaluator? FindEvaluator(string moduleId) =>
         evaluators.SingleOrDefault(item => string.Equals(item.ModuleId, moduleId, StringComparison.OrdinalIgnoreCase));
 
-    public static void EnsureTargetMatches(ActiveModuleDto expected, ActiveModuleDto actual)
+    public static void EnsureTargetMatches(ActiveModuleDto expected, ActiveModuleDto actual, bool recordedLegacy = false)
     {
-        if (!BenchmarkRunSnapshot.SameTarget(expected, actual) || expected.RuntimeRevision != actual.RuntimeRevision)
+        var sameRevision = recordedLegacy
+            ? BenchmarkRunSnapshot.SameLegacyRevision(expected.RuntimeRevision, actual.RuntimeRevision)
+            : expected.RuntimeRevision == actual.RuntimeRevision;
+        if (!BenchmarkRunSnapshot.SameTarget(expected, actual) || !sameRevision)
         {
             throw new BenchmarkRunException(BenchmarkError.TargetChanged);
         }
@@ -34,6 +37,11 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
 
     public static void EnsureCatalogMatches(BenchmarkCatalogDto? expected, ActiveModuleDto actual)
     {
+        if (expected is null && actual.RuntimeRevision?.CatalogIndexName != ElasticsearchOptions.LegacyClothingIndexName)
+        {
+            throw new BenchmarkRunException(BenchmarkError.TargetChanged);
+        }
+
         if (expected is not null && (actual.RuntimeRevision is not { Catalog: { }, BenchmarkPolicy: { InputLimitTokens: > 0 } } revision
             || revision.CatalogIndexName != expected.IndexName || revision.Catalog.MaximumSequenceNumber != expected.MaximumSequenceNumber
             || !string.Equals(revision.CatalogSeedFingerprint, expected.SeedFingerprint, StringComparison.OrdinalIgnoreCase)))

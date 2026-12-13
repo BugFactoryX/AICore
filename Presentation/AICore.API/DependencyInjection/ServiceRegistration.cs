@@ -2,19 +2,28 @@ namespace AICore.API.DependencyInjection;
 
 internal static class ServiceRegistration
 {
-    public static void Register(WebApplicationBuilder builder, IConfiguration settings, IConfiguration backend)
+    public static void Register(WebApplicationBuilder builder, IConfiguration settings, IConfiguration backend, ApiCommand command)
     {
         var services = builder.Services;
         RegisterListener(builder, settings);
         services.AddOptions<LocalizationOptions>()
             .Bind(settings.GetSection(LocalizationOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
-        RegisterLocalData(services, settings);
+        RegisterLocalData(services, settings, initializeDefault: true);
         services.AddSessions(settings);
+        if (command.Benchmark)
+        {
+            services.PostConfigure<SessionsOptions>(options =>
+            {
+                options.Scope = SessionDataScope.Benchmark;
+                options.Enabled |= command.Catalog == CatalogSeedProfile.Benchmark;
+            });
+        }
+
         SessionAccessRegistration.Register(services);
         var activeModules = ChatConfiguration.Register(services, backend);
         LlmClientRegistration.Register(services, backend);
-        ElasticsearchRegistration.Register(services, settings);
+        ElasticsearchRegistration.Register(services, settings, command.Catalog);
         RegisterChatModules(services, activeModules);
 
         services.AddControllers();
@@ -28,13 +37,13 @@ internal static class ServiceRegistration
         switch (kind)
         {
             case ApiCommandKind.ChatGptModels when settings is not null && backend is not null:
-                RegisterLocalData(services, settings);
+                RegisterLocalData(services, settings, initializeDefault: false);
                 services.AddSingleton(ChatConfiguration.Register(services, backend));
                 LlmClientRegistration.Register(services, backend);
                 break;
             case ApiCommandKind.ChatGptLogin or ApiCommandKind.ChatGptConsent or ApiCommandKind.ChatGptDifferentAccount
                 or ApiCommandKind.ChatGptLogout when settings is not null:
-                RegisterLocalData(services, settings);
+                RegisterLocalData(services, settings, initializeDefault: kind != ApiCommandKind.ChatGptLogout);
                 LlmClientRegistration.RegisterAuthentication(services);
                 break;
             default:
@@ -42,12 +51,12 @@ internal static class ServiceRegistration
         }
     }
 
-    private static void RegisterLocalData(IServiceCollection services, IConfiguration settings)
+    private static void RegisterLocalData(IServiceCollection services, IConfiguration settings, bool initializeDefault)
     {
         services.AddOptions<LocalDataOptions>()
-            .Bind(settings.GetRequiredSection(LocalDataOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+            .Bind(settings.GetSection(LocalDataOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
-        services.AddSingleton(provider => new LocalDataPaths(provider.GetRequiredService<IOptions<LocalDataOptions>>().Value));
+        services.AddSingleton(provider => new LocalDataPaths(provider.GetRequiredService<IOptions<LocalDataOptions>>().Value, initializeDefault));
     }
 
     private static void RegisterChatModules(IServiceCollection services, IReadOnlyList<ActiveModuleOptions> activeModules)
@@ -113,8 +122,9 @@ internal static class ServiceRegistration
     private static ChatRuntimeRevisionDto AddBenchmarkPolicy(IServiceProvider provider, ChatRuntimeRevisionDto runtime, LlmConnectionOptions connection)
     {
         var sessions = provider.GetRequiredService<IOptions<SessionsOptions>>().Value;
-        if (sessions is not { Enabled: true, Scope: SessionDataScope.Benchmark }
-            || provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value.CatalogSearchProfile != CatalogSeedProfile.Benchmark)
+        var catalog = provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value;
+        runtime = runtime with { CatalogIndexName = catalog.Enabled ? SeedGenerator.IndexFor(catalog.CatalogSearchProfile) : null };
+        if (sessions is not { Enabled: true, Scope: SessionDataScope.Benchmark } || catalog.CatalogSearchProfile != CatalogSeedProfile.Benchmark)
         {
             return runtime;
         }
@@ -127,10 +137,15 @@ internal static class ServiceRegistration
             : ClothingSearchModule.ContextPolicyRevision + "/" + Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(sessions.Budget)));
         return runtime with
         {
-            CatalogIndexName = SeedGenerator.BenchmarkIndexName,
             BenchmarkPolicy = new(context, policy.ContextWindowTokens, input, runtime.UseChatGPT ? null : output,
                 policy.Tariff?.Revision, LlmConnectionValidation.IsOllama(connection) ? false : null)
         };
+    }
+
+    public static void RegisterCatalogPreparation(HostApplicationBuilder builder, IConfiguration settings, CatalogSeedProfile catalog)
+    {
+        RegisterLocalData(builder.Services, settings, initializeDefault: true);
+        ElasticsearchRegistration.Register(builder.Services, settings, catalog, prepare: true);
     }
 
     private static void RegisterListener(WebApplicationBuilder builder, IConfiguration settings)
@@ -138,7 +153,7 @@ internal static class ServiceRegistration
         builder.WebHost.PreferHostingUrls(false);
         var services = builder.Services;
         services.AddOptions<ApiOptions>()
-            .Bind(settings.GetRequiredSection(ApiOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+            .Bind(settings.GetSection(ApiOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .Validate(options => options.HasLoopbackHttpAddress(), "Api:BaseUrl must be an absolute loopback HTTP address.")
             .ValidateOnStart();
         services.AddOptions<KestrelServerOptions>().Configure<IOptions<ApiOptions>>((server, options) =>

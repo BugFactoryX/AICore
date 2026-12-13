@@ -9,11 +9,11 @@ public static class BenchmarkRegistration
     internal static void AddBenchmark(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<ApiOptions>()
-            .Bind(configuration.GetRequiredSection(ApiOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+            .Bind(configuration.GetSection(ApiOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .Validate(settings => settings.HasLoopbackHttpAddress(), "Benchmark target must be an absolute loopback HTTP address.")
             .ValidateOnStart();
         services.AddOptions<LocalDataOptions>()
-            .Bind(configuration.GetRequiredSection(LocalDataOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+            .Bind(configuration.GetSection(LocalDataOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .ValidateOnStart();
         // Fixture discovery has no local storage dependency. A failed provision check can be retried.
         services.AddSingleton(provider => new Lazy<LocalDataPaths>(

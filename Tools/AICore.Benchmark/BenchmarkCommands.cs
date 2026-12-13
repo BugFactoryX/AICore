@@ -4,7 +4,7 @@ internal static class BenchmarkCommands
 {
     public static void WriteHelp()
     {
-        Console.WriteLine("AICore.Benchmark list | run <profileId> [--case <caseId>] [--parallelism <1|2>] | status <runId> | results <runId> | resume <runId>");
+        Console.WriteLine("AICore.Benchmark list | catalog <profileId> | run <profileId> [--case <caseId>] [--parallelism <1|2>] | status <runId> | results <runId> | resume <runId>");
     }
 
     public static async Task<int> ExecuteAsync(BenchmarkRunService benchmark, string[] args, CancellationToken cancellationToken)
@@ -17,6 +17,12 @@ internal static class BenchmarkCommands
                     Console.WriteLine($"{profile.Id}  {profile.ModuleId}  {profile.DatasetId}");
                 }
                 return 0;
+            case ["catalog", var catalogProfileId]:
+            {
+                var plan = await benchmark.GetProfilePlanAsync(catalogProfileId, cancellationToken);
+                Console.WriteLine(plan is null ? CatalogSeedProfile.Legacy : CatalogSeedProfile.Benchmark);
+                return 0;
+            }
             case ["run", var profileId, .. var options]:
             {
                 var request = ParseRunRequest(profileId, options);

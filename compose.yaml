@@ -1,0 +1,14 @@
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      node.attr.aicore_legacy_seed: "enabled"
+    ports:
+      - "127.0.0.1:${AICORE_ELASTICSEARCH_PORT:-9200}:9200"
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+
+volumes:
+  elasticsearch-data:

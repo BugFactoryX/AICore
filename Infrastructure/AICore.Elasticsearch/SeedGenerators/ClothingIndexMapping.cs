@@ -5,8 +5,10 @@ internal static class ClothingIndexMapping
     private const string AnalyzedProductType = "text";
     private const int PriceScale = 100;
     private const int RatingScale = 10;
+    internal const string LocalSeedMetadata = "aicore_local_seed";
+    internal const string LocalSeedRevision = "legacy-v1";
 
-    public static TypeMapping Legacy()
+    public static TypeMapping Legacy(bool managedLocal = false)
     {
         var properties = new Properties { { ClothingFields.ProductId, new KeywordProperty() } };
         foreach (var field in ClothingFields.Filterable)
@@ -20,7 +22,13 @@ internal static class ClothingIndexMapping
             properties.Add(field, property);
         }
 
-        return new TypeMapping { Dynamic = DynamicMapping.Strict, Properties = properties };
+        var mapping = new TypeMapping { Dynamic = DynamicMapping.Strict, Properties = properties };
+        if (managedLocal)
+        {
+            mapping.Meta = new Dictionary<string, object>(StringComparer.Ordinal) { [LocalSeedMetadata] = LocalSeedRevision };
+        }
+
+        return mapping;
     }
 
     public static TypeMapping Advanced(AdvancedClothingSeed catalog) => new()

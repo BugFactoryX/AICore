@@ -1,9 +1,9 @@
 namespace AICore.Elasticsearch.SeedGenerators;
 
-public sealed class SeedGenerator(ElasticsearchClient client, string clothingIndex, string clusterName, string clusterUuid,
+public sealed class SeedGenerator(ElasticsearchClient client, string clothingIndex, string? clusterName, string? clusterUuid,
     bool enabled, string leasePath, ILogger<SeedGenerator> logger, CatalogSeedProfile profile) : ISeedGenerator
 {
-    public const string ClothingIndexName = "iacore-clothing-products-v1";
+    public const string ClothingIndexName = ElasticsearchOptions.LegacyClothingIndexName;
     public const string DevelopmentIndexName = "iacore-clothing-products-v2";
     public const string BenchmarkIndexName = ElasticsearchOptions.BenchmarkClothingIndexName;
     private const string IndexAlreadyExists = "resource_already_exists_exception";
@@ -13,6 +13,8 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
     private static readonly TimeSpan LeaseTimeout = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan PollDelay = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LocalStartupTimeout = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan LocalIndexCreationTimeout = TimeSpan.FromSeconds(60);
 
     public SeedGenerator(ElasticsearchClient client, string clothingIndex, string clusterName, string clusterUuid,
         bool enabled, string leasePath, ILogger<SeedGenerator> logger)
@@ -44,18 +46,28 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
 
         try
         {
-            await using var lease = await AcquireLeaseAsync(cancellationToken);
             logger.LogInformation("Checking AICore Elasticsearch instance identity.");
-            await client.VerifyInstanceAsync(clusterName, clusterUuid, cancellationToken);
+            var local = clusterName is null && clusterUuid is null;
+            var instance = local ? await WaitForLocalInstanceAsync(cancellationToken)
+                : await client.VerifyInstanceAsync(clusterName, clusterUuid, cancellationToken);
+            if (local && !await AllowsLocalSeedAsync(cancellationToken))
+            {
+                var existing = await ReadIndexAsync(cancellationToken);
+                ClothingIndexMapping.ValidateLegacy(existing.Properties);
+                logger.LogInformation("Using local Elasticsearch index {IndexName} read-only.", clothingIndex);
+                return;
+            }
+
+            await using var lease = await AcquireLeaseAsync(cancellationToken);
             logger.LogInformation("Verified AICore Elasticsearch cluster {ClusterName}. Seed generation started for {IndexName}.",
-                clusterName, clothingIndex);
+                instance.Name, clothingIndex);
             if (profile == CatalogSeedProfile.Legacy)
             {
-                await SeedLegacyAsync(cancellationToken);
+                await SeedLegacyAsync(instance, local, cancellationToken);
             }
             else
             {
-                await SeedAdvancedAsync(cancellationToken);
+                await SeedAdvancedAsync(instance, cancellationToken);
             }
         }
         catch (UnsupportedProductException)
@@ -70,10 +82,56 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
         }
     }
 
-    private async Task SeedLegacyAsync(CancellationToken cancellationToken)
+    private async Task<(string Name, string Uuid)> WaitForLocalInstanceAsync(CancellationToken cancellationToken)
     {
-        var index = await EnsureIndexAsync(ClothingIndexMapping.Legacy(), cancellationToken);
+        using var readiness = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        readiness.CancelAfter(LocalStartupTimeout);
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    return await client.VerifyInstanceAsync(null, null, readiness.Token);
+                }
+                catch (Exception exception) when (exception is TimeoutException
+                    or HttpRequestException { StatusCode: null or HttpStatusCode.ServiceUnavailable }
+                    or UnexpectedTransportException { InnerException: HttpRequestException })
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), readiness.Token);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("Local Elasticsearch did not become ready.");
+        }
+    }
+
+    private async Task<bool> AllowsLocalSeedAsync(CancellationToken cancellationToken)
+    {
+        if (profile != CatalogSeedProfile.Legacy)
+        {
+            throw new InvalidOperationException("The selected catalog requires protected Elasticsearch.");
+        }
+
+        var result = await client.ReadWireAsync<LocalNodes>(
+            "/_nodes?filter_path=_nodes,nodes.*.attributes.aicore_legacy_seed", cancellationToken);
+        return result.Counts is { Total: 1, Successful: 1, Failed: 0 }
+            && result.Nodes is { Count: 1 }
+            && result.Nodes.Values.Single().Attributes?.AicoreLegacySeed == "enabled";
+    }
+
+    private async Task SeedLegacyAsync((string Name, string Uuid) instance, bool local, CancellationToken cancellationToken)
+    {
+        var index = await EnsureIndexAsync(ClothingIndexMapping.Legacy(local), instance, cancellationToken);
         ClothingIndexMapping.ValidateLegacy(index.Properties);
+        if (local && !HasLocalSeedMarker(index.Mapping))
+        {
+            logger.LogInformation("Using existing local index {IndexName} read-only. Its mapping has no AICore seed marker.", clothingIndex);
+            return;
+        }
+
         var products = BuildSeedProducts();
         var count = await CountAsync(cancellationToken);
         var seeded = await CheckSeedProductsAsync(products, cancellationToken);
@@ -89,13 +147,22 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
             return;
         }
 
-        await client.VerifyInstanceAsync(clusterName, clusterUuid, cancellationToken);
+        if (local)
+        {
+            var revision = await client.ReadIndexRevisionAsync(clothingIndex, cancellationToken);
+            if (string.IsNullOrEmpty(index.Uuid) || revision.IndexUuid != index.Uuid || revision.MaximumSequenceNumber != -1)
+            {
+                throw new InvalidDataException("Local seed requires the same concrete clothing index with no previous writes.");
+            }
+        }
+
+        await VerifyWriteTargetAsync(instance, cancellationToken);
         await CreateProductsAsync(products, product => product.ProductId, cancellationToken);
         var visible = await WaitForVisibleSeedAsync(products.Count, cancellationToken);
         logger.LogInformation("The clothing catalog has {DocumentCount} searchable documents.", visible);
     }
 
-    private async Task SeedAdvancedAsync(CancellationToken cancellationToken)
+    private async Task SeedAdvancedAsync((string Name, string Uuid) instance, CancellationToken cancellationToken)
     {
         var permissions = await client.Security.HasPrivilegesAsync(new HasPrivilegesRequest
         {
@@ -119,7 +186,7 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
 
         var catalog = AdvancedClothingSeed.Generate(profile, cancellationToken);
         var expectedMapping = ClothingIndexMapping.Advanced(catalog);
-        var index = await EnsureIndexAsync(expectedMapping, cancellationToken);
+        var index = await EnsureIndexAsync(expectedMapping, instance, cancellationToken);
         using var expected = JsonDocument.Parse(client.RequestResponseSerializer.SerializeToString(expectedMapping));
         using var actual = JsonDocument.Parse(client.RequestResponseSerializer.SerializeToString(index.Mapping));
         if (string.IsNullOrEmpty(index.Uuid) || !JsonElement.DeepEquals(expected.RootElement, actual.RootElement))
@@ -273,19 +340,42 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
     }
 
     private async Task<(TypeMapping Mapping, Properties Properties, string? Uuid)> EnsureIndexAsync(TypeMapping expectedMapping,
-        CancellationToken cancellationToken)
+        (string Name, string Uuid) instance, CancellationToken cancellationToken)
     {
         var exists = await client.Indices.ExistsAsync(clothingIndex, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (exists.ApiCallDetails?.HttpStatusCode == (int)HttpStatusCode.NotFound)
         {
-            await CreateIndexAsync(expectedMapping, cancellationToken);
+            await VerifyWriteTargetAsync(instance, cancellationToken);
+            var local = clusterName is null && clusterUuid is null;
+            try
+            {
+                await CreateIndexAsync(expectedMapping, local, cancellationToken);
+            }
+            catch (Exception exception) when (local && !cancellationToken.IsCancellationRequested
+                && (exception is TimeoutException
+                    || exception is UnexpectedTransportException && exception.GetBaseException() is OperationCanceledException or TimeoutException))
+            {
+                await VerifyWriteTargetAsync(instance, cancellationToken);
+                var existing = await ReadIndexAsync(cancellationToken);
+                if (!HasLocalSeedMarker(existing.Mapping) || string.IsNullOrEmpty(existing.Uuid))
+                {
+                    throw new InvalidDataException("The unconfirmed index was not identified as the owned local clothing catalog.", exception);
+                }
+
+                return existing;
+            }
         }
         else
         {
             exists.EnsureSuccess(cancellationToken);
         }
 
+        return await ReadIndexAsync(cancellationToken);
+    }
+
+    private async Task<(TypeMapping Mapping, Properties Properties, string? Uuid)> ReadIndexAsync(CancellationToken cancellationToken)
+    {
         var mapping = await client.Indices.GetAsync(new GetIndexRequest(clothingIndex), cancellationToken);
         mapping.EnsureSuccess(cancellationToken);
         if (mapping.Indices.Count != 1 || !mapping.Indices.TryGetValue(clothingIndex, out var index)
@@ -302,14 +392,23 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
         return (indexMapping, indexProperties, settings.Index?.Uuid ?? settings.Uuid);
     }
 
-    private async Task CreateIndexAsync(TypeMapping mapping, CancellationToken cancellationToken)
+    private static bool HasLocalSeedMarker(TypeMapping mapping) => mapping.Meta is { } metadata
+        && metadata.TryGetValue(ClothingIndexMapping.LocalSeedMetadata, out var owner)
+        && owner?.ToString() == ClothingIndexMapping.LocalSeedRevision;
+
+    private async Task CreateIndexAsync(TypeMapping mapping, bool local, CancellationToken cancellationToken)
     {
-        await client.VerifyInstanceAsync(clusterName, clusterUuid, cancellationToken);
-        var created = await client.Indices.CreateAsync(new CreateIndexRequest(clothingIndex)
+        var request = new CreateIndexRequest(clothingIndex)
         {
             Mappings = mapping,
             Settings = new IndexSettings { NumberOfShards = 1, NumberOfReplicas = 0, FinalPipeline = NoPipeline }
-        }, cancellationToken);
+        };
+        if (local)
+        {
+            request.RequestConfiguration = new RequestConfiguration { RequestTimeout = LocalIndexCreationTimeout };
+        }
+
+        var created = await client.Indices.CreateAsync(request, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
 
         if (created.ElasticsearchServerError?.Error?.Type == IndexAlreadyExists)
@@ -320,11 +419,30 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
         created.EnsureSuccess(cancellationToken);
         if (!created.Acknowledged || !created.ShardsAcknowledged)
         {
+            if (local)
+            {
+                throw new TimeoutException("Elasticsearch did not acknowledge the local clothing index and its shard.");
+            }
+
             throw new HttpRequestException("Elasticsearch did not acknowledge the clothing index and its shard.");
         }
 
         logger.LogInformation("Created Elasticsearch index {IndexName}.", clothingIndex);
     }
+
+    private async Task VerifyWriteTargetAsync((string Name, string Uuid) instance, CancellationToken cancellationToken)
+    {
+        await client.VerifyInstanceAsync(instance.Name, instance.Uuid, cancellationToken);
+        if (clusterName is null && clusterUuid is null && !await AllowsLocalSeedAsync(cancellationToken))
+        {
+            throw new InvalidDataException("Local Elasticsearch no longer confirms the single-node seed authorization.");
+        }
+    }
+
+    private sealed record LocalNodes([property: JsonPropertyName("_nodes")] NodeCounts? Counts, Dictionary<string, LocalNode>? Nodes);
+    private sealed record NodeCounts(int? Total, int? Successful, int? Failed);
+    private sealed record LocalNode(NodeAttributes? Attributes);
+    private sealed record NodeAttributes(string? AicoreLegacySeed);
 
     private async Task CreateProductsAsync<TProduct>(IReadOnlyList<TProduct> products, Func<TProduct, string> productId,
         CancellationToken cancellationToken)

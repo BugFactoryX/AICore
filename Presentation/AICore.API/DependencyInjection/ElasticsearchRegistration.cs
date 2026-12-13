@@ -11,20 +11,47 @@ internal static class ElasticsearchRegistration
     private const string AICoreClusterPrefix = "aicore-";
     private const string ApprovedCatalogCluster = "aicore-cluster";
 
-    public static void Register(IServiceCollection services, IConfiguration configuration)
+    public static void Register(IServiceCollection services, IConfiguration configuration,
+        CatalogSeedProfile? catalog = null, bool prepare = false)
     {
+        var section = configuration.GetSection(ElasticsearchOptions.SectionName);
         services.AddOptions<ElasticsearchOptions>()
-            .Bind(configuration.GetRequiredSection(ElasticsearchOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
-            .Validate(settings => settings.Endpoint is { IsAbsoluteUri: true } endpoint && endpoint is
-                { IsLoopback: true, Scheme: "https", Port: > 0 and not SharedElasticsearchPort,
-                    AbsolutePath: "/", UserInfo: "", Query: "", Fragment: "" },
-                "Elasticsearch:Endpoint must be a dedicated loopback HTTPS address outside port 9200, without credentials or a path.")
-            .Validate(settings => !settings.Enabled || (settings.AuthenticationType == ApiKeySetting
-                && settings.CertificateSha256 is { Length: Sha256HexLength } pin && pin.All(char.IsAsciiHexDigit)),
-                "Elasticsearch requires an index-scoped API key and a SHA-256 TLS certificate fingerprint.")
+            .Bind(section, options => options.ErrorOnUnknownConfiguration = true)
+            .PostConfigure(settings =>
+            {
+                if (catalog is { } selected)
+                {
+                    var search = prepare ? CatalogSeedProfile.Legacy : selected;
+                    var seed = prepare ? selected : CatalogSeedProfile.Disabled;
+                    if ((section[nameof(ElasticsearchOptions.CatalogSearchProfile)] is not null && settings.CatalogSearchProfile != search)
+                        || (section[nameof(ElasticsearchOptions.CatalogSeedProfile)] is not null && settings.CatalogSeedProfile != seed))
+                    {
+                        throw new OptionsValidationException(Options.DefaultName, typeof(ElasticsearchOptions),
+                            ["The selected catalog conflicts with the legacy Elasticsearch profile settings."]);
+                    }
+
+                    settings.CatalogSearchProfile = search;
+                    settings.CatalogSeedProfile = seed;
+                }
+            })
+            .Validate(settings => catalog is null || settings.Enabled, "The selected catalog requires Elasticsearch to be enabled.")
+            .Validate(settings => settings.Endpoint is
+                { IsAbsoluteUri: true, IsLoopback: true, Scheme: "http" or "https", Port: > 0,
+                    AbsolutePath: "/", UserInfo: "", Query: "", Fragment: "" } endpoint
+                && (endpoint.IdnHost == "localhost" || endpoint.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6),
+                "Elasticsearch:Endpoint must be a loopback HTTP(S) address without credentials or a path.")
+            .Validate(settings => !settings.Enabled || IsLocalDevelopment(settings)
+                || (settings.Endpoint is { Scheme: "https", Port: not SharedElasticsearchPort }
+                    && settings.AuthenticationType is "" or ApiKeySetting
+                    && settings.CertificateSha256 is { Length: Sha256HexLength } pin && pin.All(char.IsAsciiHexDigit)),
+                "Protected Elasticsearch requires dedicated loopback HTTPS, an index-scoped API key and a SHA-256 fingerprint.")
+            .Validate(settings => !settings.Enabled || !IsLocalDevelopment(settings)
+                || (settings is { ClusterName: "", ClusterUuid: "", CertificateSha256: "", AuthenticationType: "",
+                    CatalogSearchProfile: CatalogSeedProfile.Legacy, CatalogSeedProfile: CatalogSeedProfile.Legacy or CatalogSeedProfile.Disabled }),
+                "Loopback HTTP supports only the local Legacy catalog without protected connection settings.")
             .Validate(settings => settings.RequestTimeoutSeconds is > 0 and <= int.MaxValue / 1000,
                 "Elasticsearch:RequestTimeoutSeconds must be positive and within the HTTP client limit.")
-            .Validate(settings => settings.Indices?.ClothingProducts == SeedGenerator.ClothingIndexName,
+            .Validate(settings => settings.Indices is null || settings.Indices.ClothingProducts == SeedGenerator.ClothingIndexName,
                 $"Elasticsearch:Indices:ClothingProducts must be {SeedGenerator.ClothingIndexName}.")
             .Validate(settings => Enum.IsDefined(settings.CatalogSeedProfile), "Elasticsearch:CatalogSeedProfile is invalid.")
             .Validate(settings => settings.CatalogSearchProfile is CatalogSeedProfile.Legacy or CatalogSeedProfile.Development or CatalogSeedProfile.Benchmark,
@@ -37,7 +64,7 @@ internal static class ElasticsearchRegistration
                 || (settings.ClusterName == ApprovedCatalogCluster && settings.Endpoint is { Port: ApprovedCatalogPort } endpoint
                     && endpoint.Host == IPAddress.Loopback.ToString()),
                 "The advanced catalog profiles require the approved AICore cluster at https://127.0.0.1:9201.")
-            .Validate(settings => !settings.Enabled || (settings.ClusterName is { } name && name.Length > AICoreClusterPrefix.Length
+            .Validate(settings => !settings.Enabled || IsLocalDevelopment(settings) || (settings.ClusterName is { } name && name.Length > AICoreClusterPrefix.Length
                 && name.StartsWith(AICoreClusterPrefix, StringComparison.Ordinal)
                 && settings.ClusterUuid is { Length: ClusterUuidLength } uuid
                 && uuid.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_')),
@@ -48,12 +75,17 @@ internal static class ElasticsearchRegistration
         {
             var settings = provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value;
             var endpoint = settings.Endpoint ?? throw new InvalidOperationException("The Elasticsearch endpoint is missing.");
+            if (IsLocalDevelopment(settings) && endpoint.IdnHost == "localhost")
+            {
+                endpoint = new UriBuilder(endpoint) { Host = IPAddress.Loopback.ToString() }.Uri;
+            }
+
             var invoker = provider.GetRequiredService<HttpRequestInvoker>();
             var clientSettings = new ElasticsearchClientSettings(new SingleNodePool(endpoint), invoker)
                 .DisableAutomaticProxyDetection(true)
                 .MaximumRetries(0)
                 .RequestTimeout(TimeSpan.FromSeconds(settings.RequestTimeoutSeconds));
-            if (settings.Enabled)
+            if (settings.Enabled && !IsLocalDevelopment(settings))
             {
                 var credentialProfile = settings.CatalogSearchProfile == CatalogSeedProfile.Legacy
                     ? settings.CatalogSeedProfile : settings.CatalogSearchProfile;
@@ -70,21 +102,25 @@ internal static class ElasticsearchRegistration
             var settings = provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value;
             var searchIndex = SeedGenerator.IndexFor(settings.CatalogSearchProfile)
                 ?? throw new InvalidOperationException("The selected clothing search profile has no concrete index.");
+            var local = IsLocalDevelopment(settings);
             return new ClothingProductSearch(provider.GetRequiredService<ElasticsearchClient>(),
-                searchIndex, settings.ClusterName, settings.ClusterUuid, settings.Enabled,
+                searchIndex, local ? null : settings.ClusterName, local ? null : settings.ClusterUuid, settings.Enabled,
                 provider.GetRequiredService<ILogger<ClothingProductSearch>>(), settings.CatalogSearchProfile != CatalogSeedProfile.Legacy);
         });
         services.AddSingleton<ISeedGenerator>(provider =>
         {
             var settings = provider.GetRequiredService<IOptions<ElasticsearchOptions>>().Value;
             var paths = provider.GetRequiredService<LocalDataPaths>();
-            var seedIndex = SeedGenerator.IndexFor(settings.CatalogSeedProfile) ?? settings.Indices.ClothingProducts;
+            var seedIndex = SeedGenerator.IndexFor(settings.CatalogSeedProfile) ?? SeedGenerator.ClothingIndexName;
+            var local = IsLocalDevelopment(settings);
             return new SeedGenerator(provider.GetRequiredService<ElasticsearchClient>(), seedIndex,
-                settings.ClusterName, settings.ClusterUuid, settings.Enabled, Path.Combine(paths.RootPath, "elasticsearch-seed.lock"),
+                local ? null : settings.ClusterName, local ? null : settings.ClusterUuid, settings.Enabled, Path.Combine(paths.RootPath, "elasticsearch-seed.lock"),
                 provider.GetRequiredService<ILogger<SeedGenerator>>(), settings.CatalogSeedProfile);
         });
         services.AddHostedService<SeedDataHostedService>();
     }
+
+    private static bool IsLocalDevelopment(ElasticsearchOptions settings) => settings.Endpoint?.Scheme == Uri.UriSchemeHttp;
 
     private static string ReadApiKey(LocalDataPaths paths, CatalogSeedProfile profile)
     {

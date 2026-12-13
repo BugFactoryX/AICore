@@ -4,7 +4,7 @@ public sealed class ApiOptions
 {
     public const string SectionName = "Api";
 
-    public required Uri BaseUrl { get; init; }
+    public Uri BaseUrl { get; init; } = new("http://127.0.0.1:5000");
 
     public bool HasLoopbackHttpAddress()
     {

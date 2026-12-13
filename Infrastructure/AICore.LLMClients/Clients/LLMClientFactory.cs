@@ -14,7 +14,7 @@ public sealed class LLMClientFactory(IHttpClientFactory httpClients, IOptionsMon
     public void ConfigureHttpClient(HttpClient client, string connectionId)
     {
         var connection = GetConnection(connectionId);
-        var endpoint = connection.Endpoint;
+        var endpoint = connection.Endpoint ?? throw new InvalidOperationException("The selected LLM connection has no endpoint.");
         client.BaseAddress = endpoint.AbsoluteUri.EndsWith('/') ? endpoint : new Uri($"{endpoint.AbsoluteUri}/");
         if (LlmConnectionValidation.IsOpenAi(connection))
         {

@@ -207,7 +207,7 @@ public sealed class BenchmarkRunService : IHostedService
                         var current = await _client.GetActiveTargetAsync(scenario.Profile.ModuleId,
                             scenario.Profile.ConnectionTimeoutSeconds, cancellationToken);
                         BenchmarkRunner.EnsureCatalogMatches(plan?.Catalog, current);
-                        BenchmarkRunner.EnsureTargetMatches(recorded, current);
+                        BenchmarkRunner.EnsureTargetMatches(recorded, current, recordedLegacy: plan is null);
                     }
                 }
 
@@ -332,7 +332,7 @@ public sealed class BenchmarkRunService : IHostedService
 
                 if (run.Target is { RuntimeRevision: not null } previous)
                 {
-                    BenchmarkRunner.EnsureTargetMatches(previous, target);
+                    BenchmarkRunner.EnsureTargetMatches(previous, target, recordedLegacy: run.Plan is null);
                 }
 
                 run = run with { Target = target, State = BenchmarkRunState.Running };

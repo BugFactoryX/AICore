@@ -23,7 +23,7 @@ internal static class LlmClientRegistration
                 {
                     AllowAutoRedirect = false,
                     UseCookies = false,
-                    UseProxy = !provider.GetRequiredService<LLMClientFactory>().GetConnection(id).Endpoint.IsLoopback,
+                    UseProxy = provider.GetRequiredService<LLMClientFactory>().GetConnection(id).Endpoint?.IsLoopback != true,
                     PooledConnectionLifetime = PooledConnectionLifetime
                 })
                 .SetHandlerLifetime(Timeout.InfiniteTimeSpan)

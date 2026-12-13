@@ -4,6 +4,31 @@ namespace AICore.Tests.Benchmark;
 public sealed class BenchmarkFixtureTests(TestContext context)
 {
     [TestMethod]
+    public void HistoricalLegacyRevisionMatchesOnlyTheSameConcreteCatalog()
+    {
+        var catalog = new ClothingCatalogRevisionDto("recorded-index", 4);
+        var recorded = new ChatRuntimeRevisionDto(ClothingSearchModule.ModuleId, "OpenAI", "Synthetic", "example", false, null, null, 30)
+        {
+            Catalog = catalog,
+            PromptSha256 = new string('A', 64)
+        };
+        var current = recorded with { CatalogIndexName = SeedGenerator.ClothingIndexName };
+
+        Assert.IsTrue(BenchmarkRunSnapshot.SameLegacyRevision(recorded, current));
+        Assert.IsTrue(BenchmarkRunSnapshot.SameLegacyRevision(current, recorded));
+        Assert.IsFalse(BenchmarkRunSnapshot.SameLegacyRevision(recorded, current with { Catalog = catalog with { IndexUuid = "another-index" } }));
+        Assert.IsFalse(BenchmarkRunSnapshot.SameLegacyRevision(recorded, current with { Catalog = catalog with { MaximumSequenceNumber = 5 } }));
+        Assert.IsFalse(BenchmarkRunSnapshot.SameLegacyRevision(recorded, current with { CatalogIndexName = SeedGenerator.DevelopmentIndexName }));
+        Assert.IsFalse(BenchmarkRunSnapshot.SameLegacyRevision(recorded, current with { PromptSha256 = new string('B', 64) }));
+
+        var active = new ActiveModuleDto(ClothingSearchModule.ModuleId, "Synthetic", "example") { RuntimeRevision = current };
+        AICore.Benchmark.Execution.BenchmarkRunner.EnsureCatalogMatches(null, active);
+        var exception = Assert.ThrowsExactly<BenchmarkRunException>(() =>
+            AICore.Benchmark.Execution.BenchmarkRunner.EnsureCatalogMatches(null, active with { RuntimeRevision = recorded }));
+        Assert.AreEqual(BenchmarkError.TargetChanged, exception.Error);
+    }
+
+    [TestMethod]
     [DataRow("clothing-search-v2", 40, 40, 0)]
     [DataRow("session-dialogue-v2", 12, 48, 3)]
     public async Task ValidatesEveryExpectedFamilyAndSkuAgainstThePinnedCatalog(string profile, int cases, int turns, int pages)

@@ -29,6 +29,14 @@ public static class AppSettings
                 if ((section.Name is ElasticsearchOptions.SectionName or LocalDataOptions.SectionName or SessionsOptions.SectionName)
                     && section.Value.ValueKind == JsonValueKind.Object)
                 {
+                    if (section.Name == LocalDataOptions.SectionName
+                        && section.Value.EnumerateObject().Any(property =>
+                            string.Equals(property.Name, nameof(LocalDataOptions.RootPath), StringComparison.OrdinalIgnoreCase)
+                            && property.Value.ValueKind != JsonValueKind.String))
+                    {
+                        throw new JsonException();
+                    }
+
                     continue;
                 }
 
@@ -48,20 +56,20 @@ public static class AppSettings
 
             file.Position = 0;
             var configuration = new ConfigurationBuilder().AddJsonStream(file);
-            var dataRoot = Environment.GetEnvironmentVariable($"{LocalDataOptions.SectionName}__{nameof(LocalDataOptions.RootPath)}");
-            if (!string.IsNullOrEmpty(dataRoot))
+            (string Section, string Name)[] processOptions =
+            [
+                (ApiOptions.SectionName, nameof(ApiOptions.BaseUrl)),
+                (LocalDataOptions.SectionName, nameof(LocalDataOptions.RootPath)),
+                (ElasticsearchOptions.SectionName, nameof(ElasticsearchOptions.Endpoint)),
+                (ElasticsearchOptions.SectionName, nameof(ElasticsearchOptions.CatalogSeedProfile)),
+                (ElasticsearchOptions.SectionName, nameof(ElasticsearchOptions.CatalogSearchProfile))
+            ];
+            foreach (var (section, name) in processOptions)
             {
-                var path = ConfigurationPath.Combine(LocalDataOptions.SectionName, nameof(LocalDataOptions.RootPath));
-                configuration.AddInMemoryCollection([new KeyValuePair<string, string?>(path, dataRoot)]);
-            }
-
-            foreach (var option in new[] { nameof(ElasticsearchOptions.CatalogSeedProfile), nameof(ElasticsearchOptions.CatalogSearchProfile) })
-            {
-                var profile = Environment.GetEnvironmentVariable($"{ElasticsearchOptions.SectionName}__{option}");
-                if (!string.IsNullOrEmpty(profile))
+                var value = Environment.GetEnvironmentVariable($"{section}__{name}");
+                if (value is not null)
                 {
-                    var path = ConfigurationPath.Combine(ElasticsearchOptions.SectionName, option);
-                    configuration.AddInMemoryCollection([new KeyValuePair<string, string?>(path, profile)]);
+                    configuration.AddInMemoryCollection([new KeyValuePair<string, string?>(ConfigurationPath.Combine(section, name), value)]);
                 }
             }
 
@@ -74,7 +82,7 @@ public static class AppSettings
     }
 
     private static bool HasApiConfiguration(JsonElement root) =>
-        root.TryGetProperty(ApiOptions.SectionName, out var api) && api.ValueKind == JsonValueKind.Object
+        !root.TryGetProperty(ApiOptions.SectionName, out var api) || api.ValueKind == JsonValueKind.Object
         && api.GetPropertyCount() == 1
         && api.TryGetProperty(nameof(ApiOptions.BaseUrl), out var url) && url.ValueKind == JsonValueKind.String
         && Uri.TryCreate(url.GetString(), UriKind.RelativeOrAbsolute, out _);

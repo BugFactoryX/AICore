@@ -10,15 +10,18 @@ internal static class ElasticsearchResponses
         AllowDuplicateProperties = false
     };
 
-    public static async Task VerifyInstanceAsync(this ElasticsearchClient client, string clusterName, string clusterUuid,
+    public static async Task<(string Name, string Uuid)> VerifyInstanceAsync(this ElasticsearchClient client, string? clusterName, string? clusterUuid,
         CancellationToken cancellationToken)
     {
         var info = await client.InfoAsync(cancellationToken);
         info.EnsureSuccess(cancellationToken);
-        if (info.ClusterName != clusterName || info.ClusterUuid != clusterUuid)
+        if (string.IsNullOrWhiteSpace(info.ClusterName) || string.IsNullOrWhiteSpace(info.ClusterUuid) || info.ClusterUuid == "_na_"
+            || (clusterName is not null && info.ClusterName != clusterName) || (clusterUuid is not null && info.ClusterUuid != clusterUuid))
         {
             throw new HttpRequestException("The Elasticsearch instance does not match the configured AICore cluster identity.");
         }
+
+        return (info.ClusterName, info.ClusterUuid);
     }
 
     public static async Task<TResponse> ReadWireAsync<TResponse>(this ElasticsearchClient client, string path,

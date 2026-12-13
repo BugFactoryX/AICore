@@ -21,14 +21,16 @@ For a source checkout, edit the owning JSON and rebuild to copy it to the output
 
 | Setting | Accepted values and defaults |
 | --- | --- |
-| `Api.BaseUrl` | Required absolute HTTP loopback URL with a positive port and no credentials, query, fragment, or path beyond `/`. Ships as `http://127.0.0.1:5000`. |
+| `Api.BaseUrl` | Defaults to `http://127.0.0.1:5000`. A supplied URL must use HTTP loopback with a positive port and contain no credentials, query, fragment, or path beyond `/`. Set `Api__BaseUrl` in the relevant processes to run another local API. |
 | `Localization.DefaultCulture` | A valid .NET culture. Resources are available for `en`, `hu`, and `ru`. The supplied value is `hu`, and the options default is `en` when the setting is omitted. |
 
 The API uses the address to configure its listener and allowed host. The console, Benchmark CLI, and MCP host use the value as the API target. The API and console load [RESX resources](../Common/AICore.Localization/Resources/) for their localized messages.
 
 ## Local data directory
 
-The API, Console, Benchmark CLI, and MCP use `LocalData.RootPath` from the common `appsettings.json`. Set `LocalData__RootPath` in their process environments to override the root. Provision an existing absolute local directory outside Git and reparse points. On Windows, the current user must own the directory and be its sole allowed principal, with private access inherited by new files and directories. On Unix, restrict directories to the owner and secret files to owner read and write.
+The API, Console, Benchmark CLI, and MCP default to `AICore.Data` inside the current user's local application data directory. This is `%LOCALAPPDATA%/AICore.Data` on Windows and typically `~/.local/share/AICore.Data` on Linux. API startup and ChatGPT sign-in initialize a missing default directory with owner-only access.
+
+For an existing installation, set `LocalData.RootPath` or its process override `LocalData__RootPath` in each host that uses the alternate data. The explicit directory must already exist, be absolute and local, and live outside Git and symlinks or reparse points. Windows requires the current user as owner and sole allowed principal, with access inherited by new items. On Unix, directories are owner-only and secret files are owner read and write.
 
 The Benchmark CLI and MCP check the directory when they first access run storage or Benchmark credentials. Packaged benchmark profiles and fixtures can be read before the directory is provisioned.
 
@@ -47,11 +49,11 @@ For an existing installation, stop the old API and benchmark processes before mo
 
 ## Session storage and access
 
-The API composition root passes the settings from the existing packaged `appsettings.json` to `AddSessions`. The module binds and validates the `Sessions` section at startup. Set the scope and provision its key before enabling the feature. Run a separate API instance on another loopback port to exercise the Benchmark scope.
+The API passes the packaged `Sessions` section to `AddSessions`. Enable sessions explicitly in the API's settings. Run a separate API instance on another loopback port for the Benchmark scope.
 
 | Setting | Accepted values and defaults |
 | --- | --- |
-| `Sessions.Enabled` | Boolean, default `false`. Enabling it requires a readable private key for the selected scope. |
+| `Sessions.Enabled` | Boolean, default `false`. First start creates the key when the scope has no previous data. A scope with an existing database requires its original key. |
 | `Sessions.Scope` | `Interactive` (default) or `Benchmark`. Each scope uses a separate database and key under `LocalData.RootPath`. |
 | `Sessions.StorageTimeoutSeconds` | SQLite lock timeout from 1 to 30 seconds, default 5. |
 | `Sessions.ContextLimitTokens` | Local maximum input plus output allowance. The default is 16,384. The effective allowance also respects the model's context window. |
@@ -62,7 +64,7 @@ The API composition root passes the settings from the existing packaged `appsett
 | `Sessions.Budget.BranchCostLimitMicros` | Optional positive cost limit within one history, using `Currency`. |
 | `Sessions.Budget.Currency` | Three uppercase letters for the money limit currency. Required when a money limit is set. |
 
-Generate a distinct random 32-byte key for each enabled scope. Store its 64 hexadecimal characters, optionally followed by LF or CRLF, in the corresponding `.key` file listed above. Apply the same owner-only access as for other private local data. Use the `Authorization` header for REST and the SignalR connection. Keep key files and all session data outside the repository. Changes to the keys, scope, and budget take effect when the API restarts.
+First start publishes a distinct random 32-byte key atomically for each enabled, empty scope. Existing keys retain the same 64-hexadecimal-character format and owner-only access. REST and SignalR use that key in the `Authorization` header. Keep the keys and data outside the repository. Changes to the keys, scope, and budget take effect when the API restarts.
 
 For Console chat, enable `Sessions.Enabled` on the API and select the `Interactive` scope. Point both processes to the same loopback address and data root under the same OS user. The Console loads `Secrets/session-client.key` for its session requests. Restart both processes after rotating that key. [Console controls](getting-started.md#use-the-console-chat)
 
@@ -76,27 +78,19 @@ On startup the API upgrades version-one session databases in a transaction. The 
 
 ## Elasticsearch clothing catalog
 
-The API binds and validates the `Elasticsearch` section. The supplied configuration selects `https://127.0.0.1:9201`, API key authentication, a five-second request timeout, and `iacore-clothing-products-v1` for `Indices.ClothingProducts`. `Enabled=false` disables both seed and search. `CatalogSeedProfile` selects a single startup seed. Set `Elasticsearch__CatalogSeedProfile` in the API process environment to override the packaged profile for that run.
+The shipped `Elasticsearch` section contains `Enabled: true` and `Endpoint: "http://localhost:9200"`. HTTP is limited to loopback and the synthetic Legacy catalog, with anonymous transport. `Elasticsearch__Endpoint` overrides the packaged URL. `Enabled: false` disables catalog operations. The default request timeout is five seconds.
 
-| `CatalogSeedProfile` | Index and contents | Credential in `Secrets/secrets.json` |
+| Catalog | Index and contents | Credential for HTTPS in `Secrets/secrets.json` |
 | --- | --- | --- |
 | `Legacy` (default) | `iacore-clothing-products-v1`, five demo products | `Elasticsearch.ApiKey` |
 | `Development` | `iacore-clothing-products-v2`, 1,000 generated families | `Elasticsearch.CatalogSeedKeys.Development` |
 | `Benchmark` | `iacore-clothing-benchmark-v2`, 100 fixed families | `Elasticsearch.CatalogSeedKeys.Benchmark` |
-| `Disabled` | Skip startup seed. | Key selected by the search profile |
 
-`CatalogSearchProfile` selects the exact search index separately. It accepts `Legacy` (default), `Development`, or `Benchmark` and uses the corresponding concrete name in the table. The existing twelve benchmark fixtures use `Legacy`. An advanced search profile requires either a `Disabled` seed or a seed of the same profile. A `Legacy` search profile can still run with an advanced seed profile. The API selects the v2 profile's key whenever a v2 search or seed is configured. The v2 profiles require the approved AICore instance at `https://127.0.0.1:9201`. The selected key has cluster `monitor`, index `read` and `monitor` on v1, and `create_index`, `create_doc`, `read`, `view_index_metadata`, and `monitor` on its exact v2 index. [Elasticsearch privileges](https://www.elastic.co/docs/reference/elasticsearch/security-privileges)
+Normal startup selects Legacy. For protected interactive V2 search, prepare with `--prepare-catalog Development`, then start with `--catalog Development`. Preparing creates or validates the exact catalog and exits before serving. Benchmark profiles resolve the matching read-only API target with the [`catalog` command](benchmarking.md#profile-and-dataset). Previously deployed `CatalogSeedProfile` and `CatalogSearchProfile` fields and their process overrides continue to load during migration. Use the single catalog command on newly configured hosts.
 
-For read-only interactive development against the provisioned v2 index, start the API with these process settings. Use `Benchmark` in the search setting to read the separate v2 benchmark catalog.
+HTTPS requires `ClusterName`, `ClusterUuid`, `CertificateSha256`, and an API key from the private secrets file. The client checks the leaf fingerprint, certificate name and validity, and cluster identity, with proxies and redirects disabled. V2 uses the approved protected instance and its scoped key. A Legacy key has cluster `monitor` and only the catalog's `create_index`, `create_doc`, `read`, `view_index_metadata`, and `monitor` permissions. A v2 preparation key also has `read` and `monitor` on the Legacy index and the listed write permissions only on its exact v2 index. [Dedicated setup](getting-started.md#prepare-the-dedicated-elasticsearch-instance) · [Elasticsearch privileges](https://www.elastic.co/docs/reference/elasticsearch/security-privileges)
 
-```powershell
-$env:Elasticsearch__CatalogSeedProfile = 'Disabled'
-$env:Elasticsearch__CatalogSearchProfile = 'Development'
-```
-
-`CertificateSha256` pins the TLS leaf for the shared read/write transport. The client also verifies the certificate name and validity and disables redirects and proxies. `ClusterName` and `ClusterUuid` identify the [dedicated AICore instance](getting-started.md#prepare-the-dedicated-elasticsearch-instance). Search and facets check cluster and concrete index identity, and reject a catalog revision change during the read.
-
-Before listening, startup takes the `elasticsearch-seed.lock` file lease under `LocalData.RootPath`. AICore processes sharing that root serialize seed attempts. The seed writes using deterministic IDs and create-only operations after validating the strict mapping and a complete zero count. For v2 it checks the exact index UUID and requires an unused primary sequence, which also guards against still-unrefreshed writes. It disables the default ingest pipeline, rejects a final pipeline, and waits for the created documents to become searchable. A partial or unexpected v2 catalog stops startup for review and preserves the documents. Keep administrative changes outside the seed window.
+Automatic HTTP seed requires the explicit AICore Compose node marker on a single node. A missing catalog is created with the owned mapping. A pre-existing unmarked index is read-only if its strict Legacy mapping is compatible. Before inserting products, startup checks the concrete index UUID, zero count, and unused primary sequence; it verifies the cluster and seed opt-in again before writing. Seed operations use deterministic IDs and create-only writes under a private shared lease. The seed avoids ingest pipelines, verifies searchable documents, and preserves unexpected or partial data for review.
 
 V2 maps `productName` and `description` as analyzed text. IDs and categorical fields are keywords. `rating`, `price`, and `originalPrice` use scaled decimals. `reviewCount` and `stockQuantity` use integers, and `availability` and `isOnSale` use booleans. Each variant is a strict nested object so its SKU, color, size, price, and stock remain associated. The mapping `_meta` records the profile, generator seed, generator version, and SHA-256 catalog revision. Startup verifies the stored families and variants against that revision while checking the concrete index sequence for changes. [Mapping implementation](../Infrastructure/AICore.Elasticsearch/SeedGenerators/ClothingIndexMapping.cs) · [Elasticsearch nested fields](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/nested)
 
@@ -112,15 +106,15 @@ Each `LLMConnections` entry describes one model connection. Application owns the
 | --- | --- |
 | `Id` | Required non-empty connection ID, unique without regard to case. |
 | `Provider` | Required. Use `Ollama` or `OpenAI`. |
-| `Endpoint` | Required absolute HTTP or HTTPS URL with no credentials, query, or fragment. |
+| `Endpoint` | Optional absolute HTTP or HTTPS URL with no credentials, query, or fragment. Defaults to `http://localhost:11434` for Ollama or `https://api.openai.com/v1/` for OpenAI. |
 | `ModelId` | Required, non-empty ID of the model used by this connection. |
 | `ApiKey` | Keep this field empty in `llm-connections.json`. Supply `LLMConnections:<Id>:ApiKey` in the protected local `Secrets/secrets.json` or through the per-connection environment override. Non-loopback endpoints require HTTPS when using a key. |
 | `UseChatGPT` | Enables the ChatGPT plan OAuth mode. It requires the official Responses endpoint and is mutually exclusive with API keys. |
 | `Temperature` | Required for Ollama connections. OpenAI API-key or unauthenticated connections may omit it. Any value must be finite and non-negative. Omit for ChatGPT plan usage. |
 | `MaxTokens` | Required for Ollama connections. OpenAI API-key or unauthenticated connections may omit it. Any value must be a positive integer. Omit for ChatGPT plan usage. |
-| `TimeoutSeconds` | Required positive integer within the HTTP client's limit. |
+| `TimeoutSeconds` | Optional positive integer within the HTTP client's limit. Defaults to 300. |
 
-The supplied `ClothingSearch` configuration selects connection `OpenAI` with model `gpt-6.1-terra` in API-key mode. The alternative `OllamaConnectionQwen3` uses `qwen3:8b` at `http://localhost:11434` with temperature `0.2`, a `2048`-token generation limit, and a `300`-second timeout. The Ollama adapter fixes thinking off. Module entries select a connection through `ConnectionId`. For a stateful call, the session model profile supplies the context and output bounds for that route. [Provider capabilities](ai/llm-providers.md#provider-capabilities-in-aicore) · [Session model profiles](#session-storage-and-access)
+The supplied `ClothingSearch` configuration selects `OpenAIChatGPT` with model `gpt-6.1-terra`. Use `OpenAI` for the API-key connection or `OllamaConnectionQwen3` for `qwen3:8b` with temperature `0.2` and a 2048-token generation limit. The Ollama adapter fixes thinking off. A stateful call uses the session model profile for the selected route. [Provider capabilities](ai/llm-providers.md#provider-capabilities-in-aicore) · [Session model profiles](#session-storage-and-access)
 
 When reusing an older output copy, update any `LLMConnections` entry that still uses `AuthenticationType` to the current `ApiKey` and `UseChatGPT` shape. The local catalog uses its own [Elasticsearch authentication settings](#elasticsearch-clothing-catalog).
 
@@ -132,7 +126,7 @@ To switch models, update `ModelId` to a model available at the selected provider
 
 Each chat module uses its configured `ConnectionId`. `--chatgpt-models` uses the first active connection with `UseChatGPT` set to `true`. OAuth connections share the local ChatGPT account session. An OpenAI OAuth connection uses `https://api.openai.com/v1/` with `UseChatGPT` set to `true`. Leave `ApiKey` empty, omit `Temperature` and `MaxTokens`, and leave both credential sources unset for that connection ID. `TimeoutSeconds` applies to response generation, including reading the stream. Model discovery has a separate 30-second timeout.
 
-Rebuild after selecting a model so the API reads the updated output copy. See the [copyable OpenAI configuration](../README.md#chatgpt-oauth-quick-start), the [OAuth session guide](ai/llm-providers.md#chatgpt-oauth), and the [Engineering Guidelines](engineering-guidelines.md#configuration-hard-rules).
+Rebuild after selecting a model so the API reads the updated output copy. [Provider selection](../README.md#llm-providers) · [OAuth session guide](ai/llm-providers.md#chatgpt-oauth) · [Configuration rules](engineering-guidelines.md#configuration-hard-rules)
 
 ## API diagnostics
 

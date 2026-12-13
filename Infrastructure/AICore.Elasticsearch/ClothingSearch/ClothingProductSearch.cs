@@ -1,7 +1,7 @@
 namespace AICore.Elasticsearch.ClothingSearch;
 
-public sealed class ClothingProductSearch(ElasticsearchClient client, string clothingIndex, string clusterName,
-    string clusterUuid, bool enabled, ILogger<ClothingProductSearch> logger, bool advancedCatalog = false) : IClothingProductSearch
+public sealed class ClothingProductSearch(ElasticsearchClient client, string clothingIndex, string? clusterName,
+    string? clusterUuid, bool enabled, ILogger<ClothingProductSearch> logger, bool advancedCatalog = false) : IClothingProductSearch
 {
     private const int ResultLimit = 20;
     private const int FacetLimit = 128;

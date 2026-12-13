@@ -4,6 +4,13 @@ public static class LlmConnectionValidation
 {
     public const string OpenAiProvider = "OpenAI";
     private const string OllamaProvider = "Ollama";
+    private static readonly Uri DefaultOllamaEndpoint = new("http://localhost:11434");
+    private static readonly Uri DefaultOpenAiEndpoint = new("https://api.openai.com/v1/");
+
+    public static void ApplyDefaults(LlmConnectionOptions connection)
+    {
+        connection.Endpoint ??= IsOllama(connection) ? DefaultOllamaEndpoint : DefaultOpenAiEndpoint;
+    }
 
     public static bool IsOpenAi(LlmConnectionOptions connection) =>
         string.Equals(connection.Provider, OpenAiProvider, StringComparison.OrdinalIgnoreCase);

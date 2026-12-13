@@ -2,9 +2,9 @@ namespace AICore.Configurations;
 
 public sealed class LocalDataPaths
 {
-    public LocalDataPaths(LocalDataOptions settings)
+    public LocalDataPaths(LocalDataOptions settings, bool initializeDefault = false)
     {
-        var path = settings.RootPath;
+        var path = settings.RootPath ?? GetDefaultRoot();
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)
             || (OperatingSystem.IsWindows() && path.StartsWith(@"\\", StringComparison.Ordinal)))
         {
@@ -21,14 +21,23 @@ public sealed class LocalDataPaths
             throw new InvalidDataException("LocalData:RootPath contains an invalid directory path.");
         }
 
+        for (var directory = root.Parent; directory is not null; directory = directory.Parent)
+        {
+            if (directory.Exists)
+            {
+                LocalDataAccess.EnsureOutsideRepository(directory);
+            }
+        }
+
+        if (!root.Exists && initializeDefault && settings.RootPath is null)
+        {
+            LocalDataAccess.CreatePrivateDirectory(root.FullName);
+            root.Refresh();
+        }
+
         if (!root.Exists)
         {
             throw new InvalidDataException("LocalData:RootPath must be provisioned before starting AICore.");
-        }
-
-        for (var directory = root.Parent; directory is not null; directory = directory.Parent)
-        {
-            LocalDataAccess.EnsureOutsideRepository(directory);
         }
 
         LocalDataAccess.ValidateDirectory(root.FullName);
@@ -37,6 +46,14 @@ public sealed class LocalDataPaths
         SecretsFile = Path.Combine(SecretsDirectory, "secrets.json");
         ChatGptDirectory = Path.Combine(RootPath, "ChatGPT");
         BenchmarkDirectory = Path.Combine(RootPath, "Benchmark");
+    }
+
+    private static string GetDefaultRoot()
+    {
+        var local = OperatingSystem.IsWindows() ? Environment.GetEnvironmentVariable("LOCALAPPDATA") : null;
+        local ??= Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify);
+        return Path.Combine(local, "AICore.Data");
     }
 
     public string RootPath { get; }

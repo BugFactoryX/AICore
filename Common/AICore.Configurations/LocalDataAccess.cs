@@ -5,6 +5,31 @@ public static class LocalDataAccess
     private const UnixFileMode PrivateFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode PrivateDirectoryMode = PrivateFileMode | UnixFileMode.UserExecute;
 
+    internal static void CreatePrivateDirectory(string path)
+    {
+        if (GetAttributes(path) is null)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                using var identity = WindowsIdentity.GetCurrent();
+                var user = identity.User ?? throw new InvalidDataException("Local data requires a Windows user identity.");
+                var security = new DirectorySecurity();
+                security.SetOwner(user);
+                security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None,
+                    AccessControlType.Allow));
+                new DirectoryInfo(path).Create(security);
+            }
+            else
+            {
+                Directory.CreateDirectory(path, PrivateDirectoryMode);
+            }
+        }
+
+        ValidateDirectory(path);
+    }
+
     public static void ValidateDirectory(string path)
     {
         if (GetAttributes(path) is not { } attributes)

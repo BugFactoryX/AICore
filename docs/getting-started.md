@@ -1,16 +1,24 @@
 # Getting Started
 
-Follow the [Ollama Quick Start](../README.md#quick-start) for the shipped local connection or the [OpenAI – ChatGPT OAuth Quick Start](../README.md#chatgpt-oauth-quick-start) to configure and run the app with your ChatGPT account. Both walkthroughs use the same local Elasticsearch catalog. This guide covers Release publishing, the isolated Windows runtime, and local verification.
+Start with the [Quick Start](../README.md#quick-start) and choose a [model connection](../README.md#llm-providers). This guide covers the synthetic Compose catalog, protected Elasticsearch, Release publishing, and local verification.
+
+## Start the local demo catalog
+
+From the checkout, run `docker compose up -d`. The Compose service uses the official Elasticsearch 9.5.7 image and binds HTTP to `127.0.0.1:9200`. Docker Compose manages the container and data volume under its project name. Use Docker Engine 28 or newer for loopback port isolation. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+
+The API selects `iacore-clothing-products-v1` and creates its five synthetic products on first start. The single-node Compose opt-in and the catalog ownership marker authorize the create-only seed. An existing unmarked instance can serve a compatible concrete v1 index read-only. If it has no compatible index, start Compose on its own port.
+
+When 9200 is already in use, choose a free port in `AICORE_ELASTICSEARCH_PORT` for Compose and set `Elasticsearch__Endpoint` to the matching HTTP loopback URL in the API process. Keep the existing instance and its data in place.
 
 ## Prepare the dedicated Elasticsearch instance
 
-The local AICore setup uses Elasticsearch 9.5.4 and a dedicated `aicore-elasticsearch-data` volume. The default host binding is `127.0.0.1:9201` and the cluster is `aicore-cluster`. Use `aicore-elasticsearch` as the container name when it is available. If an existing service on port 9200 owns that name, use the approved name `aicore-elasticsearch-9201` for the dedicated instance on port 9201. Before creating resources, inspect Docker containers, port reservations, and volume ownership. Leave existing Elasticsearch services and their volumes in place. If port 9201 is occupied during a fresh setup, select a free loopback port other than 9200 and use it in both the Docker binding and `Elasticsearch.Endpoint`.
+Use the protected setup for v2 catalogs and HTTPS connections. Use the official `docker.elastic.co/elasticsearch/elasticsearch:9.5.7` image with a dedicated data volume and a free loopback port, such as 9201. Keep the existing container, certificate, and volume when restarting a provisioned AICore instance.
 
 For a fresh instance, enable Elasticsearch security and HTTP TLS. Issue a certificate with the loopback IP in its subject alternative names, mount its PKCS#12 keystore read-only, and publish the dedicated container on the selected loopback port. The current local setup stores the keystore in `Secrets/elasticsearch-http.p12` under the protected data root. Follow the [Elasticsearch HTTPS setup](https://www.elastic.co/docs/deploy-manage/security/set-up-basic-security-plus-https) and [certificate tool reference](https://www.elastic.co/docs/reference/elasticsearch/command-line-tools/certutil).
 
-Use an Elasticsearch API key with cluster `monitor` and index `create_index`, `create_doc`, `read`, `view_index_metadata`, and `monitor` on exactly `iacore-clothing-products-v1`. Store the encoded value as `Elasticsearch.ApiKey` in the external [secrets file](configuration.md#local-data-directory). Set `Elasticsearch.ClusterUuid` and `Elasticsearch.CertificateSha256` in the existing [appsettings.json](../Common/AICore.Configurations/Configurations/appsettings.json) to the verified cluster UUID and server certificate fingerprint, then rebuild. Use the existing volume and certificate when restarting an already provisioned AICore instance.
+Use an Elasticsearch API key with cluster `monitor` and the exact catalog privileges documented in the [configuration guide](configuration.md#elasticsearch-clothing-catalog). Store its encoded value under the matching credential path in the external [secrets file](configuration.md#local-data-directory). Set `Elasticsearch.Endpoint` to the HTTPS address and enter the verified `ClusterName`, `ClusterUuid`, and `CertificateSha256` in the existing `appsettings.json`, then rebuild the API.
 
-The [typed seed](../Infrastructure/AICore.Elasticsearch/SeedGenerators/SeedGenerator.cs) runs before the API listens. The default profile seeds the v1 demo. To seed a v2 index, select `Development` or `Benchmark` in `Elasticsearch.CatalogSeedProfile`, or set `Elasticsearch__CatalogSeedProfile` for the API process. Provision the corresponding restricted key first. For verification, read `/`, `/<selected-index>/_mapping`, and `/<selected-index>/_count` with the validated HTTPS client. The v2 mapping includes the generated revision, which startup verifies against the stored documents. [Profiles and credential paths](configuration.md#elasticsearch-clothing-catalog)
+The protected Legacy startup uses the existing typed seed lifecycle. To prepare a v2 catalog using the corresponding restricted key, run the API command `--prepare-catalog Development` or `--prepare-catalog Benchmark`. Use the same HTTPS verification to inspect `/`, `/<selected-index>/_mapping`, and `/<selected-index>/_count`. [Catalog commands](configuration.md#elasticsearch-clothing-catalog)
 
 ## Publish and run
 
@@ -39,26 +47,20 @@ dotnet AICore.Console.dll
 
 Each package reads its own `Configurations/` directory. Keep the API and client copies of `Api.BaseUrl` aligned. For source changes to shared runtime settings, use the [configuration inventory](configuration.md#file-locations) and rebuild or republish the affected hosts.
 
-The API, Benchmark CLI, and MCP use the same protected `LocalData.RootPath`. Configure it before starting these hosts. For the supplied OpenAI connection, set the API key in the local secrets file or its environment override. [Local data directory](configuration.md#local-data-directory) · [Connection settings](configuration.md#active-module-and-model-connection)
+The hosts use the current user's private data root by default. Override it only when the hosts need an existing data directory elsewhere. Choose the active model connection and complete its authentication before sending a prompt. [Local data directory](configuration.md#local-data-directory) · [Connection settings](configuration.md#active-module-and-model-connection)
 
 ## Run with the isolated Windows runtime
 
-This workstation has the Microsoft x64 .NET Runtime and ASP.NET Core Runtime 10.0.16 in `C:\Biztonsági mentések\Projekt\AICore.Data\Runtime\dotnet-10.0.16-win-x64`. Build the solution once with the installed .NET SDK.
+To test a separate x64 .NET 10 and ASP.NET Core 10 runtime, build from the checkout with the installed SDK and resolve `dotnet.exe` under your alternate runtime directory.
 
 ```powershell
-Set-Location -LiteralPath 'C:\Biztonsági mentések\Projekt\AICore'
-& "$env:ProgramFiles\dotnet\dotnet.exe" build .\AICore.sln -c Debug
-```
-
-Run the following setup in each PowerShell terminal used to start AICore. The list should include `Microsoft.NETCore.App 10.0.16` and `Microsoft.AspNetCore.App 10.0.16` under the isolated directory. [Microsoft runtime discovery](https://learn.microsoft.com/en-us/dotnet/core/runtime-discovery/troubleshoot-app-launch)
-
-```powershell
-Set-Location -LiteralPath 'C:\Biztonsági mentések\Projekt\AICore'
-$aicoreDotnet = 'C:\Biztonsági mentések\Projekt\AICore.Data\Runtime\dotnet-10.0.16-win-x64\dotnet.exe'
+dotnet build .\AICore.sln -c Debug
+$runtime = Read-Host 'Directory of the alternate .NET 10 runtime'
+$aicoreDotnet = Join-Path $runtime 'dotnet.exe'
 & $aicoreDotnet --list-runtimes
 ```
 
-Check that the [dedicated AICore Elasticsearch instance](#prepare-the-dedicated-elasticsearch-instance) is available at `https://127.0.0.1:9201`, then start the API in the first terminal.
+Both `Microsoft.NETCore.App 10.0.x` and `Microsoft.AspNetCore.App 10.0.x` should resolve from that directory. Set `$aicoreDotnet` in each terminal, prepare the [local catalog](#start-the-local-demo-catalog), and start the API. [Microsoft runtime discovery](https://learn.microsoft.com/en-us/dotnet/core/runtime-discovery/troubleshoot-app-launch)
 
 ```powershell
 & $aicoreDotnet .\Presentation\AICore.API\bin\Debug\net10.0\AICore.API.dll
@@ -81,15 +83,15 @@ For F5, start a new Visual Studio instance from PowerShell with `DOTNET_ROOT_X64
 
 ```powershell
 Set-Location -LiteralPath 'C:\Biztonsági mentések\Projekt\AICore'
-$env:DOTNET_ROOT_X64 = 'C:\Biztonsági mentések\Projekt\AICore.Data\Runtime\dotnet-10.0.16-win-x64'
-& 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\devenv.exe' .\AICore.sln
+$env:DOTNET_ROOT_X64 = Split-Path -Parent $aicoreDotnet
+devenv.exe .\AICore.sln
 ```
 
-Select `AICore.API` as the startup project and use the `AICore.API` project profile. Start the Console after the API responds to health. To debug the Console with F5, keep the API running in its own terminal and select `AICore.Console` as the startup project. When paused in the debugger, check **Debug > Windows > Modules** for `System.Private.CoreLib.dll` under the isolated runtime's `shared\Microsoft.NETCore.App\10.0.16` directory. [Visual Studio Modules window](https://learn.microsoft.com/en-us/visualstudio/debugger/how-to-use-the-modules-window)
+Run the command from a Visual Studio Developer PowerShell. Select `AICore.API` as the startup project and use the `AICore.API` project profile. To debug the Console with F5, keep the API running in its own terminal and select `AICore.Console` as the startup project. In **Debug > Windows > Modules**, confirm that `System.Private.CoreLib.dll` resolves under the alternate runtime. [Visual Studio Modules window](https://learn.microsoft.com/en-us/visualstudio/debugger/how-to-use-the-modules-window)
 
 ## Use the console chat
 
-Enable interactive sessions and make the interactive key available to both processes before opening chat. Choose **New conversation** or open one in **Saved conversations**. The saved list shows the title, state, and last update. It also lets you rename, archive, reopen, or permanently delete a session after confirmation. Archived sessions can be read and must be reopened before sending a prompt. [Session storage and access](configuration.md#session-storage-and-access)
+Set `Sessions.Enabled` to `true` on the API. The API initializes a private key for a fresh Interactive scope. Start the Console as the same OS user with the same data root. Choose **New conversation** or open one in **Saved conversations**. The saved list shows the title, state, and last update. It also lets you rename, archive, reopen, or permanently delete a session after confirmation. Archived sessions can be read and must be reopened before sending a prompt. [Session storage and access](configuration.md#session-storage-and-access)
 
 Select an active module when the menu offers more than one. A saved conversation opens in its most recently used history on a fresh Console start. The Workbench shows the selected route and live SignalR state. The API supplies the saved transcript and chooses what enters the model context. Page through each history to read its original messages.
 
@@ -125,9 +127,9 @@ To check localization, set `Localization.DefaultCulture` in the console output c
 | Symptom | Check |
 | --- | --- |
 | Build cannot restore packages | Check access to nuget.org. [NuGet.Config](../NuGet.Config) maps the required package families, and [Directory.Packages.props](../Directory.Packages.props) pins their versions through Central Package Management. |
-| API stops during startup | Check the packaged JSON files and startup output. The API validates its loopback address, module connections, and the dedicated Elasticsearch cluster and seed before listening. |
+| API stops during startup | Check the packaged JSON, the Compose service or verified HTTPS cluster, and the catalog and data-root errors in the startup log. |
 | Console cannot reach the API or open a session | Check health and confirm both hosts use the same `Api.BaseUrl`, interactive scope, and private local data root. [Session setup](configuration.md#session-storage-and-access) |
-| Metadata works but chat fails | Confirm the [dedicated Elasticsearch instance](#prepare-the-dedicated-elasticsearch-instance) is still reachable and check the catalog with a read-only count. For Ollama, check the server and run `ollama list`. For OAuth, stop the API and rerun `--chatgpt-models` as the API's OS user. Follow the [OAuth session guide](ai/llm-providers.md#chatgpt-oauth) if the command reports a sign-in or consent error. Check the [chat error codes](api-reference.md#errors-and-cancellation). |
+| Metadata works but chat fails | Check the configured Elasticsearch endpoint and its catalog with a read-only count. For Ollama, check the server and run `ollama list`. For OAuth, run `--chatgpt-models` as the API's OS user and consult the [OAuth session guide](ai/llm-providers.md#chatgpt-oauth). See the [chat error codes](api-reference.md#errors-and-cancellation). |
 
 ## Verify session storage and REST
 

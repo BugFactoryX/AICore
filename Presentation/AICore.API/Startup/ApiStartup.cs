@@ -34,9 +34,13 @@ internal static class ApiStartup
                 return 1;
             }
 
-            return command.Kind == ApiCommandKind.Serve && settings is not null
-                ? await RunServerAsync(args, settings, cancellation.Token)
-                : await RunCommandAsync(command, settings, cancellation.Token);
+            return command.Kind switch
+            {
+                ApiCommandKind.Serve when settings is not null => await RunServerAsync(args, command, settings, cancellation.Token),
+                ApiCommandKind.PrepareCatalog when settings is not null && command.Catalog is { } catalog =>
+                    await PrepareCatalogAsync(settings, catalog, cancellation.Token),
+                _ => await RunCommandAsync(command, settings, cancellation.Token)
+            };
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -81,7 +85,10 @@ internal static class ApiStartup
         }
         catch (Exception exception) when (exception is OperationCanceledException or TimeoutException)
         {
-            return ReportFailure(command.Kind, Messages.Get(LocalizationKeys.RequestTimeout));
+            var message = command.Kind is ApiCommandKind.Serve or ApiCommandKind.PrepareCatalog
+                ? Messages.Get(LocalizationKeys.OperationFailed, exception.GetType().Name)
+                : Messages.Get(LocalizationKeys.RequestTimeout);
+            return ReportFailure(command.Kind, message);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or InvalidDataException
             or UnauthorizedAccessException or HttpRequestException or JsonException or ArgumentException or FormatException)
@@ -94,7 +101,7 @@ internal static class ApiStartup
         }
     }
 
-    private static async Task<int> RunServerAsync(string[] args, IConfiguration settings, CancellationToken cancellationToken)
+    private static async Task<int> RunServerAsync(string[] args, ApiCommand command, IConfiguration settings, CancellationToken cancellationToken)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -103,7 +110,7 @@ internal static class ApiStartup
         });
         using var backend = await ChatConfiguration.LoadAsync(cancellationToken);
         ApiLogging.Register(builder);
-        ServiceRegistration.Register(builder, settings, backend);
+        ServiceRegistration.Register(builder, settings, backend, command);
 
         await using var app = builder.Build();
         // Report configuration failures through the startup error path before hosted diagnostics run.
@@ -121,6 +128,16 @@ internal static class ApiStartup
             string.Join(", ", modules.Select(module => module.Id)));
         await app.StartAsync(cancellationToken);
         await app.WaitForShutdownAsync(cancellationToken);
+        return 0;
+    }
+
+    private static async Task<int> PrepareCatalogAsync(IConfiguration settings, CatalogSeedProfile catalog, CancellationToken cancellationToken)
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory });
+        ServiceRegistration.RegisterCatalogPreparation(builder, settings, catalog);
+        using var host = builder.Build();
+        await host.StartAsync(cancellationToken);
+        await host.StopAsync();
         return 0;
     }
 
@@ -142,7 +159,7 @@ internal static class ApiStartup
         {
             return AppSettings.LoadForAdministration();
         }
-        catch (Exception exception) when (kind is ApiCommandKind.InvalidChatGpt or ApiCommandKind.RetiredCatalogImport
+        catch (Exception exception) when (kind is ApiCommandKind.InvalidChatGpt or ApiCommandKind.RetiredCatalogImport or ApiCommandKind.InvalidCatalog
             && exception is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             // Usage errors can be reported when localized settings are unavailable.
@@ -160,7 +177,8 @@ internal static class ApiStartup
 
     private static int ReportFailure(ApiCommandKind kind, string reason)
     {
-        var resource = kind == ApiCommandKind.Serve ? LocalizationKeys.ApiStartupFailed : LocalizationKeys.ChatGptCommandFailed;
+        var resource = kind is ApiCommandKind.Serve or ApiCommandKind.PrepareCatalog
+            ? LocalizationKeys.ApiStartupFailed : LocalizationKeys.ChatGptCommandFailed;
         Console.Error.WriteLine(Messages.Get(resource, reason));
         return 1;
     }

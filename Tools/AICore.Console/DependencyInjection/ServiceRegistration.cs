@@ -12,10 +12,10 @@ internal static class ServiceRegistration
         services.AddOptions<LocalizationOptions>()
             .Bind(configuration.GetSection(LocalizationOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true);
         services.AddOptions<ApiOptions>()
-            .Bind(configuration.GetRequiredSection(ApiOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
+            .Bind(configuration.GetSection(ApiOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true)
             .Validate(settings => settings.HasLoopbackHttpAddress(), "Api:BaseUrl must be an absolute loopback HTTP address.");
         services.AddOptions<LocalDataOptions>()
-            .Bind(configuration.GetRequiredSection(LocalDataOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true);
+            .Bind(configuration.GetSection(LocalDataOptions.SectionName), options => options.ErrorOnUnknownConfiguration = true);
         services.AddSingleton<InteractiveSessionKey>();
         services.AddSingleton(terminal);
 

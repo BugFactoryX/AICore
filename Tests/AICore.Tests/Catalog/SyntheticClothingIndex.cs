@@ -12,7 +12,12 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
     public string ReturnedClusterUuid { get; set; } = ClusterUuid;
     public string? ReturnedIndexName { get; set; }
     public bool GrantSeedRights { get; set; } = true;
+    public bool AllowLocalSeed { get; set; }
+    public int LocalNodeCount { get; set; } = 1;
+    public int? DenyLocalSeedFromProbe { get; set; }
+    private int _nodeProbes;
     public bool CompleteCount { get; set; } = true;
+    public bool AcknowledgeIndex { get; set; } = true;
     public int? FailAfterCreates { get; set; }
     public long? SequenceNumber { get; set; }
     public JsonElement? Mapping { get; set; }
@@ -38,6 +43,17 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
         if (path == "/" && method == HttpMethod.Get)
         {
             return Json(HttpStatusCode.OK, new { name = "synthetic-node", cluster_name = ClusterName, cluster_uuid = ReturnedClusterUuid });
+        }
+
+        if (path == "/_nodes" && method == HttpMethod.Get)
+        {
+            _nodeProbes++;
+            var allowed = AllowLocalSeed && (DenyLocalSeedFromProbe is null || _nodeProbes < DenyLocalSeedFromProbe);
+            return Json(HttpStatusCode.OK, new
+            {
+                _nodes = new { total = LocalNodeCount, successful = LocalNodeCount, failed = 0 },
+                nodes = new { local = new { attributes = new { aicore_legacy_seed = allowed ? "enabled" : "disabled" } } }
+            });
         }
 
         if (path == "/_security/user/_has_privileges" && method == HttpMethod.Post)
@@ -125,7 +141,7 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
 
             using var body = JsonDocument.Parse(content);
             Mapping = body.RootElement.GetProperty("mappings").Clone();
-            return Json(HttpStatusCode.OK, new { acknowledged = true, shards_acknowledged = true, index = indexName });
+            return Json(HttpStatusCode.OK, new { acknowledged = AcknowledgeIndex, shards_acknowledged = AcknowledgeIndex, index = indexName });
         }
 
         return Json(HttpStatusCode.OK, new Dictionary<string, object>

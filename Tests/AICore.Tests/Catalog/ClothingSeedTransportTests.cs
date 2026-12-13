@@ -4,6 +4,79 @@ namespace AICore.Tests.Catalog;
 public sealed class ClothingSeedTransportTests(TestContext context)
 {
     [TestMethod]
+    public async Task ManagedLocalSeedCreatesAndRecognizesItsLegacyIndex()
+    {
+        using var data = new PrivateSessionTestData();
+        using var index = new SyntheticClothingIndex(SeedGenerator.ClothingIndexName) { AllowLocalSeed = true };
+        var seed = CreateLocalGenerator(data, index);
+        await seed.SeedAsync(context.CancellationToken);
+
+        Assert.AreEqual(5, index.Documents.Count);
+        Assert.IsTrue(index.Documents.ContainsKey("DEMO-01"));
+        Assert.AreEqual("legacy-v1", index.Mapping?.GetProperty("_meta").GetProperty("aicore_local_seed").GetString());
+        Assert.AreEqual(1, index.Requests.Count(request => request.Method == HttpMethod.Put));
+
+        index.Requests.Clear();
+        await seed.SeedAsync(context.CancellationToken);
+        Assert.AreEqual(5, index.Documents.Count);
+        Assert.IsFalse(index.Requests.Any(request => request.Method == HttpMethod.Put || request.Method == HttpMethod.Post));
+    }
+
+    [TestMethod]
+    public async Task UnacknowledgedLocalCreationReadsTheOwnedIndexWithoutIssuingAnotherCreate()
+    {
+        using var data = new PrivateSessionTestData();
+        using var index = new SyntheticClothingIndex(SeedGenerator.ClothingIndexName) { AllowLocalSeed = true, AcknowledgeIndex = false };
+
+        await CreateLocalGenerator(data, index).SeedAsync(context.CancellationToken);
+
+        Assert.HasCount(5, index.Documents);
+        Assert.HasCount(1, index.Requests.Where(request => request.Method == HttpMethod.Put));
+        Assert.IsTrue(index.Requests.Any(request => request == (HttpMethod.Get, $"/{SeedGenerator.ClothingIndexName}")));
+    }
+
+    [TestMethod]
+    [DataRow(false, 1, true)]
+    [DataRow(true, 2, true)]
+    [DataRow(true, 1, false)]
+    public async Task LocalSeedLeavesUnmarkedSharedAndForeignCatalogsReadOnly(bool allowSeed, int nodes, bool markedIndex)
+    {
+        using var data = new PrivateSessionTestData();
+        using var index = new SyntheticClothingIndex(SeedGenerator.ClothingIndexName) { AllowLocalSeed = allowSeed, LocalNodeCount = nodes };
+        var client = index.CreateClient();
+        using var mapping = JsonDocument.Parse(client.RequestResponseSerializer.SerializeToString(ClothingIndexMapping.Legacy(markedIndex)));
+        index.Mapping = mapping.RootElement.Clone();
+
+        await CreateLocalGenerator(data, index).SeedAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, index.Documents.Count);
+        Assert.IsFalse(index.Requests.Any(request => request.Method == HttpMethod.Put || request.Method == HttpMethod.Post));
+    }
+
+    [TestMethod]
+    [DataRow(2, 0)]
+    [DataRow(3, 1)]
+    public async Task LocalSeedRechecksOwnershipBeforeWriting(int denyFromProbe, int indexCreates)
+    {
+        using var data = new PrivateSessionTestData();
+        using var index = new SyntheticClothingIndex(SeedGenerator.ClothingIndexName)
+        {
+            AllowLocalSeed = true,
+            DenyLocalSeedFromProbe = denyFromProbe
+        };
+        var seed = CreateLocalGenerator(data, index);
+
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => seed.SeedAsync(context.CancellationToken));
+
+        Assert.AreEqual(indexCreates, index.Requests.Count(request => request.Method == HttpMethod.Put));
+        Assert.IsFalse(index.Requests.Any(request => request.Method == HttpMethod.Post));
+    }
+
+    private static SeedGenerator CreateLocalGenerator(PrivateSessionTestData data, SyntheticClothingIndex index) =>
+        new(index.CreateClient(), SeedGenerator.ClothingIndexName, null, null, enabled: true,
+            Path.Combine(data.Paths.RootPath, "elasticsearch-seed.lock"), NullLogger<SeedGenerator>.Instance, CatalogSeedProfile.Legacy);
+
+    [TestMethod]
     [DataRow(CatalogSeedProfile.Development, SeedGenerator.DevelopmentIndexName, 1_000)]
     [DataRow(CatalogSeedProfile.Benchmark, SeedGenerator.BenchmarkIndexName, 100)]
     public async Task HostedStartupCreatesOnlyTheSelectedCatalogAndLeavesItUnchangedOnRestart(CatalogSeedProfile profile,

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" role="img" aria-labelledby="title description">
+  <title id="title">AICore</title>
+  <desc id="description">A dark blue project banner with an abstract network connecting a model, a catalog, and a conversation.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#101829"/>
+      <stop offset="1" stop-color="#122D3B"/>
+    </linearGradient>
+    <linearGradient id="signal" x2="1" y2="1">
+      <stop stop-color="#69E1BD"/>
+      <stop offset="1" stop-color="#7ABFFF"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#90B4CE" stroke-opacity=".09"/>
+    </pattern>
+  </defs>
+
+  <rect x="1" y="1" width="1278" height="298" rx="26" fill="url(#background)" stroke="#315361" stroke-width="2"/>
+  <rect x="25" y="25" width="1230" height="250" rx="14" fill="url(#grid)"/>
+
+  <g transform="translate(78 82)">
+    <path d="M0 16 22 3l22 13v25L22 54 0 41Z" fill="#122B39" stroke="#69E1BD" stroke-width="2"/>
+    <path d="M11 23h10l4-6v15h9" fill="none" stroke="#A7F3E2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+    <text x="64" y="58" fill="#F2F9FF" font-family="Inter, Segoe UI, sans-serif" font-size="76" font-weight="700" letter-spacing="-3">AICore</text>
+    <text x="3" y="108" fill="#AFC9DB" font-family="Inter, Segoe UI, sans-serif" font-size="23">Modular AI workflows for .NET</text>
+  </g>
+
+  <g fill="none" stroke="url(#signal)" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M700 150h102m114-33 86-47h98m-184 113 86 47h98" stroke-width="2"/>
+    <path d="M700 150h102m114-33 86-47h98m-184 113 86 47h98" stroke-opacity=".13" stroke-width="12"/>
+    <circle cx="860" cy="150" r="67" stroke="#70C8CC" stroke-opacity=".22"/>
+    <path d="M860 88l54 31v62l-54 31-54-31v-62Z" fill="#173745" stroke-width="2"/>
+    <path d="M860 106l38 22v44l-38 22-38-22v-44Z" fill="#1C4250" stroke-opacity=".55"/>
+    <path d="M838 150h12l9-15v29l9-14h14" stroke-width="2"/>
+  </g>
+
+  <g stroke-width="2">
+    <circle cx="700" cy="150" r="11" fill="#152E3D" stroke="#69E1BD"/>
+    <circle cx="1100" cy="70" r="11" fill="#152E3D" stroke="#75D7DB"/>
+    <circle cx="1100" cy="230" r="11" fill="#152E3D" stroke="#7ABFFF"/>
+  </g>
+</svg>

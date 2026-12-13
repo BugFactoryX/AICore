@@ -80,7 +80,8 @@ internal static class BenchmarkReport
         var promptChanged = baselineRevision is not null && candidateRevision is not null
             && baselineRevision.PromptSha256 != candidateRevision.PromptSha256;
         if (!isDialogue && baselineRevision is not null && candidateRevision is not null
-            && (baselineRevision with { PromptSha256 = candidateRevision.PromptSha256 }) != candidateRevision)
+            && !BenchmarkRunSnapshot.SameLegacyRevision(baselineRevision with { PromptSha256 = candidateRevision.PromptSha256 },
+                candidateRevision))
         {
             conditions.Add(BenchmarkComparisonCondition.RuntimeRevisionMismatch);
         }

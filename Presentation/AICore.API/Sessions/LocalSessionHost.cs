@@ -14,6 +14,7 @@ internal sealed class LocalSessionHost(LocalDataPaths paths, IOptions<SessionsOp
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        LocalSessionKey.Initialize(paths, settings.Value.Scope);
         var key = LocalSessionKey.Read(paths, settings.Value.Scope);
         try
         {

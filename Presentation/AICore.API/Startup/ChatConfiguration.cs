@@ -48,6 +48,7 @@ internal static class ChatConfiguration
                 credentials.AddEnvironmentVariables();
                 foreach (var connection in connections)
                 {
+                    LlmConnectionValidation.ApplyDefaults(connection);
                     var path = ConfigurationPath.Combine(LlmConnectionOptions.SectionName, connection.Id, nameof(LlmConnectionOptions.ApiKey));
                     if (credentials[path] is { } apiKey)
                     {
@@ -150,15 +151,11 @@ internal static class ChatConfiguration
         [
             nameof(LlmConnectionOptions.Id),
             nameof(LlmConnectionOptions.Provider),
-            nameof(LlmConnectionOptions.Endpoint),
             nameof(LlmConnectionOptions.ModelId)
         ];
         foreach (var connection in section.EnumerateArray())
         {
             if (connection.ValueKind != JsonValueKind.Object
-                || !connection.TryGetProperty(nameof(LlmConnectionOptions.ApiKey), out _)
-                || !connection.TryGetProperty(nameof(LlmConnectionOptions.UseChatGPT), out _)
-                || !connection.TryGetProperty(nameof(LlmConnectionOptions.TimeoutSeconds), out _)
                 || requiredTextFields.Any(field => !connection.TryGetProperty(field, out _)))
             {
                 return false;
