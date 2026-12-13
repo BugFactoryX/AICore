@@ -12,7 +12,7 @@ When 9200 is already in use, choose a free port in `AICORE_ELASTICSEARCH_PORT` f
 
 ## Prepare the dedicated Elasticsearch instance
 
-Use the protected setup for v2 catalogs and HTTPS connections. Use the official `docker.elastic.co/elasticsearch/elasticsearch:9.5.7` image with a dedicated data volume and a free loopback port, such as 9201. Keep the existing container, certificate, and volume when restarting a provisioned AICore instance.
+Use the protected setup for v2 catalogs and HTTPS connections. Use the official `docker.elastic.co/elasticsearch/elasticsearch:9.5.7` image with a dedicated data volume. For Legacy, choose a free loopback port. V2 uses the approved `aicore-cluster` at `https://127.0.0.1:9201`. Keep the existing container, certificate, and volume when restarting a provisioned AICore instance.
 
 For a fresh instance, enable Elasticsearch security and HTTP TLS. Issue a certificate with the loopback IP in its subject alternative names, mount its PKCS#12 keystore read-only, and publish the dedicated container on the selected loopback port. The current local setup stores the keystore in `Secrets/elasticsearch-http.p12` under the protected data root. Follow the [Elasticsearch HTTPS setup](https://www.elastic.co/docs/deploy-manage/security/set-up-basic-security-plus-https) and [certificate tool reference](https://www.elastic.co/docs/reference/elasticsearch/command-line-tools/certutil).
 

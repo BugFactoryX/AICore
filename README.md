@@ -24,7 +24,7 @@ dotnet build AICore.sln
 
 The Compose service starts a loopback-only Elasticsearch instance for the synthetic demo catalog. On first startup, AICore prepares private local storage and seeds five demo products into that catalog.
 
-The included module uses **ChatGPT OAuth** by default. Sign in with an eligible account before sending a prompt. For Ollama or an OpenAI API key, choose the supplied connection as described in [LLM Providers](#llm-providers).
+The included module uses **ChatGPT OAuth** by default. Sign in with an eligible account before sending a prompt. For Ollama or an OpenAI API key, choose the supplied connection as described in [LLM Providers](#llm-providers). To try the Console conversation below, set `Sessions.Enabled` to `true` in the [shared settings file](Common/AICore.Configurations/Configurations/appsettings.json) before starting the API. AICore prepares the private session key on first use.
 
 ```bash
 dotnet run --project Presentation/AICore.API --no-build -- --chatgpt-login
@@ -37,9 +37,7 @@ Wait for the API to listen on `http://127.0.0.1:5000`. Run the Console in anothe
 dotnet run --project Tools/AICore.Console
 ```
 
-To open a saved conversation, set `Sessions.Enabled` to `true` in the [shared settings file](Common/AICore.Configurations/Configurations/appsettings.json) and restart the API. AICore prepares the private session key on first use.
-
-Select **New conversation** and enter `Fekete férfi Nike pólót keresek XL méretben.` The demo catalog contains the matching product `DEMO-01`.
+Select **Új beszélgetés** (**New conversation**) and enter `Fekete férfi Nike pólót keresek XL méretben.` The demo catalog contains the matching product `DEMO-01`.
 
 ## Key Features
 

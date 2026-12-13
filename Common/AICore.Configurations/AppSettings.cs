@@ -29,12 +29,16 @@ public static class AppSettings
                 if ((section.Name is ElasticsearchOptions.SectionName or LocalDataOptions.SectionName or SessionsOptions.SectionName)
                     && section.Value.ValueKind == JsonValueKind.Object)
                 {
-                    if (section.Name == LocalDataOptions.SectionName
-                        && section.Value.EnumerateObject().Any(property =>
-                            string.Equals(property.Name, nameof(LocalDataOptions.RootPath), StringComparison.OrdinalIgnoreCase)
-                            && property.Value.ValueKind != JsonValueKind.String))
+                    if (section.Name == LocalDataOptions.SectionName)
                     {
-                        throw new JsonException();
+                        foreach (var property in section.Value.EnumerateObject())
+                        {
+                            if (string.Equals(property.Name, nameof(LocalDataOptions.RootPath), StringComparison.OrdinalIgnoreCase)
+                                && property.Value.ValueKind != JsonValueKind.String)
+                            {
+                                throw new JsonException();
+                            }
+                        }
                     }
 
                     continue;

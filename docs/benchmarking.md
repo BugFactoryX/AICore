@@ -2,7 +2,7 @@
 
 The [Benchmark CLI](../Tools/AICore.Benchmark/) and [MCP host](../Tools/AICore.MCP/) share the same run service. The service checks API health and finds the profile's module in the active-module metadata over REST. It sends that module ID when invoking `Chat` over SignalR with WebSockets. Both transports use the loopback API address with automatic redirects and proxies disabled.
 
-Both hosts load `Api.BaseUrl` from their packaged `Configurations/appsettings.json` through the Benchmark registration. The API alone loads the backend connection files and binds each module to its configured model and the product search to its Elasticsearch index. See the [configuration inventory](configuration.md#file-locations).
+Both hosts default to `http://127.0.0.1:5000`. Set `Api__BaseUrl` for each process that must reach an API on a different loopback port. The API loads the backend model connections and binds search to the exact selected catalog. [Configuration inventory](configuration.md#file-locations)
 
 ## Benchmark CLI
 
@@ -24,6 +24,14 @@ dotnet run --project Tools/AICore.Benchmark -- resume YOUR_RUN_ID
 
 ## Profile and dataset
 
+The read-only `catalog` command resolves the exact target from the same shipped profile and dataset used at run admission. It prints `Legacy` for the two v1 profiles and `Benchmark` for the two v2 profiles.
+
+```sh
+dotnet run --project Tools/AICore.Benchmark -- catalog clothing-search-v2
+```
+
+Use the printed value as the API's `--benchmark-catalog` argument. V1 also accepts the default Legacy API. The runner verifies the concrete catalog before dispatching cases and rejects an unknown or mismatched target.
+
 The [`clothing-smoke` profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-smoke.json) uses the [six-case Hungarian dataset](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-search.hu.v1.json). It runs one warmup request and two repetitions per selected case, with one worker by default and a limit of two. It allows five seconds each for metadata and connection setup, 60 seconds per case, and 600 seconds per run. Both entry points load the shipped fixtures from `Benchmarks/Profiles` and `Benchmarks/Datasets` beside the executable.
 
 The smoke evaluator sends prompts through `/extract` and scores the ordered `matchedIds` array. It leaves malformed or uncertain results unscored. A response with empty IDs and only unsupported required-field issues can be scored against the fixture's expected IDs. This records the evaluated outcome for that fixture. To establish a catalog absence, check the exact criteria in the authoritative catalog. The current smoke evaluator revision is `clothing-search/3`. Saved runs retain their recorded evaluator revision and scores. [Clothing Search evaluator](../Tools/AICore.Benchmark/Execution/Evaluation/ClothingSearchEvaluator.cs) · [Outcome attribution](engineering-guidelines.md#ai-and-search-regression-testing)
@@ -34,7 +42,16 @@ The structured evaluator compares the versioned response with the extraction fix
 
 ## V2 profiles and execution plan
 
-Run the API on a dedicated loopback address with `Sessions.Enabled` set to `true`, `Sessions.Scope` set to `Benchmark`, and the existing Benchmark session credential provisioned. Point the Benchmark CLI or MCP host at that API using the same `Api.BaseUrl` and local data root. Start the API with `Elasticsearch__CatalogSearchProfile=Benchmark` and `Elasticsearch__CatalogSeedProfile=Disabled` to use the provisioned `iacore-clothing-benchmark-v2` catalog read-only. Admission checks the concrete index name, global checkpoint, seed fingerprint, and Benchmark session policy before dispatch. [Session storage and access](configuration.md#session-storage-and-access) · [Catalog configuration](configuration.md#elasticsearch-clothing-catalog)
+Use a dedicated API instance on a separate loopback port. Set `Sessions.Enabled` to `true` and `Sessions.Scope` to `Benchmark` in its packaged settings. Point the Benchmark CLI or MCP host at that API using the same address and private data root. The API initializes a credential for a fresh Benchmark scope and preserves existing scope keys.
+
+Prepare the protected catalog once with the approved credentials and start the API read-only against that catalog.
+
+```sh
+dotnet run --project Presentation/AICore.API -- --prepare-catalog Benchmark
+dotnet run --project Presentation/AICore.API -- --benchmark-catalog Benchmark
+```
+
+Admission checks the concrete index name, global checkpoint, seed fingerprint, and Benchmark session policy before dispatch. [Session storage and access](configuration.md#session-storage-and-access) · [Catalog configuration](configuration.md#elasticsearch-clothing-catalog)
 
 | Profile | Fixed fixtures | Measured turns over two repetitions | Warmup turns | Planned model calls including warmup |
 | --- | --- | ---: | ---: | ---: |
@@ -57,7 +74,7 @@ dotnet publish Tools/AICore.MCP -c Release -o .artifacts/AICore.MCP
 
 Open a new Codex session in the trusted project. Use `list_benchmarks` to verify discovery. The project configuration requests approval before start and resume. The MCP host additionally requires `AICORE_MCP_APPROVED_RUN_ID` and `AICORE_MCP_APPROVED_PROFILE` in its process environment. Set them to the operator-approved UUID and profile before launching that host. The six read-only tools remain available without these values. The Benchmark CLI is a separate operator entry point.
 
-Tool discovery, `list_benchmarks`, and `get_test_case` use the published package. Operations on a run require a provisioned, private [local data root](configuration.md#local-data-directory). If the root is missing or fails the access checks, run operations that reach storage return `StorageFailure`. Set `LocalData__RootPath` before launching Codex if the approved data directory differs from the packaged setting.
+Tool discovery, `list_benchmarks`, and `get_test_case` use the published package. Run operations require the API-initialized or explicitly provisioned [local data root](configuration.md#local-data-directory). If the root is missing or fails the access checks, run operations that reach storage return `StorageFailure`. Set `LocalData__RootPath` before launching Codex when using an alternate data directory.
 
 | Tool | Purpose and inputs |
 | --- | --- |
