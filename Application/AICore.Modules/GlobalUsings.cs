@@ -13,7 +13,6 @@ global using System.Text.Json.Serialization;
 global using System.Text.RegularExpressions;
 global using System.Threading;
 global using System.Threading.Tasks;
-
 global using AICore.BusinessLogic.Features.ClothingSearch.Catalog;
 global using AICore.Contracts.Models;
 global using AICore.Contracts.Models.Clothing;
@@ -22,9 +21,9 @@ global using AICore.Contracts.Models.Sessions;
 global using AICore.Domain.Models;
 global using AICore.Modules.Abstractions;
 global using AICore.Modules.Models;
-global using AICore.Modules.Orchestration;
 global using AICore.Modules.Modules.ClothingSearch.Extraction;
 global using AICore.Modules.Modules.ClothingSearch.Plugins;
+global using AICore.Modules.Orchestration;
 global using AICore.Sessions.Exceptions;
 global using AICore.Sessions.Models;
 global using AICore.Sessions.Services;

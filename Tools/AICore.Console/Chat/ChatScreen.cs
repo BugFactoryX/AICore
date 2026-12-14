@@ -226,11 +226,11 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module, 
     {
         if (pending is { } turn)
         {
-            turn.Status = ChatTurnStatus.Cancelling;
+            turn.Status = ChatDisplayStatus.Cancelling;
         }
     }
 
-    public void FinishTurn(ChatTurnStatus status, ChatResponseDto? response = null)
+    public void FinishTurn(ChatDisplayStatus status, ChatResponseDto? response = null)
     {
         if (pending is { } turn)
         {
@@ -518,7 +518,7 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module, 
     {
         var spinner = terminal.Profile.Capabilities.Unicode ? Spinner.Known.Dots : Spinner.Known.Line;
         var frame = (int)(turn.Timer.Elapsed.TotalMilliseconds / spinner.Interval.TotalMilliseconds % spinner.Frames.Count);
-        var key = turn.Status == ChatTurnStatus.Cancelling ? LocalizationKeys.ChatCancelling : LocalizationKeys.ChatWaiting;
+        var key = turn.Status == ChatDisplayStatus.Cancelling ? LocalizationKeys.ChatCancelling : LocalizationKeys.ChatWaiting;
         return $"{spinner.Frames[frame]} {Messages.Get(key)}  ·  {Elapsed(turn)}";
     }
 
@@ -562,9 +562,9 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module, 
 
         return turn.Status switch
         {
-            ChatTurnStatus.Cancelled => (Messages.Get(LocalizationKeys.ChatCancelled), Color.Yellow,
+            ChatDisplayStatus.Cancelled => (Messages.Get(LocalizationKeys.ChatCancelled), Color.Yellow,
                 Messages.Get(LocalizationKeys.ChatCancelled)),
-            ChatTurnStatus.ConnectionTimedOut => (Messages.Get(LocalizationKeys.ChatConnectionTimedOut), Color.Red,
+            ChatDisplayStatus.ConnectionTimedOut => (Messages.Get(LocalizationKeys.ChatConnectionTimedOut), Color.Red,
                 Messages.Get(LocalizationKeys.RequestFailed)),
             _ => (Messages.Get(LocalizationKeys.ChatConnectionFailed), Color.Red, Messages.Get(LocalizationKeys.RequestFailed))
         };
@@ -708,7 +708,7 @@ internal sealed class ChatScreen(IAnsiConsole terminal, ActiveModuleDto module, 
         public bool Stored { get; } = stored;
         public Guid? RequestId { get; init; }
         public DateTimeOffset? FinishedAt { get; init; }
-        public ChatTurnStatus Status { get; set; }
+        public ChatDisplayStatus Status { get; set; }
         public ChatResponseDto? Response { get; set; }
     }
 
@@ -765,7 +765,7 @@ internal enum ChatView
     History
 }
 
-internal enum ChatTurnStatus
+internal enum ChatDisplayStatus
 {
     Waiting,
     Cancelling,

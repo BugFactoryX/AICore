@@ -8,15 +8,14 @@ global using System.Net;
 global using System.Net.Http;
 global using System.Net.Http.Headers;
 global using System.Net.Security;
+global using System.Security.Claims;
 global using System.Security.Cryptography;
 global using System.Security.Cryptography.X509Certificates;
-global using System.Security.Claims;
 global using System.Text;
 global using System.Text.Encodings.Web;
 global using System.Text.Json;
 global using System.Threading;
 global using System.Threading.Tasks;
-
 global using AICore.API.Commands;
 global using AICore.API.Commands.ChatGpt;
 global using AICore.API.DependencyInjection;

@@ -6,12 +6,16 @@ Both hosts default to `http://127.0.0.1:5000`. Set `Api__BaseUrl` for each proce
 
 ## Benchmark CLI
 
-Start the API with the active module and model you intend to measure. From the repository root, list the profiles and run the smoke benchmark.
+From the repository root, list the packaged profiles.
 
 ```sh
 dotnet run --project Tools/AICore.Benchmark -- list
-dotnet run --project Tools/AICore.Benchmark -- run clothing-smoke --case black-nike-xl
-dotnet run --project Tools/AICore.Benchmark -- run clothing-smoke --parallelism 2
+```
+
+For an approved live smoke run, start the API with the selected model and the Legacy catalog. Follow [MCP-004](engineering-guidelines.md#mcp-usage) for authorization of the target and budget. This command selects one case and one worker.
+
+```sh
+dotnet run --project Tools/AICore.Benchmark -- run clothing-smoke --case black-nike-xl --parallelism 1
 ```
 
 The CLI prints a run ID when it admits the run. Ctrl+C requests cancellation. Replace `YOUR_RUN_ID` with the UUID from the CLI to inspect a run or resume an eligible run.
@@ -72,7 +76,7 @@ The MCP host exposes nine tools over local stdio. Protocol messages go to stdout
 dotnet publish Tools/AICore.MCP -c Release -o .artifacts/AICore.MCP
 ```
 
-Open a new Codex session in the trusted project. Use `list_benchmarks` to verify discovery. The project configuration requests approval before start and resume. The MCP host additionally requires `AICORE_MCP_APPROVED_RUN_ID` and `AICORE_MCP_APPROVED_PROFILE` in its process environment. Set them to the operator-approved UUID and profile before launching that host. The six read-only tools remain available without these values. The Benchmark CLI is a separate operator entry point.
+Open a new Codex session in the trusted project. Use `list_benchmarks` to verify discovery. Follow [MCP-004](engineering-guidelines.md#mcp-usage) for approval of live runs. The project configuration prompts before start and resume, and the MCP host checks `AICORE_MCP_APPROVED_RUN_ID` and `AICORE_MCP_APPROVED_PROFILE`. Set them to the approved UUID and profile in the host process environment before launch. The six read-only tools remain available without these values. The Benchmark CLI is a separate operator entry point.
 
 Tool discovery, `list_benchmarks`, and `get_test_case` use the published package. Run operations require the API-initialized or explicitly provisioned [local data root](configuration.md#local-data-directory). If the root is missing or fails the access checks, run operations that reach storage return `StorageFailure`. Set `LocalData__RootPath` before launching Codex when using an alternate data directory.
 

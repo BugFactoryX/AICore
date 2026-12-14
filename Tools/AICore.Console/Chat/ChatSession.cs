@@ -90,7 +90,7 @@ internal sealed class ChatSession(SessionApiClient api)
             return ChatRecovery.NotFound;
         }
 
-        if (turn.Receipt.Status == StoredTurnStatus.Pending)
+        if (turn.Receipt.Status == ChatTurnStatus.Pending)
         {
             return ChatRecovery.Pending;
         }
@@ -113,7 +113,7 @@ internal sealed class ChatSession(SessionApiClient api)
 
     private void RestorePendingRequest()
     {
-        if (LatestTurn?.Receipt is { Status: StoredTurnStatus.Pending } receipt)
+        if (LatestTurn?.Receipt is { Status: ChatTurnStatus.Pending } receipt)
         {
             PendingRequestId ??= receipt.RequestId;
         }

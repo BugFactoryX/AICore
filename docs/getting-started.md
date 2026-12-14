@@ -2,11 +2,22 @@
 
 Start with the [Quick Start](../README.md#quick-start) and choose a [model connection](../README.md#llm-providers). This guide covers the synthetic Compose catalog, protected Elasticsearch, Release publishing, and local verification.
 
+## Check the .NET runtime
+
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Run the checks below from the terminal you will use for build and startup. The SDK list should include a 10.0 SDK, and the runtime list should include `Microsoft.NETCore.App 10.0.x` and `Microsoft.AspNetCore.App 10.0.x` for your host architecture.
+
+```sh
+dotnet --list-sdks
+dotnet --list-runtimes
+```
+
+On Windows, you can also [run with a separate runtime installation](#run-with-the-isolated-windows-runtime).
+
 ## Start the local demo catalog
 
 From the checkout, run `docker compose up -d`. The Compose service uses the official Elasticsearch 9.5.7 image and binds HTTP to `127.0.0.1:9200`. Docker Compose manages the container and data volume under its project name. The 1 GiB container limit lets Elasticsearch size the JVM for the small demo catalog. Use Docker Engine 28 or newer for loopback port isolation. [Elasticsearch Docker setup](https://www.elastic.co/docs/deploy-manage/deploy/self-managed/install-elasticsearch-docker-basic) · [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 
-The API selects `iacore-clothing-products-v1` and creates its five synthetic products on first start. The single-node Compose opt-in and the catalog ownership marker authorize the create-only seed. An existing unmarked instance can serve a compatible concrete v1 index read-only. If it has no compatible index, start Compose on its own port.
+The default API profile uses the Legacy `iacore-clothing-products-v1` index. The single-node Compose opt-in and the catalog ownership marker authorize the create-only seed of five synthetic products on a fresh index. An existing unmarked instance can serve a compatible concrete v1 index read-only. If it has no compatible index, start Compose on its own port. Use the [dedicated catalog steps](#prepare-the-dedicated-elasticsearch-instance) for V2 search and V2 benchmarks.
 
 When 9200 is already in use, choose a free port in `AICORE_ELASTICSEARCH_PORT` for Compose and set `Elasticsearch__Endpoint` to the matching HTTP loopback URL in the API process. Keep the existing instance and its data in place.
 
@@ -79,15 +90,14 @@ The Console displays the active module and model when it reaches the main menu. 
 
 Open `AICore.sln` in Visual Studio 2026. With the Debug build running from PowerShell, select **Debug > Attach to Process** (Ctrl+Alt+P) and attach to the local `dotnet.exe` process for `AICore.API.dll` or `AICore.Console.dll`. If several processes have the same name, identify the two AICore processes by command line and PID. [Visual Studio debugger documentation](https://learn.microsoft.com/en-us/visualstudio/debugger/attach-to-running-processes-with-the-visual-studio-debugger)
 
-For F5, start a new Visual Studio instance from PowerShell with `DOTNET_ROOT_X64` set in that shell. The generated x64 application executables inherit this runtime selection. [Microsoft .NET environment variables](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-environment-variables)
+For F5, start a new Visual Studio instance from a Developer PowerShell in the checkout with `DOTNET_ROOT_X64` set in that shell. The generated x64 application executables inherit this runtime selection. [Microsoft .NET environment variables](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-environment-variables)
 
 ```powershell
-Set-Location -LiteralPath 'C:\Biztonsági mentések\Projekt\AICore'
 $env:DOTNET_ROOT_X64 = Split-Path -Parent $aicoreDotnet
 devenv.exe .\AICore.sln
 ```
 
-Run the command from a Visual Studio Developer PowerShell. Select `AICore.API` as the startup project and use the `AICore.API` project profile. To debug the Console with F5, keep the API running in its own terminal and select `AICore.Console` as the startup project. In **Debug > Windows > Modules**, confirm that `System.Private.CoreLib.dll` resolves under the alternate runtime. [Visual Studio Modules window](https://learn.microsoft.com/en-us/visualstudio/debugger/how-to-use-the-modules-window)
+Select `AICore.API` as the startup project and use the `AICore.API` project profile. To debug the Console with F5, keep the API running in its own terminal and select `AICore.Console` as the startup project. In **Debug > Windows > Modules**, confirm that `System.Private.CoreLib.dll` resolves under the alternate runtime. [Visual Studio Modules window](https://learn.microsoft.com/en-us/visualstudio/debugger/how-to-use-the-modules-window)
 
 ## Use the console chat
 
@@ -140,12 +150,6 @@ dotnet test .\AICore.sln -c Release
 ```
 
 The tests use owner-only temporary SQLite databases, synthetic keys and provider payloads, and real loopback HTTP and SignalR. They cover multi-turn context, branch isolation, concurrent budget reservations, provider usage, schema migration, restart recovery, backup restoration, and request replay. The Console tests exercise the saved-session workflow, paging, sub-histories, cancellation, local limits, and Spectre rendering with scripted input. `ClothingSessionTests` checks that follow-up filters can use earlier user evidence and cannot use assistant messages as evidence. [Console tests](../Tests/AICore.Tests/Sessions/ConsoleSessionTests.cs) · [Clothing session regression](../Tests/AICore.Tests/Sessions/ClothingSessionTests.cs)
-
-## Deferred operations task for the machine-wide runtime
-
-The system-wide x64 and x86 .NET Runtime and ASP.NET Core Runtime are still at 10.0.11. The machine-wide part of P1/2 remains open. During an approved maintenance window, a Windows administrator can apply the official Microsoft 10.0.16 installers for those two frameworks and both installed architectures. Keep earlier .NET major versions installed. [Microsoft .NET 10 downloads](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
-
-Inventory the existing runtimes and running .NET applications before servicing the machine. Afterwards, use `dotnet.exe --list-runtimes` from both `Program Files\dotnet` and `Program Files (x86)\dotnet` to verify 10.0.16 and compare the other runtime versions. Check affected applications, rebuild `AICore.sln` in Release, and run `dotnet list AICore.sln package --vulnerable --include-transitive`. Verify AICore API startup and the generation-free OpenAI `GET /v1/models` request from the machine runtime before closing the remaining item.
 
 ## Benchmark the chat path
 

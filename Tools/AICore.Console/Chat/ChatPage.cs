@@ -224,21 +224,21 @@ internal sealed class ChatPage(ChatHubClient chatHubClient, ChatSession session,
             {
                 var response = await sending;
                 received = true;
-                screen.FinishTurn(ChatTurnStatus.Received, response);
+                screen.FinishTurn(ChatDisplayStatus.Received, response);
             }
             catch (OperationCanceledException) when (turnCancellation.IsCancellationRequested)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                screen.FinishTurn(ChatTurnStatus.Cancelled);
+                screen.FinishTurn(ChatDisplayStatus.Cancelled);
             }
             catch (TimeoutException)
             {
-                screen.FinishTurn(ChatTurnStatus.ConnectionTimedOut);
+                screen.FinishTurn(ChatDisplayStatus.ConnectionTimedOut);
             }
             catch (Exception exception) when (exception is HttpRequestException or JsonException or IOException
                 or InvalidOperationException or HubException or WebSocketException or OperationCanceledException)
             {
-                screen.FinishTurn(ChatTurnStatus.ConnectionFailed);
+                screen.FinishTurn(ChatDisplayStatus.ConnectionFailed);
             }
         }
 

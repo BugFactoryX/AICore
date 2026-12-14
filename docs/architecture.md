@@ -21,7 +21,7 @@ The solution contains 14 projects across seven solution folders matching the phy
 | [`Console`](../Tools/AICore.Console/) | Interactive client that discovers modules, manages saved sessions over REST, and sends stateful chat over SignalR | Contracts, Localization, Configurations |
 | [`Benchmark`](../Tools/AICore.Benchmark/) | Benchmark CLI, workload runner, scoring, and reporting | Contracts, Configurations |
 | [`MCP`](../Tools/AICore.MCP/) | stdio tool adapter for the benchmark service | Benchmark |
-| [`Tests`](../Tests/AICore.Tests/) | Session persistence, protected REST and SignalR, provider contracts, and Console workflow tests using isolated data | API, Sessions, Console |
+| [`Tests`](../Tests/AICore.Tests/) | Session, API, provider, Console, catalog, Benchmark, and MCP tests using isolated data | API, Sessions, Console, Benchmark, MCP |
 
 The arrows below represent direct project references.
 
@@ -55,6 +55,8 @@ flowchart TD
     Tests["AICore.Tests"] --> API
     Tests --> Sessions
     Tests --> Console
+    Tests --> Bench
+    Tests --> MCP
 ```
 
 `AICore.Configurations` is under `Common` in the solution and the checkout. API, Console, Benchmark, LLMClients, Elasticsearch, and Sessions reference it directly. The MCP host receives it through Benchmark. Common projects provide shared configuration, wire contracts, UI resources, and session management. Module selection options remain in Application, and LLM connection options remain in Infrastructure. See the [configuration file and packaging inventory](configuration.md#file-locations).
@@ -69,11 +71,11 @@ The API binds configured routes and owns correlation, authentication, and transp
 
 ### Catalog and contract boundaries
 
-`AICore.Contracts` owns the shared chat, extraction, and session DTOs. Domain owns `ChatPrompt`. Application owns the provider-independent model request and response, the extraction intent, and the typed session turn context. The Clothing Search plugin checks evidence, then uses BusinessLogic to validate conflicts and resolve catalog values through the `IClothingProductSearch` port. The Elasticsearch adapter translates validated conditions into queries and checks source, completeness, and catalog revision. [Clothing Search](ai/modules.md#clothing-search) · [Provider contract](ai/llm-providers.md#component-inventory)
+`AICore.Contracts` owns the shared chat, extraction, and session DTOs. Domain owns `ChatPrompt`. Application owns the provider-independent model request and response, the extraction intent, and the typed session turn context. The Clothing Search plugin checks evidence and applies the BusinessLogic catalog rules before querying through `IClothingProductSearch`. The Elasticsearch adapter translates the resulting conditions into queries and checks source, completeness, and catalog revision. [Clothing Search validation](ai/modules.md#clothing-search) · [Provider contract](ai/llm-providers.md#component-inventory)
 
 ## Local session lifecycle
 
-The API composition root calls `AddSessions` to register the session service, validate its options, and bind `ISessionStore` to the module's internal SQLite adapter. The API registers its own HTTP access policy and validates the selected scope's local key before initializing the store. Initialization takes the database lease, checks the schema, and marks any remaining pending turns as interrupted before the server listens. [Module registration](../Common/AICore.Sessions/DependencyInjection/SessionRegistration.cs) · [API access registration](../Presentation/AICore.API/DependencyInjection/SessionAccessRegistration.cs)
+The API composition root calls `AddSessions` to register the session service, validate its options, and bind `ISessionStore` to the Sessions project's internal SQLite adapter. The API registers its own HTTP access policy and validates the selected scope's local key before initializing the store. Initialization takes the database lease, checks the schema, and marks any remaining pending turns as interrupted before the server listens. [Session registration](../Common/AICore.Sessions/DependencyInjection/SessionRegistration.cs) · [API access registration](../Presentation/AICore.API/DependencyInjection/SessionAccessRegistration.cs)
 
 The session controller authorizes loopback clients with the scope's key and calls `SessionService`. The SQLite adapter commits session, turn, and message changes transactionally. A session can contain several typed sub-histories and model routes. Usage aggregates over the whole session or one history, with independent reported and estimated tokens and separate costs by currency.
 
@@ -87,4 +89,4 @@ On restart, SQLite recovery marks pending turns as interrupted and outstanding r
 
 ## Tooling boundaries
 
-The benchmark uses the public API from a separate process. Its run service owns scheduling, evaluation, local result storage, and shutdown. The shipped profiles exercise the stateless `/extract` path. The MCP host exposes the same service over stdio, including fixture lookup, failed-case inspection, and comparison. [Benchmark profiles and run lifecycle](benchmarking.md)
+The benchmark uses the public API from a separate process. Its run service owns scheduling, evaluation, local result storage, and shutdown. Legacy profiles use stateless `/extract`. V2 profiles use stateful turns with isolated Benchmark sessions for one-turn searches and follow-up conversations. The MCP host exposes the same run service over stdio for profile discovery, execution, and saved results. [Benchmark profiles and run lifecycle](benchmarking.md)

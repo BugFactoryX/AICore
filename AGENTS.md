@@ -30,7 +30,7 @@ Identify affected paths and read applicable `AGENTS.md` files from the root to e
 | Code review | [verification] and every affected rule group, including applicable `COLL-007` and `TYPE-008` checklists |
 | Documentation | [GOV], [REF], and the rules the documentation describes |
 
-For prompt or extraction regression evidence, use [MCP usage]. Reuse saved evidence for read-only work and obtain approval before live runs.
+For prompt or extraction evidence, follow [MCP usage] for saved runs and live-run approval.
 
 ## HARD rules
 

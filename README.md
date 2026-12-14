@@ -13,7 +13,7 @@
 
 ## Quick Start
 
-Install [Git](https://git-scm.com/downloads), the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and [Docker with Compose](https://docs.docker.com/compose/install/).
+Install [Git](https://git-scm.com/downloads), the [.NET 10 SDK and ASP.NET Core runtime](docs/getting-started.md#check-the-net-runtime), and [Docker with Compose](https://docs.docker.com/compose/install/). Use Docker Engine 28 or newer for loopback port isolation.
 
 ```bash
 git clone https://github.com/BugFactoryX/AICore.git
@@ -22,12 +22,19 @@ docker compose up -d
 dotnet build AICore.sln
 ```
 
-The Compose service starts a loopback-only Elasticsearch instance for the synthetic demo catalog. On first startup, AICore prepares private local storage and seeds five demo products into that catalog.
+Compose provides a loopback Elasticsearch instance for the synthetic **Legacy** catalog. The API seeds five demo products into a fresh catalog. For V2 search or benchmarks, prepare a [dedicated catalog](docs/getting-started.md#prepare-the-dedicated-elasticsearch-instance).
 
-The included module uses **ChatGPT OAuth** by default. Sign in with an eligible account before sending a prompt. For Ollama or an OpenAI API key, choose the supplied connection as described in [LLM Providers](#llm-providers). To try the Console conversation below, set `Sessions.Enabled` to `true` in the [shared settings file](Common/AICore.Configurations/Configurations/appsettings.json) before starting the API. AICore prepares the private session key on first use.
+Choose a [model connection](#llm-providers). For saved conversations in the Console, set `Sessions.Enabled` to `true` in the [shared settings file](Common/AICore.Configurations/Configurations/appsettings.json) before starting the API.
+
+If you use the default **ChatGPT OAuth** connection, sign in with an eligible account.
 
 ```bash
-dotnet run --project Presentation/AICore.API --no-build -- --chatgpt-login
+dotnet run --project Presentation/AICore.API -- --chatgpt-login
+```
+
+Start the API with the chosen connection.
+
+```bash
 dotnet run --project Presentation/AICore.API
 ```
 
@@ -37,7 +44,7 @@ Wait for the API to listen on `http://127.0.0.1:5000`. Run the Console in anothe
 dotnet run --project Tools/AICore.Console
 ```
 
-Select **Új beszélgetés** (**New conversation**) and enter `Fekete férfi Nike pólót keresek XL méretben.` The demo catalog contains the matching product `DEMO-01`.
+Select **Új beszélgetés** (**New conversation**) and enter `Fekete férfi Nike pólót keresek XL méretben.` The demo catalog contains `DEMO-01` for that search. Use the [local setup checks](docs/getting-started.md#verify-the-local-setup) to verify API startup and model access.
 
 ## Key Features
 
@@ -105,20 +112,19 @@ flowchart LR
 dotnet test AICore.sln -c Release
 ```
 
-The automated suite uses synthetic providers and isolated test data. Live benchmark runs use the configured API, catalog, and model, and may consume provider quota.
+The tests use synthetic providers and isolated test data.
 
 ## Benchmark and MCP
 
-With the API running against the Legacy catalog, list profiles and select a single smoke case.
+List the packaged profiles and build the MCP server to discover and inspect benchmark evidence.
 
 ```bash
 dotnet run --project Tools/AICore.Benchmark -- list
-dotnet run --project Tools/AICore.Benchmark -- run clothing-smoke --case black-nike-xl --parallelism 1
 dotnet publish Tools/AICore.MCP -c Release -o .artifacts/AICore.MCP
 ```
 
-The project Codex configuration loads the published MCP server. See the [benchmark guide](docs/benchmarking.md) for catalog selection, run approvals, Unix permissions, and saved results.
+Open a new Codex session in the project and call `list_benchmarks` to check discovery. The [benchmark guide](docs/benchmarking.md) covers a single-case Legacy smoke run, V2 setup, MCP permissions, and saved results. Live runs use the configured model and require [approval for the target and budget](docs/engineering-guidelines.md#mcp-usage).
 
 ## Documentation
 
-[Getting Started](docs/getting-started.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) · [API Reference](docs/api-reference.md) · [AI Modules](docs/ai/modules.md) · [LLM Providers](docs/ai/llm-providers.md) · [Benchmarking & MCP](docs/benchmarking.md)
+[Getting Started](docs/getting-started.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) · [API Reference](docs/api-reference.md) · [AI Modules](docs/ai/modules.md) · [LLM Providers](docs/ai/llm-providers.md) · [Benchmarking & MCP](docs/benchmarking.md) · [Contributing](AGENTS.md)

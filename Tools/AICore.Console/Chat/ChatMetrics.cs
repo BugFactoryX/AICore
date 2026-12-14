@@ -54,13 +54,13 @@ internal static class ChatMetrics
     public static string SessionState(SessionStatus status) => Messages.Get(status == SessionStatus.Archived
         ? LocalizationKeys.SessionArchived : LocalizationKeys.SessionActive);
 
-    private static string TurnStatus(StoredTurnStatus status) => Messages.Get(status switch
+    private static string TurnStatus(ChatTurnStatus status) => Messages.Get(status switch
     {
-        StoredTurnStatus.Pending => LocalizationKeys.SessionRecoveryPending,
-        StoredTurnStatus.Completed => LocalizationKeys.ChatReceived,
-        StoredTurnStatus.Cancelled => LocalizationKeys.ChatCancelled,
-        StoredTurnStatus.Interrupted => LocalizationKeys.SessionInterrupted,
-        StoredTurnStatus.Rejected => LocalizationKeys.ChatWarning,
+        ChatTurnStatus.Pending => LocalizationKeys.SessionRecoveryPending,
+        ChatTurnStatus.Completed => LocalizationKeys.ChatReceived,
+        ChatTurnStatus.Cancelled => LocalizationKeys.ChatCancelled,
+        ChatTurnStatus.Interrupted => LocalizationKeys.SessionInterrupted,
+        ChatTurnStatus.Rejected => LocalizationKeys.ChatWarning,
         _ => LocalizationKeys.RequestFailed
     });
 

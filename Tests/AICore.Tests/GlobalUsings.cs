@@ -38,10 +38,10 @@ global using AICore.Benchmark.Execution.Models;
 global using AICore.Benchmark.Results;
 global using AICore.Benchmark.Results.Models;
 global using AICore.BusinessLogic.Features.ClothingSearch.Catalog;
+global using AICore.Configurations;
 global using AICore.Console.Chat;
 global using AICore.Console.Clients;
 global using AICore.Console.Menus;
-global using AICore.Configurations;
 global using AICore.Contracts;
 global using AICore.Contracts.Models;
 global using AICore.Contracts.Models.Clothing;
@@ -68,8 +68,8 @@ global using AICore.Sessions.Models;
 global using AICore.Sessions.Persistence.Sqlite;
 global using AICore.Sessions.Services;
 global using AICore.Sessions.Usage;
-global using AICore.Tests.Sessions;
 global using AICore.Tests.Catalog;
+global using AICore.Tests.Sessions;
 global using Elastic.Clients.Elasticsearch;
 global using Elastic.Transport;
 global using Elastic.Transport.Extensions;
@@ -88,9 +88,7 @@ global using ModelContextProtocol.Client;
 global using ModelContextProtocol.Protocol;
 global using Spectre.Console;
 global using Spectre.Console.Rendering;
-
 global using ConsoleRegistration = AICore.Console.DependencyInjection.ServiceRegistration;
-global using ChatTurnStatus = AICore.Contracts.Models.Sessions.ChatTurnStatus;
 global using HttpMethod = System.Net.Http.HttpMethod;
 
 [assembly: Parallelize(Scope = ExecutionScope.ClassLevel)]
