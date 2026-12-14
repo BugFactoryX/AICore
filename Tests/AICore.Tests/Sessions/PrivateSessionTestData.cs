@@ -34,7 +34,8 @@ internal sealed class PrivateSessionTestData : IDisposable
     public LocalDataPaths Paths { get; }
 
     public ServiceProvider OpenServices(CancellationToken cancellationToken, SessionDataScope scope = SessionDataScope.Interactive,
-        SessionBudgetOptions? budget = null, SessionModelOptions[]? models = null, int? contextLimit = null)
+        SessionBudgetOptions? budget = null, SessionModelOptions[]? models = null, int? contextLimit = null,
+        Action<SqliteTransaction, CancellationToken>? commitFinalization = null, int? storageTimeoutSeconds = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton(Paths);
@@ -46,7 +47,17 @@ internal sealed class PrivateSessionTestData : IDisposable
             options.Budget = budget;
             options.Models = models?.ToList() ?? [];
             options.ContextLimitTokens = contextLimit ?? options.ContextLimitTokens;
+            options.StorageTimeoutSeconds = storageTimeoutSeconds ?? options.StorageTimeoutSeconds;
         });
+        if (commitFinalization is not null)
+        {
+            services.AddSingleton<ISessionStore>(provider =>
+            {
+                var options = provider.GetRequiredService<IOptions<SessionsOptions>>().Value;
+                var database = new SessionDatabase(Paths.GetSessionDatabaseFile(options.Scope), options.StorageTimeoutSeconds, commitFinalization);
+                return new SqliteSessionStore(Paths, options, database);
+            });
+        }
 
         var provider = services.BuildServiceProvider();
         try

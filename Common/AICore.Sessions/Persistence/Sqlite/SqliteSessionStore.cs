@@ -1,6 +1,6 @@
 namespace AICore.Sessions.Persistence.Sqlite;
 
-internal sealed class SqliteSessionStore(LocalDataPaths paths, SessionsOptions options) : ISessionStore, IDisposable
+internal sealed class SqliteSessionStore(LocalDataPaths paths, SessionsOptions options, SessionDatabase? database = null) : ISessionStore, IDisposable
 {
     private const int TokenColumnCount = 6;
     private const string CountedTokens = """
@@ -12,7 +12,7 @@ internal sealed class SqliteSessionStore(LocalDataPaths paths, SessionsOptions o
         FROM model_calls c JOIN turns t ON t.session_id = c.session_id AND t.request_id = c.request_id
         WHERE c.session_id = $session AND ($history IS NULL OR t.history_id = $history) AND c.status <> $skipped
         """;
-    private readonly SessionDatabase _database = new(paths.GetSessionDatabaseFile(options.Scope), options.StorageTimeoutSeconds);
+    private readonly SessionDatabase _database = database ?? new(paths.GetSessionDatabaseFile(options.Scope), options.StorageTimeoutSeconds);
 
     public void Initialize(DateTimeOffset now, CancellationToken cancellationToken) => _database.Initialize(now, cancellationToken);
 
@@ -344,17 +344,13 @@ internal sealed class SqliteSessionStore(LocalDataPaths paths, SessionsOptions o
         });
 
     public ChatTurnDetailDto FinishTurn(ChatTurnFinish request, DateTimeOffset finishedAt, CancellationToken cancellationToken) =>
-        _database.InTransaction(true, cancellationToken, (connection, transaction) =>
+        _database.FinalizeTransaction(cancellationToken, (connection, transaction) =>
         {
             var current = FindTurn(connection, transaction, request.SessionId, request.RequestId)
                 ?? throw new SessionException(SessionErrorCode.NotFound);
             if (current.Receipt.Status != ChatTurnStatus.Pending)
             {
-                var sameResponse = current.Response == request.Response
-                    || (current.Response?.ClothingSearch is not null && request.Response?.ClothingSearch is not null
-                        && JsonElement.DeepEquals(JsonSerializer.SerializeToElement(current.Response), JsonSerializer.SerializeToElement(request.Response)));
-                return current.Receipt.Status == request.Status && sameResponse
-                    ? current : throw new SessionException(SessionErrorCode.Conflict);
+                return RequireMatchingFinish(current, request);
             }
 
             var historyId = current.Receipt.HistoryId;
@@ -375,29 +371,18 @@ internal sealed class SqliteSessionStore(LocalDataPaths paths, SessionsOptions o
             TouchConversation(connection, transaction, request.SessionId, historyId, timestamp);
             return FindTurn(connection, transaction, request.SessionId, request.RequestId)
                 ?? throw new SessionException(SessionErrorCode.StorageUnavailable);
+        }, (connection, transaction) =>
+        {
+            var current = FindTurn(connection, transaction, request.SessionId, request.RequestId);
+            return current is null or { Receipt.Status: ChatTurnStatus.Pending } ? null : RequireMatchingFinish(current, request);
         });
 
     public ModelCall RecordCall(ModelCall call, CancellationToken cancellationToken) =>
         _database.InTransaction(true, cancellationToken, (connection, transaction) =>
         {
-            using (var read = SessionDatabase.Command(connection, transaction, """
-                SELECT request_id, status, reported_input, reported_output, reported_total, reported_cached, reported_reasoning, reported_cache_write,
-                       estimated_input, estimated_output, estimated_total, estimated_cached, estimated_reasoning, estimated_cache_write,
-                       cost_currency, cost_micros, pricing_revision, duration_ms, reported_model_id
-                FROM model_calls WHERE session_id = $session AND id = $id;
-                """, ("$session", call.SessionId), ("$id", call.CallId)))
-            using (var reader = read.ExecuteReader())
+            if (FindModelCall(connection, transaction, call.SessionId, call.CallId) is { } existing)
             {
-                if (reader.Read())
-                {
-                    var costStart = 2 + 2 * TokenColumnCount;
-                    var currency = ReadString(reader, costStart);
-                    var existing = new ModelCall(call.CallId, call.SessionId, reader.GetGuid(0), (ModelCallStatus)reader.GetInt32(1),
-                        ReadTokens(reader, 2), ReadTokens(reader, 2 + TokenColumnCount),
-                        currency is null ? null : new SessionMoneyDto(currency, reader.GetInt64(costStart + 1)), ReadString(reader, costStart + 2),
-                        reader.IsDBNull(costStart + 3) ? null : reader.GetInt64(costStart + 3), ReadString(reader, costStart + 4));
-                    return existing == call ? existing : throw new SessionException(SessionErrorCode.Conflict);
-                }
+                return existing == call ? existing : throw new SessionException(SessionErrorCode.Conflict);
             }
 
             var turn = FindTurn(connection, transaction, call.SessionId, call.RequestId)
@@ -444,8 +429,13 @@ internal sealed class SqliteSessionStore(LocalDataPaths paths, SessionsOptions o
 
     public void SettleCall(ModelCall call, CancellationToken cancellationToken)
     {
-        var changed = _database.InTransaction(true, cancellationToken, (connection, transaction) =>
+        var stored = _database.FinalizeTransaction(cancellationToken, (connection, transaction) =>
         {
+            if (ReadSettledCall(connection, transaction, call) is { } existing)
+            {
+                return existing;
+            }
+
             var reported = call.ReportedTokens;
             using var command = SessionDatabase.Command(connection, transaction, """
                 UPDATE model_calls SET status = $status, reported_input = $ri, reported_output = $ro, reported_total = $rt,
@@ -457,15 +447,45 @@ internal sealed class SqliteSessionStore(LocalDataPaths paths, SessionsOptions o
                 ("$currency", call.EstimatedCost?.Currency), ("$cost", call.EstimatedCost?.AmountMicros),
                 ("$duration", call.DurationMilliseconds), ("$model", call.ReportedModelId), ("$session", call.SessionId),
                 ("$request", call.RequestId), ("$id", call.CallId), ("$reserved", (int)ModelCallStatus.Reserved));
-            return command.ExecuteNonQuery() == 1;
-        });
-        if (!changed)
+            if (command.ExecuteNonQuery() != 1)
+            {
+                throw new SessionException(SessionErrorCode.Conflict);
+            }
+
+            return call;
+        }, (connection, transaction) => ReadSettledCall(connection, transaction, call));
+        if (stored != call)
         {
             throw new SessionException(SessionErrorCode.Conflict);
         }
     }
 
     public void Dispose() => _database.Dispose();
+
+    private static ChatTurnDetailDto RequireMatchingFinish(ChatTurnDetailDto current, ChatTurnFinish request)
+    {
+        var sameResponse = current.Response == request.Response
+            || (current.Response?.ClothingSearch is not null && request.Response?.ClothingSearch is not null
+                && JsonElement.DeepEquals(JsonSerializer.SerializeToElement(current.Response), JsonSerializer.SerializeToElement(request.Response)));
+        if (current.Receipt.Status == request.Status && sameResponse)
+        {
+            return current;
+        }
+
+        throw new SessionException(SessionErrorCode.Conflict);
+    }
+
+    private static ModelCall? ReadSettledCall(SqliteConnection connection, SqliteTransaction transaction, ModelCall call)
+    {
+        var existing = FindModelCall(connection, transaction, call.SessionId, call.CallId);
+        if (existing is null || existing.RequestId != call.RequestId || existing.EstimatedTokens != call.EstimatedTokens
+            || existing.PricingRevision != call.PricingRevision)
+        {
+            throw new SessionException(SessionErrorCode.Conflict);
+        }
+
+        return existing.Status == ModelCallStatus.Reserved ? null : existing;
+    }
 
     private static ChatTurnReceiptDto RequirePendingTurn(SqliteConnection connection, SqliteTransaction transaction, Guid sessionId, Guid requestId)
     {
@@ -533,6 +553,28 @@ internal sealed class SqliteSessionStore(LocalDataPaths paths, SessionsOptions o
         RequireOneChange(moveEntry);
         TouchConversation(connection, transaction, turn.SessionId, historyId, now);
         return historyId;
+    }
+
+    private static ModelCall? FindModelCall(SqliteConnection connection, SqliteTransaction transaction, Guid sessionId, Guid callId)
+    {
+        using var read = SessionDatabase.Command(connection, transaction, """
+            SELECT request_id, status, reported_input, reported_output, reported_total, reported_cached, reported_reasoning, reported_cache_write,
+                   estimated_input, estimated_output, estimated_total, estimated_cached, estimated_reasoning, estimated_cache_write,
+                   cost_currency, cost_micros, pricing_revision, duration_ms, reported_model_id
+            FROM model_calls WHERE session_id = $session AND id = $id;
+            """, ("$session", sessionId), ("$id", callId));
+        using var reader = read.ExecuteReader();
+        if (!reader.Read())
+        {
+            return null;
+        }
+
+        var costStart = 2 + 2 * TokenColumnCount;
+        var currency = ReadString(reader, costStart);
+        return new ModelCall(callId, sessionId, reader.GetGuid(0), (ModelCallStatus)reader.GetInt32(1),
+            ReadTokens(reader, 2), ReadTokens(reader, 2 + TokenColumnCount),
+            currency is null ? null : new SessionMoneyDto(currency, reader.GetInt64(costStart + 1)), ReadString(reader, costStart + 2),
+            ReadLong(reader, costStart + 3), ReadString(reader, costStart + 4));
     }
 
     private static void InsertCall(SqliteConnection connection, SqliteTransaction transaction, ModelCall call)

@@ -65,6 +65,7 @@ global using AICore.Sessions.Abstractions;
 global using AICore.Sessions.DependencyInjection;
 global using AICore.Sessions.Exceptions;
 global using AICore.Sessions.Models;
+global using AICore.Sessions.Persistence.Sqlite;
 global using AICore.Sessions.Services;
 global using AICore.Sessions.Usage;
 global using AICore.Tests.Sessions;

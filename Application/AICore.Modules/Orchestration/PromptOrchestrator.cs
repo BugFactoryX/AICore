@@ -99,11 +99,11 @@ public sealed class PromptOrchestrator(IReadOnlyList<IChatModule> modules, Sessi
     private ChatResponseDto CompleteTurn(ChatTurnReceiptDto turn, ChatTurnStatus status, ChatResponseDto response, Guid correlationId)
     {
         // Store the terminal outcome even when the connection has already closed.
+        var finish = new ChatTurnFinish(turn.SessionId, turn.RequestId, status, response with { CorrelationId = correlationId });
         using var finalization = new CancellationTokenSource(sessions.StorageTimeout);
         try
         {
-            var stored = sessions.FinishTurn(new ChatTurnFinish(turn.SessionId, turn.RequestId, status,
-                response with { CorrelationId = correlationId }), finalization.Token);
+            var stored = sessions.FinishTurn(finish, finalization.Token);
             return Replay(stored);
         }
         catch (OperationCanceledException) when (finalization.IsCancellationRequested)

@@ -119,11 +119,11 @@ public sealed class LlmCallExecutor(SessionService sessions, ILogger<LlmCallExec
     private void Settle(PreparedModelCall prepared, ModelCallStatus status, ModelTokensDto? usage, string? modelId, long started)
     {
         // A possibly dispatched call keeps its ledger entry even after the caller disconnects.
+        var durationMilliseconds = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         using var finalization = new CancellationTokenSource(sessions.StorageTimeout);
         try
         {
-            sessions.SettleCall(prepared.Call, status, usage, modelId, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                prepared.Tariff, finalization.Token);
+            sessions.SettleCall(prepared.Call, status, usage, modelId, durationMilliseconds, prepared.Tariff, finalization.Token);
         }
         catch (OperationCanceledException) when (finalization.IsCancellationRequested)
         {

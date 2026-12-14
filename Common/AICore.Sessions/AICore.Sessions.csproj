@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="AICore.Tests" />
     <ProjectReference Include="../AICore.Configurations/AICore.Configurations.csproj" />
     <ProjectReference Include="../AICore.Contracts/AICore.Contracts.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" />

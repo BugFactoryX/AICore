@@ -1,10 +1,15 @@
 namespace AICore.Sessions.Persistence.Sqlite;
 
-internal sealed class SessionDatabase(string databasePath, int timeoutSeconds) : IDisposable
+internal sealed class SessionDatabase(string databasePath, int timeoutSeconds,
+    Action<SqliteTransaction, CancellationToken>? commitFinalization = null) : IDisposable
 {
     private const int ApplicationId = 0x41494353;
     private const int InitialSchemaVersion = 1;
     private const int SchemaVersion = 2;
+    private const int SqliteBusy = 5;
+    private const int SqliteLocked = 6;
+    private const int FinalizationAttempts = 3;
+    private const int ReadbackAttempts = 2;
     private const string Schema = """
         CREATE TABLE sessions (
             id TEXT NOT NULL PRIMARY KEY,
@@ -160,22 +165,43 @@ internal sealed class SessionDatabase(string databasePath, int timeoutSeconds) :
 
     public T InTransaction<T>(bool write, CancellationToken cancellationToken, Func<SqliteConnection, SqliteTransaction, T> operation)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        EnsureInitialized();
         try
         {
-            ValidateDatabaseFiles();
-            using var connection = Connect(databasePath);
-            using var transaction = connection.BeginTransaction(deferred: !write);
-            var result = operation(connection, transaction);
-            cancellationToken.ThrowIfCancellationRequested();
-            transaction.Commit();
-            return result;
+            return ExecuteTransaction(write, cancellationToken, operation, out _);
         }
-        catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        catch (Exception exception) when (IsStorageFailure(exception))
         {
             cancellationToken.ThrowIfCancellationRequested();
             throw new SessionException(SessionErrorCode.StorageUnavailable);
+        }
+    }
+
+    public T FinalizeTransaction<T>(CancellationToken cancellationToken, Func<SqliteConnection, SqliteTransaction, T> operation,
+        Func<SqliteConnection, SqliteTransaction, T?> readCommitted) where T : class
+    {
+        var started = Stopwatch.GetTimestamp();
+        for (var attempt = 1; ; attempt++)
+        {
+            var commitAttempted = false;
+            try
+            {
+                var waitSeconds = FinalizationWaitSeconds(started, FinalizationAttempts - attempt + 1);
+                return ExecuteTransaction(true, cancellationToken, operation, out commitAttempted, waitSeconds);
+            }
+            catch (Exception exception) when (IsStorageFailure(exception))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                // The failed transaction is disposed. Verify the outcome through a fresh read-only connection.
+                if (commitAttempted && ReadFinalization(readCommitted, started, cancellationToken) is { } stored)
+                {
+                    return stored;
+                }
+
+                if (attempt == FinalizationAttempts || !IsContention(exception))
+                {
+                    throw new SessionException(SessionErrorCode.StorageUnavailable);
+                }
+            }
         }
     }
 
@@ -242,6 +268,67 @@ internal sealed class SessionDatabase(string databasePath, int timeoutSeconds) :
         return command;
     }
 
+    private T ExecuteTransaction<T>(bool write, CancellationToken cancellationToken, Func<SqliteConnection, SqliteTransaction, T> operation,
+        out bool commitAttempted, int? finalizationWaitSeconds = null)
+    {
+        commitAttempted = false;
+        cancellationToken.ThrowIfCancellationRequested();
+        EnsureInitialized();
+        ValidateDatabaseFiles();
+        var mode = finalizationWaitSeconds.HasValue && !write ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWrite;
+        using var connection = Connect(databasePath, mode, finalizationWaitSeconds);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var transaction = connection.BeginTransaction(deferred: !write);
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = operation(connection, transaction);
+        cancellationToken.ThrowIfCancellationRequested();
+        commitAttempted = true;
+        if (finalizationWaitSeconds.HasValue && commitFinalization is not null)
+        {
+            commitFinalization(transaction, cancellationToken);
+        }
+        else
+        {
+            transaction.Commit();
+        }
+
+        return result;
+    }
+
+    private T? ReadFinalization<T>(Func<SqliteConnection, SqliteTransaction, T?> readCommitted, long started,
+        CancellationToken cancellationToken) where T : class
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var waitSeconds = FinalizationWaitSeconds(started, ReadbackAttempts - attempt + 1);
+                return ExecuteTransaction(false, cancellationToken, readCommitted, out _, waitSeconds);
+            }
+            catch (Exception exception) when (IsStorageFailure(exception))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (attempt == ReadbackAttempts || !IsContention(exception))
+                {
+                    throw new SessionException(SessionErrorCode.StorageUnavailable);
+                }
+            }
+        }
+    }
+
+    private int FinalizationWaitSeconds(long started, int attemptsLeft)
+    {
+        // The driver accepts whole seconds. A zero command timeout would mean an unlimited wait.
+        var remainingSeconds = timeoutSeconds - Stopwatch.GetElapsedTime(started).TotalSeconds;
+        return Math.Max(1, (int)Math.Ceiling(remainingSeconds / attemptsLeft));
+    }
+
+    private static bool IsContention(Exception exception) =>
+        exception is SqliteException { SqliteErrorCode: SqliteBusy or SqliteLocked };
+
+    private static bool IsStorageFailure(Exception exception) =>
+        exception is SqliteException or IOException or UnauthorizedAccessException or JsonException or InvalidDataException;
+
     private void CreateDatabase(CancellationToken cancellationToken)
     {
         var temporary = Path.Combine(_directory, $".sessions-{Guid.NewGuid():N}.tmp");
@@ -270,7 +357,7 @@ internal sealed class SessionDatabase(string databasePath, int timeoutSeconds) :
         }
     }
 
-    private SqliteConnection Connect(string path, SqliteOpenMode mode = SqliteOpenMode.ReadWrite)
+    private SqliteConnection Connect(string path, SqliteOpenMode mode = SqliteOpenMode.ReadWrite, int? commandTimeout = null)
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
@@ -278,7 +365,7 @@ internal sealed class SessionDatabase(string databasePath, int timeoutSeconds) :
             Mode = mode,
             Pooling = false,
             ForeignKeys = true,
-            DefaultTimeout = timeoutSeconds
+            DefaultTimeout = commandTimeout ?? timeoutSeconds
         }.ToString());
 
         try

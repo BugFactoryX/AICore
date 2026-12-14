@@ -22,11 +22,11 @@ internal static class SyntheticChat
         } : null
     };
 
-    public static (PromptOrchestrator Chat, Provider Provider) Build(SessionService sessions, Provider? provider = null)
+    public static (PromptOrchestrator Chat, Provider Provider) Build(SessionService sessions, Provider? provider = null, Action? beforeModel = null)
     {
         var client = provider ?? new Provider();
         var executor = new LlmCallExecutor(sessions, NullLogger<LlmCallExecutor>.Instance);
-        return (new PromptOrchestrator([new Module(executor, client)], sessions, NullLogger<PromptOrchestrator>.Instance), client);
+        return (new PromptOrchestrator([new Module(executor, client, beforeModel: beforeModel)], sessions, NullLogger<PromptOrchestrator>.Instance), client);
     }
 
     public static LlmResponseDto Reply(LlmRequestDto request) => new($"Reply {request.UserPrompt}")
@@ -46,7 +46,7 @@ internal static class SyntheticChat
         }
     }
 
-    internal sealed class Module(LlmCallExecutor executor, Provider provider, string id = "test") : IChatModule
+    internal sealed class Module(LlmCallExecutor executor, Provider provider, string id = "test", Action? beforeModel = null) : IChatModule
     {
         public string Id => id;
         public ChatRuntimeRevisionDto RuntimeSettings { get; } = new(id, id, "Synthetic", "test-model", false, null, null, 5);
@@ -56,6 +56,7 @@ internal static class SyntheticChat
 
         public async Task<ChatResponseDto> ExecuteAsync(ChatPrompt prompt, SessionTurnContext? context, CancellationToken cancellationToken)
         {
+            beforeModel?.Invoke();
             var result = await executor.ExecuteAsync(provider, new LlmRequestDto(prompt.Text, "policy"), context, cancellationToken);
             return new ChatResponseDto(result.Response.Text)
             {
