@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/aicore-banner.svg" alt="AICore" width="100%">
   <h1>AICore</h1>
-  <p>Build and evaluate modular AI workflows in .NET. The included catalog module turns natural-language requests into validated product searches.</p>
+  <p>AICore is a modular .NET 10 platform for LLM orchestration with OpenAI and Ollama. Its reference catalog module validates search criteria extracted from natural language and queries Elasticsearch.</p>
   <p>
     <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4?style=flat-square">
     <img alt="ASP.NET Core" src="https://img.shields.io/badge/ASP.NET_Core-API-285B9F?style=flat-square">
@@ -45,7 +45,7 @@ Select **Új beszélgetés** (**New conversation**) and enter `Fekete férfi Nik
 - **ChatGPT OAuth** for eligible accounts, alongside API-key and local model connections.
 - **Catalog search and structured extraction** with validated criteria, preferences, and exclusions.
 - **Saved conversations** with authenticated session storage and separate histories.
-- **Benchmarks and MCP** for running and inspecting versioned cases through the public API.
+- **AI benchmarking** through a CLI and a stdio Model Context Protocol (MCP) server. MCP clients can inspect versioned benchmark results and start operator-approved runs.
 
 ## Console Application
 
@@ -85,6 +85,8 @@ dotnet run --project Presentation/AICore.API -- --chatgpt-models
 ```
 
 ## Architecture
+
+The ASP.NET Core API follows Clean Architecture. Application modules orchestrate requests through typed contracts, and infrastructure adapters handle model calls and Elasticsearch queries.
 
 ```mermaid
 flowchart LR
