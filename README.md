@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/assets/aicore-banner.svg" alt="AICore" width="100%">
+  <img src="docs/assets/aicore-banner.svg" alt="AICore modular .NET AI platform banner connecting models, the catalog and conversations" width="100%">
   <h1>AICore</h1>
   <p>AICore is a modular .NET 10 platform for LLM orchestration with OpenAI and Ollama. Its reference catalog module validates search criteria extracted from natural language and queries Elasticsearch.</p>
   <p>
@@ -128,3 +128,7 @@ Open a new Codex session in the project and call `list_benchmarks` to check disc
 ## Documentation
 
 [Getting Started](docs/getting-started.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) · [API Reference](docs/api-reference.md) · [AI Modules](docs/ai/modules.md) · [LLM Providers](docs/ai/llm-providers.md) · [Benchmarking & MCP](docs/benchmarking.md) · [Contributing](AGENTS.md)
+
+## Related Projects
+
+- [AIEngineeringPatterns](https://github.com/BugFactoryX/AIEngineeringPatterns) — Runnable C# lessons on LLM provider abstraction, structured output, tool calling, Model Context Protocol, retrieval and conversation memory.
