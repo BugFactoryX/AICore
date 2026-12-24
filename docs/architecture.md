@@ -75,7 +75,7 @@ The API binds configured routes and owns correlation, authentication, and transp
 
 ## Local session lifecycle
 
-The API composition root calls `AddSessions` to register the session service, validate its options, and bind `ISessionStore` to the Sessions project's internal SQLite adapter. The API registers its own HTTP access policy and validates the selected scope's local key before initializing the store. Initialization takes the database lease, checks the schema, and marks any remaining pending turns as interrupted before the server listens. [Session registration](../Common/AICore.Sessions/DependencyInjection/SessionRegistration.cs) · [API access registration](../Presentation/AICore.API/DependencyInjection/SessionAccessRegistration.cs)
+The API composition root calls `AddSessions` to register the session service, validate its options, and bind `ISessionStore` to the Sessions project's internal SQLite adapter. The API registers its own HTTP access policy and validates the selected scope's local key before initializing the store. Initialization takes the database lease, checks the schema, and marks any remaining pending turns as interrupted before the server listens. [Session registration](../Common/AICore.Sessions/DependencyInjection/SessionRegistration.cs) · [API access registration](../Presentation/AICore.API/Sessions/SessionAccessRegistration.cs)
 
 The session controller authorizes loopback clients with the scope's key and calls `SessionService`. The SQLite adapter commits session, turn, and message changes transactionally. A session can contain several typed sub-histories and model routes. Usage aggregates over the whole session or one history, with independent reported and estimated tokens and separate costs by currency.
 

@@ -1,7 +1,7 @@
-namespace AICore.Tests.Sessions;
+namespace AICore.Tests.Providers;
 
 [TestClass]
-public sealed class ProviderUsageTests(TestContext context)
+public sealed class ProviderClientTests(TestContext context)
 {
     private static readonly LlmRequestDto Request = new("current", "policy")
     {
@@ -83,6 +83,42 @@ public sealed class ProviderUsageTests(TestContext context)
         Assert.AreEqual(1, handler.RequestCount);
     }
 
+    [TestMethod]
+    [DataRow(HttpStatusCode.Unauthorized, ChatErrorCode.AuthenticationRequired)]
+    [DataRow(HttpStatusCode.Forbidden, ChatErrorCode.PermissionDenied)]
+    [DataRow(HttpStatusCode.NotFound, ChatErrorCode.ModelNotFound)]
+    [DataRow(HttpStatusCode.TooManyRequests, ChatErrorCode.RateLimit)]
+    [DataRow(HttpStatusCode.RequestTimeout, ChatErrorCode.ProviderTimeout)]
+    [DataRow(HttpStatusCode.BadGateway, ChatErrorCode.ProviderUnavailable)]
+    [DataRow(HttpStatusCode.BadRequest, ChatErrorCode.InvalidProviderResponse)]
+    public async Task OllamaPreservesTypedHttpFailures(HttpStatusCode status, ChatErrorCode expected)
+    {
+        using var handler = new ProviderHandler("{}", "application/json", status);
+        using var http = CreateHttpClient(handler);
+        using var client = new OllamaClient(http, Connection(), NullLogger<OllamaClient>.Instance);
+
+        var failure = await Assert.ThrowsExactlyAsync<LlmClientException>(() => client.ChatAsync(Request, context.CancellationToken));
+
+        Assert.AreEqual(expected, failure.Code);
+        Assert.AreEqual(status, failure.StatusCode);
+        Assert.AreEqual(1, handler.RequestCount);
+    }
+
+    [TestMethod]
+    [DataRow("{\"done\":false,\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"answer\"}}")]
+    [DataRow("{\"done\":true,\"message\":{\"role\":\"user\",\"content\":\"answer\"}}")]
+    public async Task OllamaRejectsAmbiguousOrNonAssistantResponses(string payload)
+    {
+        using var handler = new ProviderHandler(payload, "application/json");
+        using var http = CreateHttpClient(handler);
+        using var client = new OllamaClient(http, Connection(), NullLogger<OllamaClient>.Instance);
+
+        var failure = await Assert.ThrowsExactlyAsync<LlmClientException>(() => client.ChatAsync(Request, context.CancellationToken));
+
+        Assert.AreEqual(ChatErrorCode.InvalidProviderResponse, failure.Code);
+        Assert.AreEqual(1, handler.RequestCount);
+    }
+
     private static HttpClient CreateHttpClient(ProviderHandler handler) => new(handler, disposeHandler: false)
     {
         BaseAddress = new Uri("https://synthetic.invalid/")
@@ -96,7 +132,7 @@ public sealed class ProviderUsageTests(TestContext context)
         MaxTokens = 128
     };
 
-    private sealed class ProviderHandler(string payload, string mediaType) : HttpMessageHandler
+    private sealed class ProviderHandler(string payload, string mediaType, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         public string? Body { get; private set; }
         public int RequestCount { get; private set; }
@@ -105,7 +141,7 @@ public sealed class ProviderUsageTests(TestContext context)
         {
             RequestCount++;
             Body = request.Content is { } content ? await content.ReadAsStringAsync(cancellationToken) : null;
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(payload, Encoding.UTF8, mediaType) };
+            return new HttpResponseMessage(status) { Content = new StringContent(payload, Encoding.UTF8, mediaType) };
         }
     }
 }

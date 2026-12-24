@@ -2,7 +2,8 @@ namespace AICore.Benchmark.Execution.Evaluation;
 
 internal static class AdvancedClothingEvaluator
 {
-    public const string Revision = "clothing-dialogue/1";
+    public const string Revision = "clothing-dialogue/2";
+    public const string PreviousRevision = "clothing-dialogue/1";
 
     public static BenchmarkTurnEvaluationDto? Evaluate(BenchmarkSearchExpectationDto expected, ClothingSearchCriteriaDto? previous,
         ChatResponseDto response, bool? isolated, bool? noModelCall)
@@ -30,8 +31,15 @@ internal static class AdvancedClothingEvaluator
 
         if (page is null)
         {
-            return new BenchmarkTurnEvaluationDto(false, Extraction: false, ProductMatch: false, VariantMatch: false, Ranking: false,
-                HistoryIsolation: isolated, NoModelCall: noModelCall);
+            var missing = criteria.Conditions.Select(condition => new BenchmarkConditionDifferenceDto(condition.Field, condition.Kind)).ToArray();
+            return new BenchmarkTurnEvaluationDto(false,
+                Required: missing.Any(condition => condition.Kind == ExtractionConditionKind.Required) ? false : null,
+                Preferred: missing.Any(condition => condition.Kind == ExtractionConditionKind.Preferred) ? false : null,
+                Excluded: missing.Any(condition => condition.Kind == ExtractionConditionKind.Excluded) ? false : null,
+                NumericRange: criteria.Conditions.Any(condition => condition.Match == ClothingSearchMatch.Range) ? false : null,
+                Extraction: false, ProductMatch: false, VariantMatch: false, Ranking: false,
+                HistoryIsolation: isolated, NoModelCall: noModelCall)
+            { Differences = missing };
         }
 
         return EvaluatePage(criteria, products, expected, previous, page, isolated, noModelCall);
@@ -67,7 +75,8 @@ internal static class AdvancedClothingEvaluator
             KindCorrect(keys, differences, ExtractionConditionKind.Excluded),
             numeric.Length > 0 ? numeric.All(key => SameField(criteria.Conditions, actual, key)) : null,
             differences.Length == 0 && criteria.Sort == page.Criteria.Sort, productMatch, variantMatch, rank,
-            retention, modification, isolated, noModelCall) { Differences = differences };
+            retention, modification, isolated, noModelCall)
+        { Differences = differences };
     }
 
     private static (bool? Retention, bool? Modification) ContextChecks(ClothingSearchCriteriaDto? previous,

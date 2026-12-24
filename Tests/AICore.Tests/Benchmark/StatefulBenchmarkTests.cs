@@ -24,7 +24,7 @@ public sealed class StatefulBenchmarkTests(TestContext context)
         var seed = AdvancedClothingSeed.Generate(CatalogSeedProfile.Benchmark, token);
         using var index = CreateIndex(seed, fixture, 3);
         var provider = new SyntheticChat.Provider((request, _) => Task.FromResult(Reply(request, fixture)));
-        await using var host = new ConsoleSessionFixture(SessionDataScope.Benchmark);
+        await using var host = new LocalSessionApiFixture(SessionDataScope.Benchmark);
         await StartApiAsync(host, index, provider, token, contextWindow: contextWindow);
         var port = host.Address.Port;
         var restartCount = 0;
@@ -106,7 +106,7 @@ public sealed class StatefulBenchmarkTests(TestContext context)
 
             return Reply(request, fixture);
         });
-        await using var host = new ConsoleSessionFixture(SessionDataScope.Benchmark);
+        await using var host = new LocalSessionApiFixture(SessionDataScope.Benchmark);
         await StartApiAsync(host, index, provider, token);
         using var configuration = host.CreateSettings("en");
         var services = new ServiceCollection();
@@ -143,6 +143,7 @@ public sealed class StatefulBenchmarkTests(TestContext context)
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public async Task RunsCancelsAndResumesOverMcpWithAnIsolatedSyntheticApi()
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
@@ -167,7 +168,7 @@ public sealed class StatefulBenchmarkTests(TestContext context)
 
             return Reply(request, fixture);
         });
-        await using var api = new ConsoleSessionFixture(SessionDataScope.Benchmark);
+        await using var api = new LocalSessionApiFixture(SessionDataScope.Benchmark);
         await StartApiAsync(api, index, provider, token);
         var package = BenchmarkMcpTests.CopyHostForApi(api.Paths.RootPath, api.Address);
         var runId = Guid.NewGuid();
@@ -264,7 +265,7 @@ public sealed class StatefulBenchmarkTests(TestContext context)
         }
     }
 
-    private static Task StartApiAsync(ConsoleSessionFixture host, SyntheticClothingIndex index, SyntheticChat.Provider provider,
+    private static Task StartApiAsync(LocalSessionApiFixture host, SyntheticClothingIndex index, SyntheticChat.Provider provider,
         CancellationToken token, int port = 0, int contextWindow = ContextWindow)
     {
         var model = SyntheticChat.Model(contextWindow: contextWindow);
@@ -283,7 +284,7 @@ public sealed class StatefulBenchmarkTests(TestContext context)
     public async Task BenchmarkClientCannotAccessAnInteractiveSessionEvenWithEqualKeyBytes()
     {
         var token = context.CancellationToken;
-        await using var host = new ConsoleSessionFixture();
+        await using var host = new LocalSessionApiFixture();
         host.ReuseInteractiveKeyForBenchmark();
         var provider = new SyntheticChat.Provider();
         await host.StartAsync(token, provider);
@@ -307,7 +308,7 @@ public sealed class StatefulBenchmarkTests(TestContext context)
         {
             SequenceNumber = seed.Products.Count - 1,
             Mapping = JsonSerializer.SerializeToElement(new { _meta = new { catalog_revision = seed.Revision } }),
-            AdvancedSearchReply = query =>
+            SearchReply = query =>
             {
                 var page = queue.Dequeue();
                 Assert.AreEqual(page.Offset, query.GetProperty("from").GetInt32());
@@ -336,7 +337,10 @@ public sealed class StatefulBenchmarkTests(TestContext context)
         var sort = expected.Sort != (earlier?.Sort ?? ClothingSearchSort.Relevance) ? expected.Sort : (ClothingSearchSort?)null;
         var body = new
         {
-            intent = "productSearch", edits, sort, sortEvidence = sort is null ? null : turn.Prompt,
+            intent = "productSearch",
+            edits,
+            sort,
+            sortEvidence = sort is null ? null : turn.Prompt,
             allProducts = step == 0 && expected.Conditions.Length == 0,
             resetEvidence = step == 0 && expected.Conditions.Length == 0 ? turn.Prompt : null
         };

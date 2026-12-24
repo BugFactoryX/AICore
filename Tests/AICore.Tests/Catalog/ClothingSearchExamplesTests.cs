@@ -44,7 +44,7 @@ public sealed class ClothingSearchExamplesTests(TestContext context)
         var useLive = string.Equals(Environment.GetEnvironmentVariable(LiveOption), "true", StringComparison.OrdinalIgnoreCase);
         using var syntheticIndex = new SyntheticClothingIndex(indexName);
         var samples = new Queue<ExampleMatch[]>(new[] { shirts, jackets, refined, rated, browse, browse });
-        syntheticIndex.AdvancedSearchReply = request =>
+        syntheticIndex.SearchReply = request =>
         {
             var sample = samples.Dequeue();
             var offset = request.GetProperty("from").GetInt32();
@@ -90,7 +90,7 @@ public sealed class ClothingSearchExamplesTests(TestContext context)
                 """,
             _ => throw new AssertFailedException("Paging must not reach the synthetic model.")
         })));
-        await using var host = new ConsoleSessionFixture();
+        await using var host = new LocalSessionApiFixture();
         await host.StartAsync(token, createModule: services => StatefulClothingSearchTests.CreateModule(
             services.GetRequiredService<SessionService>(), search, provider, services.GetRequiredService<LlmCallExecutor>()),
             model: SyntheticChat.Model(contextWindow: 8_192));

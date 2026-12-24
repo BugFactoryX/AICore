@@ -1,8 +1,10 @@
-namespace AICore.LLMClients.Clients.OpenAI;
+namespace AICore.LLMClients.Clients.OpenAI.Authentication;
 
 internal sealed class ChatGptLoopback : IDisposable
 {
     private const string CallbackPath = "/auth/callback";
+    private const int MaxHeaderBytes = 16 * 1024;
+    private static readonly TimeSpan CallbackReadTimeout = TimeSpan.FromSeconds(5);
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
 
     public ChatGptLoopback()
@@ -14,13 +16,13 @@ internal sealed class ChatGptLoopback : IDisposable
 
     public Uri RedirectUri { get; }
 
-    public async Task<ChatGptCallbackResult> WaitAsync(string state, CancellationToken cancellationToken)
+    public async Task<ChatGptAuthorizationCallbackResult> WaitAsync(string state, CancellationToken cancellationToken)
     {
         while (true)
         {
             using var connection = await _listener.AcceptTcpClientAsync(cancellationToken);
             using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            requestTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+            requestTimeout.CancelAfter(CallbackReadTimeout);
 
             try
             {
@@ -47,7 +49,7 @@ internal sealed class ChatGptLoopback : IDisposable
         _listener.Stop();
     }
 
-    private async Task<ChatGptCallbackResult?> ProcessCallbackAsync(Stream stream, string state, CancellationToken cancellationToken)
+    private async Task<ChatGptAuthorizationCallbackResult?> ProcessCallbackAsync(Stream stream, string state, CancellationToken cancellationToken)
     {
         var result = ParseCallback(await ReadHeadersAsync(stream, cancellationToken), state);
         var status = result is null ? "400 Bad Request" : "200 OK";
@@ -65,28 +67,40 @@ internal sealed class ChatGptLoopback : IDisposable
         return result;
     }
 
-    private ChatGptCallbackResult? ParseCallback(string headers, string state)
+    private ChatGptAuthorizationCallbackResult? ParseCallback(string headers, string state)
     {
         var lines = headers.Split("\r\n", StringSplitOptions.None);
+        var hosts = lines.Skip(1).Where(line => line.StartsWith("Host:", StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
         if (lines[0].Split(' ', 3) is not ["GET", var target, "HTTP/1.1" or "HTTP/1.0"]
             || !target.StartsWith(CallbackPath + "?", StringComparison.Ordinal)
-            || Array.FindIndex(lines, line => line.Equals($"Host: {RedirectUri.Authority}", StringComparison.OrdinalIgnoreCase)) < 0)
+            || hosts is not [var host]
+            || !host.Equals($"Host: {RedirectUri.Authority}", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
         var query = HttpUtility.ParseQueryString(target[CallbackPath.Length..]);
-        if (query.GetValues("state") is not [var callbackState] || !string.Equals(callbackState, state, StringComparison.Ordinal))
+        if (query.AllKeys.Any(key => key is null || query.GetValues(key) is not [_])
+            || !string.Equals(query[ChatGptOAuthProtocol.State], state, StringComparison.Ordinal))
         {
             return null;
         }
 
-        return new ChatGptCallbackResult(query["code"], query["client_id"], query["error"]);
+        var code = query[ChatGptOAuthProtocol.Code];
+        var error = query[ChatGptOAuthProtocol.Error];
+        var clientId = query[ChatGptOAuthProtocol.ClientId];
+        if ((code is null) == (error is null) || string.IsNullOrWhiteSpace(code ?? error)
+            || (clientId is not null && string.IsNullOrWhiteSpace(clientId)))
+        {
+            return null;
+        }
+
+        return new ChatGptAuthorizationCallbackResult(code, clientId, error);
     }
 
     private static async Task<string> ReadHeadersAsync(Stream stream, CancellationToken cancellationToken)
     {
-        var buffer = new byte[16 * 1024];
+        var buffer = new byte[MaxHeaderBytes];
         var length = 0;
         while (length < buffer.Length)
         {

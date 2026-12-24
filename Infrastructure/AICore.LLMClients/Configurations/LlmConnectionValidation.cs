@@ -5,7 +5,7 @@ public static class LlmConnectionValidation
     public const string OpenAiProvider = "OpenAI";
     private const string OllamaProvider = "Ollama";
     private static readonly Uri DefaultOllamaEndpoint = new("http://localhost:11434");
-    private static readonly Uri DefaultOpenAiEndpoint = new("https://api.openai.com/v1/");
+    private static readonly Uri DefaultOpenAiEndpoint = new(ChatGptOAuthProtocol.Resource + "/");
 
     public static void ApplyDefaults(LlmConnectionOptions connection)
     {

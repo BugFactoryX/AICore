@@ -64,7 +64,7 @@ Successful v2 searches can include the optional `clothingSearch` result. It cont
 
 The optional `clothingSearchOutcome` identifies a v2 conversation, clarification, rejected criteria, unavailable page, or stale page. The Benchmark scope publishes its context and pricing policy, concrete index name, and catalog fingerprint in active-module metadata. A measured reply carries the effective prompt and the base template hash when it invoked the model. The authenticated `GET /api/sessions/{sessionId}/turns/{requestId}` response includes optional `usage` in Benchmark scope. That usage covers only the requested turn and preserves unknown provider token fields. [Benchmark execution plan](benchmarking.md#v2-profiles-and-execution-plan)
 
-The [console client](../Tools/AICore.Console/Clients/ChatHubClient.cs) shows a .NET invocation. The [benchmark client](../Tools/AICore.Benchmark/Clients/BenchmarkApiClient.cs) uses the same invocation with SignalR over WebSockets.
+The [console client](../Tools/AICore.Console/Chat/ChatHubClient.cs) shows a .NET invocation. The [benchmark client](../Tools/AICore.Benchmark/Clients/BenchmarkApiClient.cs) uses the same invocation with SignalR over WebSockets.
 
 ### Stateful SignalR chat
 

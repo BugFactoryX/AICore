@@ -74,7 +74,7 @@ internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
             JsonSerializer.SerializeToUtf8Bytes(run, ReportOptions), cancellationToken);
 
     public async Task<Dictionary<int, BenchmarkCaseCheckpoint>> ReadCasesAsync(Guid runId, CancellationToken cancellationToken,
-        BenchmarkCaseWork[]? expectedWork = null)
+        BenchmarkCaseWork[]? expectedWork = null, bool repairTail = true)
     {
         var path = Path.Combine(RunDirectory(runId), "cases.jsonl");
         var checkpoints = new Dictionary<int, BenchmarkCaseCheckpoint>();
@@ -117,7 +117,7 @@ internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
             }
         }
 
-        if (expectedWork is not null && validLength < bytes.Length)
+        if (repairTail && expectedWork is not null && validLength < bytes.Length)
         {
             cancellationToken.ThrowIfCancellationRequested();
             LocalDataAccess.ValidateFile(path);
@@ -134,7 +134,7 @@ internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
     {
         var path = Path.Combine(RunDirectory(runId), "cases.jsonl");
         LocalDataAccess.ValidateFile(path);
-        await using var file = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read, 4096,
+        await using var file = OpenPrivateFile(path, FileMode.Append, FileAccess.Write, FileShare.Read,
             FileOptions.Asynchronous | FileOptions.WriteThrough);
         var line = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(checkpoint, JsonOptions) + "\n");
         if (file.Length + line.Length > MaxResultBytes)
@@ -234,7 +234,7 @@ internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
             LocalDataAccess.ValidateFile(path);
             return observeOnly
                 ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
-                : new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                : OpenPrivateFile(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
         catch (IOException exception) when (LocalDataAccess.IsSharingViolation(exception))
         {
@@ -268,11 +268,13 @@ internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
     {
         LocalDataAccess.ValidateFile(destination);
         var temporary = $"{destination}.{Guid.NewGuid():N}.tmp";
+        var temporaryCreated = false;
         try
         {
-            await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
+            await using (var file = OpenPrivateFile(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                 FileOptions.Asynchronous | FileOptions.WriteThrough))
             {
+                temporaryCreated = true;
                 await file.WriteAsync(bytes, cancellationToken);
                 await file.FlushAsync(cancellationToken);
             }
@@ -283,6 +285,7 @@ internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
                 try
                 {
                     File.Move(temporary, destination, overwrite: true);
+                    temporaryCreated = false;
                     break;
                 }
                 catch (Exception exception) when (OperatingSystem.IsWindows() && attempt < WindowsReplaceRetries
@@ -295,8 +298,23 @@ internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
         }
         finally
         {
-            File.Delete(temporary);
+            if (temporaryCreated)
+            {
+                File.Delete(temporary);
+            }
         }
+    }
+
+    private static FileStream OpenPrivateFile(string path, FileMode mode, FileAccess access, FileShare share,
+        FileOptions options = FileOptions.None)
+    {
+        var settings = new FileStreamOptions { Mode = mode, Access = access, Share = share, Options = options };
+        if (!OperatingSystem.IsWindows())
+        {
+            settings.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(path, settings);
     }
 
     private static void DeleteReportDirectory(string directory)

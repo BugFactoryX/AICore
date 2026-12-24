@@ -19,9 +19,10 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
     public bool CompleteCount { get; set; } = true;
     public bool AcknowledgeIndex { get; set; } = true;
     public int? FailAfterCreates { get; set; }
+    public ClothingProduct? ConcurrentLegacyProduct { get; set; }
     public long? SequenceNumber { get; set; }
     public JsonElement? Mapping { get; set; }
-    public Func<JsonElement, object>? AdvancedSearchReply { get; set; }
+    public Func<JsonElement, object>? SearchReply { get; set; }
 
     public ElasticsearchClient CreateClient()
     {
@@ -148,7 +149,8 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
         {
             [ReturnedIndexName ?? indexName] = new
             {
-                aliases = new { }, mappings = Mapping,
+                aliases = new { },
+                mappings = Mapping,
                 settings = new { index = new { uuid = IndexUuid, final_pipeline = "_none" } }
             }
         });
@@ -169,6 +171,11 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
 
     private HttpResponseMessage BulkResponse(string content)
     {
+        if (ConcurrentLegacyProduct is { } product)
+        {
+            Documents.Add(product.ProductId, JsonSerializer.SerializeToElement(product, Wire));
+        }
+
         var lines = content.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var items = new List<object>(lines.Length / 2);
         var errors = false;
@@ -202,7 +209,7 @@ internal sealed class SyntheticClothingIndex(string indexName) : HttpMessageHand
     private HttpResponseMessage SearchResponse(string content)
     {
         using var body = JsonDocument.Parse(content);
-        if (AdvancedSearchReply is { } reply)
+        if (SearchReply is { } reply)
         {
             return Json(HttpStatusCode.OK, reply(body.RootElement));
         }

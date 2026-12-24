@@ -11,7 +11,7 @@ public sealed class AdvancedClothingQueryTests(TestContext context)
         using var index = new SyntheticClothingIndex(SeedGenerator.DevelopmentIndexName);
         JsonElement request = default;
         var product = SampleFamily("SYN-01");
-        index.AdvancedSearchReply = body =>
+        index.SearchReply = body =>
         {
             request = body.Clone();
             return PageResponse(1, [new MatchingFamily(product, [1])]);
@@ -68,7 +68,7 @@ public sealed class AdvancedClothingQueryTests(TestContext context)
     {
         using var index = new SyntheticClothingIndex(SeedGenerator.DevelopmentIndexName);
         JsonElement request = default;
-        index.AdvancedSearchReply = body =>
+        index.SearchReply = body =>
         {
             request = body.Clone();
             return PageResponse(0, []);
@@ -105,7 +105,7 @@ public sealed class AdvancedClothingQueryTests(TestContext context)
             new ClothingSearchQuery(criteria, 10, prior), context.CancellationToken));
         Assert.IsFalse(index.Requests.Exists(entry => entry.Path.EndsWith("/_search", StringComparison.Ordinal)));
 
-        index.AdvancedSearchReply = _ =>
+        index.SearchReply = _ =>
         {
             index.SequenceNumber = 22;
             return PageResponse(0, []);
@@ -119,7 +119,7 @@ public sealed class AdvancedClothingQueryTests(TestContext context)
     {
         using var index = new SyntheticClothingIndex(SeedGenerator.DevelopmentIndexName);
         var family = SampleFamily("SYN-01");
-        index.AdvancedSearchReply = _ => PageResponse(1, [new MatchingFamily(family, [family.Variants.Length])]);
+        index.SearchReply = _ => PageResponse(1, [new MatchingFamily(family, [family.Variants.Length])]);
         await Assert.ThrowsAsync<HttpRequestException>(() => OpenSearch(index).FindAdvancedAsync(
             new ClothingSearchQuery(new ClothingSearchCriteriaDto([], ClothingSearchSort.Relevance), 0), context.CancellationToken));
     }
@@ -167,7 +167,8 @@ public sealed class AdvancedClothingQueryTests(TestContext context)
                         total = new { value = match.Offsets.Length, relation = "eq" },
                         hits = match.Offsets.Select(offset => new
                         {
-                            _index = indexName, _id = match.Family.ProductId,
+                            _index = indexName,
+                            _id = match.Family.ProductId,
                             _nested = new { field = "variants", offset }
                         }).ToArray()
                     }
@@ -176,7 +177,9 @@ public sealed class AdvancedClothingQueryTests(TestContext context)
         }).ToArray();
         return new
         {
-            took = 1, timed_out = false, _shards = new { total = 1, successful = 1, failed = 0 },
+            took = 1,
+            timed_out = false,
+            _shards = new { total = 1, successful = 1, failed = 0 },
             hits = new { total = new { value = total, relation = "eq" }, hits }
         };
     }

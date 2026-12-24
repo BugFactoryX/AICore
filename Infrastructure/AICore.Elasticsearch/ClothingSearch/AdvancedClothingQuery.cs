@@ -29,7 +29,9 @@ internal static class AdvancedClothingQuery
             ScoreMode = ChildScoreMode.Max,
             InnerHits = new InnerHits
             {
-                Name = MatchedVariants, Size = InnerHitWindow, Source = false,
+                Name = MatchedVariants,
+                Size = InnerHitWindow,
+                Source = false,
                 Sort = [variantRank, SortField(SkuField, SortOrder.Asc)]
             }
         };
@@ -42,7 +44,9 @@ internal static class AdvancedClothingQuery
             {
                 Field = new FieldSort
                 {
-                    Field = PriceField, Order = priceOrder, Mode = cheapest ? SortMode.Min : SortMode.Max,
+                    Field = PriceField,
+                    Order = priceOrder,
+                    Mode = cheapest ? SortMode.Min : SortMode.Max,
                     Nested = new NestedSortValue
                     {
                         Path = VariantsPath,
@@ -134,7 +138,9 @@ internal static class AdvancedClothingQuery
             {
                 Fields = condition.Field == ClothingSearchField.Text
                     ? new[] { NameText + NameFieldBoost, DescriptionText } : new[] { field },
-                Query = searchText, Type = TextQueryType.CrossFields, Operator = Operator.And
+                Query = searchText,
+                Type = TextQueryType.CrossFields,
+                Operator = Operator.And
             },
             ClothingSearchMatch.Range => new NumberRangeQuery
             {

@@ -149,6 +149,56 @@ public sealed class SessionPersistenceTests(TestContext context)
     }
 
     [TestMethod]
+    [DataRow(140L, null, 20L, null, null, null, 80L, 140L)]
+    [DataRow(null, 140L, null, null, null, null, 80L, 140L)]
+    [DataRow(null, null, 20L, 120L, 10L, 20L, 80L, 150L)]
+    [DataRow(10L, 4L, 14L, null, null, null, 100L, 14L)]
+    [DataRow(null, null, 30L, null, null, null, 100L, 30L)]
+    [DataRow(140L, null, null, null, null, null, null, null)]
+    public void BudgetCountsKnownUsageAcrossRestart(long? input, long? output, long? total, long? cached, long? reasoning,
+        long? cacheWrite, long? estimate, long? expected)
+    {
+        const long tokenLimit = 150;
+        var reported = new ModelTokensDto(input, output, total, cached, reasoning, cacheWrite);
+        var estimated = estimate.HasValue ? new ModelTokensDto(Total: estimate) : null;
+        using var data = new PrivateSessionTestData();
+        SessionDetailDto detail;
+        using (var original = data.OpenServices(CancellationToken))
+        {
+            var sessions = original.GetRequiredService<SessionService>();
+            detail = StartSession(sessions);
+            var request = Turn(detail);
+            Assert.AreEqual(ChatTurnStatus.Pending, sessions.BeginTurn(request, CancellationToken).Receipt.Status);
+            var call = new ModelCall(Guid.NewGuid(), request.SessionId, request.RequestId, ModelCallStatus.Recorded, reported, estimated);
+            Assert.AreEqual(call, sessions.RecordCall(call, CancellationToken));
+            var completed = sessions.FinishTurn(new ChatTurnFinish(request.SessionId, request.RequestId, ChatTurnStatus.Completed,
+                new ChatResponseDto("Recorded response")), CancellationToken);
+            Assert.AreEqual(ChatTurnStatus.Completed, completed.Receipt.Status);
+        }
+
+        using var restarted = data.OpenServices(CancellationToken, budget: new SessionBudgetOptions { MaxTokens = tokenLimit });
+        var reopened = restarted.GetRequiredService<SessionService>();
+        var usage = reopened.GetUsage(detail.Session.SessionId, null, CancellationToken);
+        Assert.AreEqual(reported, usage.ReportedTokens);
+        Assert.AreEqual(estimated, usage.EstimatedTokens);
+        Assert.AreEqual(expected, usage.BudgetedTokens);
+        Assert.AreEqual(expected.HasValue ? Math.Max(0, tokenLimit - expected.Value) : (long?)null, usage.RemainingTokens);
+
+        var next = reopened.BeginTurn(Turn(detail), CancellationToken).Receipt;
+        const long nextTokens = 20;
+        var nextEstimate = new ModelTokensDto(15, 5, nextTokens);
+        if (expected is { } known && known + nextTokens <= tokenLimit)
+        {
+            var reserved = reopened.ReserveCall(next, nextEstimate, nextEstimate, tariff: null, CancellationToken);
+            Assert.AreEqual(ModelCallStatus.Reserved, reserved.Call.Status);
+        }
+        else
+        {
+            Expect(SessionErrorCode.BudgetExceeded, () => reopened.ReserveCall(next, nextEstimate, nextEstimate, tariff: null, CancellationToken));
+        }
+    }
+
+    [TestMethod]
     public void ArchiveAndDeleteRespectAnOpenTurnAndSessionOwnership()
     {
         using var data = new PrivateSessionTestData();

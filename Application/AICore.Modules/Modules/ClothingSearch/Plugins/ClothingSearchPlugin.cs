@@ -53,7 +53,7 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
             {
                 case { Operation: ClothingSearchEditOperation.Set, Condition: { } proposed, RemoveField: null, RemoveKind: null }:
                     var normalized = ClothingSearchCriteria.Normalize(proposed);
-                    if (normalized is null)
+                    if (normalized is null || (normalized.Field == ClothingSearchField.Brand && !HasBrandEvidence(normalized, prior, edit.Evidence)))
                     {
                         return null;
                     }
@@ -189,6 +189,36 @@ public sealed class ClothingSearchPlugin(IClothingProductSearch productSearch, I
 
     private static bool HasEvidence(string input, string? evidence) =>
         !string.IsNullOrWhiteSpace(evidence) && input.Contains(evidence, StringComparison.Ordinal);
+
+    private static bool HasBrandEvidence(ClothingSearchConditionDto condition, ClothingSearchCriteriaDto? prior, string evidence)
+    {
+        if (condition.Values is not { } brands)
+        {
+            return false;
+        }
+
+        string normalizedEvidence;
+        try
+        {
+            normalizedEvidence = evidence.Normalize();
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+
+        foreach (var brand in brands)
+        {
+            if (!ContainsLabel(normalizedEvidence, brand, ClothingFields.Brand)
+                && prior?.Conditions.Any(previous => previous.Field == ClothingSearchField.Brand
+                    && previous.Values?.Contains(brand, StringComparer.OrdinalIgnoreCase) == true) != true)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private static bool HasMisclassifiedCorrection(string input, List<ExtractionConditionDto> conditions)
     {

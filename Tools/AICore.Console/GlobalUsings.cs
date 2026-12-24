@@ -20,6 +20,7 @@ global using AICore.Console.Chat;
 global using AICore.Console.Clients;
 global using AICore.Console.DependencyInjection;
 global using AICore.Console.Menus;
+global using AICore.Console.Sessions;
 global using AICore.Contracts;
 global using AICore.Contracts.Models;
 global using AICore.Contracts.Models.Sessions;

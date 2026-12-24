@@ -18,34 +18,34 @@ internal static class BenchmarkCommands
                 }
                 return 0;
             case ["catalog", var catalogProfileId]:
-            {
-                var plan = await benchmark.GetProfilePlanAsync(catalogProfileId, cancellationToken);
-                Console.WriteLine(plan is null ? CatalogSeedProfile.Legacy : CatalogSeedProfile.Benchmark);
-                return 0;
-            }
+                {
+                    var plan = await benchmark.GetProfilePlanAsync(catalogProfileId, cancellationToken);
+                    Console.WriteLine(plan is null ? CatalogSeedProfile.Legacy : CatalogSeedProfile.Benchmark);
+                    return 0;
+                }
             case ["run", var profileId, .. var options]:
-            {
-                var request = ParseRunRequest(profileId, options);
-                var status = await benchmark.StartBenchmarkAsync(request, cancellationToken);
-                return await PrintCompletedAsync(benchmark, status, cancellationToken);
-            }
+                {
+                    var request = ParseRunRequest(profileId, options);
+                    var status = await benchmark.StartBenchmarkAsync(request, cancellationToken);
+                    return await PrintCompletedAsync(benchmark, status, cancellationToken);
+                }
             case ["status", var statusId] when Guid.TryParse(statusId, out var runId):
-            {
-                var status = await benchmark.GetStatusAsync(runId, cancellationToken);
-                Console.WriteLine($"{status.RunId:D} {status.State} {status.Counts.Executed}/{status.Counts.Planned}");
-                return 0;
-            }
+                {
+                    var status = await benchmark.GetStatusAsync(runId, cancellationToken);
+                    Console.WriteLine($"{status.RunId:D} {status.State} {status.Counts.Executed}/{status.Counts.Planned}");
+                    return 0;
+                }
             case ["results", var resultId] when Guid.TryParse(resultId, out var runId):
-            {
-                var result = await benchmark.GetResultsAsync(runId, cancellationToken);
-                Console.Write(BenchmarkReport.ToMarkdown(result));
-                return 0;
-            }
+                {
+                    var result = await benchmark.GetResultsAsync(runId, cancellationToken);
+                    Console.Write(BenchmarkReport.ToMarkdown(result));
+                    return 0;
+                }
             case ["resume", var resumeId] when Guid.TryParse(resumeId, out var runId):
-            {
-                var status = await benchmark.ResumeBenchmarkAsync(runId, cancellationToken);
-                return await PrintCompletedAsync(benchmark, status, cancellationToken);
-            }
+                {
+                    var status = await benchmark.ResumeBenchmarkAsync(runId, cancellationToken);
+                    return await PrintCompletedAsync(benchmark, status, cancellationToken);
+                }
             default:
                 throw new BenchmarkRunException(BenchmarkError.InvalidRequest);
         }

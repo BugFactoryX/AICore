@@ -72,7 +72,8 @@ public sealed class ClothingSearchModule(ClothingExtraction extraction, Clothing
             if (structured)
             {
                 return ToStructuredResponse(new(ExtractionResponseDto.CurrentVersion, [], [],
-                    [new(intent.Issue ?? ExtractionIssueCode.UncertainIntent)])) with { RuntimeRevision = revision };
+                    [new(intent.Issue ?? ExtractionIssueCode.UncertainIntent)])) with
+                { RuntimeRevision = revision };
             }
 
             return new ChatResponseDto(intent.Intent == ClothingIntent.Conversation ? helpMessage : clarifySearchMessage)

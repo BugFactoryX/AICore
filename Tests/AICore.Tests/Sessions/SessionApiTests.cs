@@ -6,6 +6,48 @@ public sealed class SessionApiTests(TestContext context)
     private CancellationToken CancellationToken => context.CancellationToken;
 
     [TestMethod]
+    public async Task PackagedSettingsStartTheApiWithoutExternalServices()
+    {
+        using var data = new PrivateSessionTestData();
+        var settings = AppSettings.Load();
+        using var lifetime = settings as IDisposable;
+        using var backend = await ChatConfiguration.LoadAsync(CancellationToken);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var address = new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/");
+        listener.Stop();
+        settings[ConfigurationPath.Combine(ApiOptions.SectionName, nameof(ApiOptions.BaseUrl))] = address.AbsoluteUri;
+        settings[ConfigurationPath.Combine(LocalDataOptions.SectionName, nameof(LocalDataOptions.RootPath))] = data.Paths.RootPath;
+        settings[ConfigurationPath.Combine(ElasticsearchOptions.SectionName, nameof(ElasticsearchOptions.Enabled))] = bool.FalseString;
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            ApplicationName = typeof(HealthController).Assembly.GetName().Name,
+            ContentRootPath = AppContext.BaseDirectory
+        });
+        builder.Logging.ClearProviders();
+        ServiceRegistration.Register(builder, settings, backend, ApiCommand.Parse([]));
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapControllers();
+        app.MapHub<ChatHub>(ApiEndpoints.ChatHub);
+        await app.StartAsync(CancellationToken);
+        try
+        {
+            using var client = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = address };
+            using var health = await client.GetAsync(ApiEndpoints.Health, CancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, health.StatusCode);
+            using var modules = await client.GetAsync(ApiEndpoints.ActiveModules, CancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, modules.StatusCode);
+            Assert.IsTrue(app.Services.GetRequiredService<IReadOnlyList<IChatModule>>().Any());
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
+    [TestMethod]
     public async Task FirstStartPublishesOnePrivateKeyAndPreservesExistingDatabaseWithMissingKey()
     {
         using var data = new PrivateSessionTestData();

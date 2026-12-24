@@ -1,4 +1,4 @@
-namespace AICore.Console.Clients;
+namespace AICore.Console.Sessions;
 
 internal sealed class SessionApiClient(HttpClient httpClient)
 {

@@ -4,7 +4,7 @@ namespace AICore.API.Controllers;
 [Route(ApiEndpoints.Sessions)]
 [Authorize(Policy = SessionAuthenticationHandler.PolicyName)]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
-[SessionErrors]
+[SessionExceptionFilter]
 public sealed class SessionsController(SessionService sessions) : ControllerBase
 {
     [HttpPost]
@@ -49,25 +49,4 @@ public sealed class SessionsController(SessionService sessions) : ControllerBase
     [HttpGet("{sessionId:guid}/turns/{requestId:guid}")]
     public ActionResult<ChatTurnDetailDto> GetTurn(Guid sessionId, Guid requestId, CancellationToken cancellationToken) =>
         Ok(sessions.GetTurn(sessionId, requestId, cancellationToken, includeBenchmarkUsage: true));
-}
-
-internal sealed class SessionErrorsAttribute : ExceptionFilterAttribute
-{
-    public override void OnException(ExceptionContext context)
-    {
-        if (context.Exception is not SessionException failure)
-        {
-            return;
-        }
-
-        var status = failure.Code switch
-        {
-            SessionErrorCode.InvalidRequest => StatusCodes.Status400BadRequest,
-            SessionErrorCode.NotFound => StatusCodes.Status404NotFound,
-            SessionErrorCode.Conflict or SessionErrorCode.Archived => StatusCodes.Status409Conflict,
-            SessionErrorCode.StorageUnavailable => StatusCodes.Status503ServiceUnavailable,
-            _ => StatusCodes.Status500InternalServerError
-        };
-        context.Result = new ObjectResult(new SessionErrorDto(failure.Code)) { StatusCode = status };
-    }
 }

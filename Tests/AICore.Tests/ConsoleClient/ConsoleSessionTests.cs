@@ -1,4 +1,4 @@
-namespace AICore.Tests.Sessions;
+namespace AICore.Tests.ConsoleClient;
 
 [TestClass]
 public sealed class ConsoleSessionTests(TestContext context)
@@ -12,7 +12,7 @@ public sealed class ConsoleSessionTests(TestContext context)
     public async Task ReopensAndContinuesSavedConversationAfterBothApplicationsRestart()
     {
         var cancellationToken = context.CancellationToken;
-        await using var fixture = new ConsoleSessionFixture();
+        await using var fixture = new LocalSessionApiFixture();
         await fixture.StartAsync(cancellationToken);
         Guid sessionId;
         Guid originalRequest;
@@ -60,7 +60,7 @@ public sealed class ConsoleSessionTests(TestContext context)
     public async Task PagesThroughCompleteTranscriptBeyondTheModelContext()
     {
         var token = context.CancellationToken;
-        await using var fixture = new ConsoleSessionFixture();
+        await using var fixture = new LocalSessionApiFixture();
         await fixture.StartAsync(token);
         using var terminal = new ConsoleTestTerminal();
         using var settings = fixture.CreateSettings("en");
@@ -145,7 +145,7 @@ public sealed class ConsoleSessionTests(TestContext context)
 
             return SyntheticChat.Reply(request);
         });
-        await using var fixture = new ConsoleSessionFixture();
+        await using var fixture = new LocalSessionApiFixture();
         await fixture.StartAsync(token, provider);
         using var terminal = new ConsoleTestTerminal();
         using var settings = fixture.CreateSettings("en");
@@ -225,7 +225,7 @@ public sealed class ConsoleSessionTests(TestContext context)
     {
         var token = context.CancellationToken;
         var provider = new SyntheticChat.Provider();
-        await using var fixture = new ConsoleSessionFixture();
+        await using var fixture = new LocalSessionApiFixture();
         await fixture.StartAsync(token, provider, new SessionBudgetOptions { MaxTokens = 100, CostLimitMicros = 10_000, Currency = "USD" });
         using var terminal = new ConsoleTestTerminal();
         using var settings = fixture.CreateSettings("en");
@@ -263,7 +263,7 @@ public sealed class ConsoleSessionTests(TestContext context)
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         var token = timeout.Token;
-        await using var fixture = new ConsoleSessionFixture();
+        await using var fixture = new LocalSessionApiFixture();
         await fixture.StartAsync(token);
         using var terminal = new ConsoleTestTerminal();
         using var settings = fixture.CreateSettings("en");
@@ -309,7 +309,7 @@ public sealed class ConsoleSessionTests(TestContext context)
     {
         var token = context.CancellationToken;
         var provider = new SyntheticChat.Provider();
-        await using var fixture = new ConsoleSessionFixture();
+        await using var fixture = new LocalSessionApiFixture();
         fixture.ReuseInteractiveKeyForBenchmark();
         await fixture.StartAsync(token, provider, scope: SessionDataScope.Benchmark);
         using var terminal = new ConsoleTestTerminal();
@@ -341,7 +341,7 @@ public sealed class ConsoleSessionTests(TestContext context)
         try
         {
             var token = context.CancellationToken;
-            await using var fixture = new ConsoleSessionFixture();
+            await using var fixture = new LocalSessionApiFixture();
             var provider = new SyntheticChat.Provider((_, _) => Task.FromResult(new LlmResponseDto("Synthetic reply")));
             await fixture.StartAsync(token, provider);
             using var terminal = new ConsoleTestTerminal();
@@ -398,7 +398,7 @@ public sealed class ConsoleSessionTests(TestContext context)
                 : "XL méret és vízlepergető anyag. A szabást és a bélést is érdemes ellenőrizni.",
             Usage = new ModelTokensDto(140, 38, 178, 24, 6)
         }));
-        await using var fixture = new ConsoleSessionFixture();
+        await using var fixture = new LocalSessionApiFixture();
         await fixture.StartAsync(token, synthetic, new SessionBudgetOptions
         {
             MaxTokens = 12_000,

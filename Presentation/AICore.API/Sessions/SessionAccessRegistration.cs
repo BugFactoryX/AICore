@@ -1,4 +1,4 @@
-namespace AICore.API.DependencyInjection;
+namespace AICore.API.Sessions;
 
 internal static class SessionAccessRegistration
 {

@@ -1,0 +1,5 @@
+namespace AICore.LLMClients.Clients.OpenAI.Models;
+
+internal sealed record ChatGptModelCatalog(ChatGptModel[]? Models);
+
+internal sealed record ChatGptModel(string Slug, [property: JsonPropertyName("display_name")] string? DisplayName, string Visibility);

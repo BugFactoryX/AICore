@@ -18,7 +18,8 @@ try
     {
         options.ServerInfo = new Implementation
         {
-            Name = "aicore_benchmark", Version = typeof(BenchmarkTools).Assembly.GetName().Version?.ToString() ?? "1.0"
+            Name = "aicore_benchmark",
+            Version = typeof(BenchmarkTools).Assembly.GetName().Version?.ToString() ?? "1.0"
         };
         options.ServerInstructions = """
             Measure AICore through its configured API. Use list_benchmarks to select an approved profile.

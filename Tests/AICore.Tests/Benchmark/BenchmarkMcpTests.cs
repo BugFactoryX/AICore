@@ -1,6 +1,8 @@
 namespace AICore.Tests.Benchmark;
 
 [TestClass]
+// A cold stdio host must complete discovery within its deadline even on a busy test machine.
+[DoNotParallelize]
 public sealed class BenchmarkMcpTests(TestContext context)
 {
     private const string TestHostDirectory = "McpTestHost";
@@ -55,7 +57,8 @@ public sealed class BenchmarkMcpTests(TestContext context)
         Assert.AreEqual(4, dialogue.GetProperty("plan").GetProperty("warmupModelCalls").GetInt32());
         var testCase = Read(await mcp.CallToolAsync("get_test_case", new Dictionary<string, object?>
         {
-            ["datasetId"] = "session-dialogue.hu.v2", ["caseId"] = "history-isolation"
+            ["datasetId"] = "session-dialogue.hu.v2",
+            ["caseId"] = "history-isolation"
         }, cancellationToken: token));
         Assert.AreEqual(4, testCase.GetProperty("turns").GetArrayLength());
 
@@ -70,17 +73,22 @@ public sealed class BenchmarkMcpTests(TestContext context)
         Assert.AreEqual("price", turn.GetProperty("evaluation").GetProperty("differences")[0].GetProperty("field").GetString());
         var nextPage = Read(await mcp.CallToolAsync("get_failed_cases", new Dictionary<string, object?>
         {
-            ["runId"] = runId, ["caseId"] = "price-cap", ["offset"] = 1, ["limit"] = 1
+            ["runId"] = runId,
+            ["caseId"] = "price-cap",
+            ["offset"] = 1,
+            ["limit"] = 1
         }, cancellationToken: token));
         Assert.AreEqual(0, nextPage.GetProperty("cases").GetArrayLength());
         var comparison = Read(await mcp.CallToolAsync("compare_benchmarks", new Dictionary<string, object?>
         {
-            ["baselineRunId"] = runId, ["candidateRunId"] = runId
+            ["baselineRunId"] = runId,
+            ["candidateRunId"] = runId
         }, cancellationToken: token));
         Assert.AreEqual("comparable", comparison.GetProperty("comparability").GetString());
         var qualified = Read(await mcp.CallToolAsync("compare_benchmarks", new Dictionary<string, object?>
         {
-            ["baselineRunId"] = runId, ["candidateRunId"] = candidateId
+            ["baselineRunId"] = runId,
+            ["candidateRunId"] = candidateId
         }, cancellationToken: token));
         Assert.AreEqual("qualified", qualified.GetProperty("comparability").GetString());
         Assert.AreEqual("other-model", qualified.GetProperty("candidateTarget").GetProperty("modelId").GetString());
@@ -92,7 +100,8 @@ public sealed class BenchmarkMcpTests(TestContext context)
         var requestId = Guid.NewGuid();
         RequireToolError(await mcp.CallToolAsync("start_benchmark", new Dictionary<string, object?>
         {
-            ["profileId"] = "clothing-search-v2", ["requestId"] = requestId
+            ["profileId"] = "clothing-search-v2",
+            ["requestId"] = requestId
         }, cancellationToken: token), "OperatorApprovalRequired");
         RequireToolError(await mcp.CallToolAsync("resume_benchmark", run, cancellationToken: token), "OperatorApprovalRequired");
         Assert.IsFalse(Directory.Exists(Path.Combine(data.Paths.BenchmarkDirectory, requestId.ToString("N"))));
@@ -114,7 +123,8 @@ public sealed class BenchmarkMcpTests(TestContext context)
         Assert.AreEqual(4, Read(await mcp.CallToolAsync("list_benchmarks", cancellationToken: token)).GetProperty("profiles").GetArrayLength());
         var fixture = Read(await mcp.CallToolAsync("get_test_case", new Dictionary<string, object?>
         {
-            ["datasetId"] = "session-dialogue.hu.v2", ["caseId"] = "history-isolation"
+            ["datasetId"] = "session-dialogue.hu.v2",
+            ["caseId"] = "history-isolation"
         }, cancellationToken: token));
         Assert.AreEqual(4, fixture.GetProperty("turns").GetArrayLength());
 
@@ -123,7 +133,8 @@ public sealed class BenchmarkMcpTests(TestContext context)
         RequireToolError(await mcp.CallToolAsync("resume_benchmark", run, cancellationToken: token), "StorageFailure");
         RequireToolError(await mcp.CallToolAsync("start_benchmark", new Dictionary<string, object?>
         {
-            ["profileId"] = profileId, ["requestId"] = runId
+            ["profileId"] = profileId,
+            ["requestId"] = runId
         }, cancellationToken: token), "StorageFailure");
         Assert.IsFalse(Directory.Exists(root));
 
@@ -172,19 +183,23 @@ public sealed class BenchmarkMcpTests(TestContext context)
 
         RequireToolError(await mcp.CallToolAsync("get_failed_cases", new Dictionary<string, object?>
         {
-            ["runId"] = runId, ["offset"] = -1
+            ["runId"] = runId,
+            ["offset"] = -1
         }, cancellationToken: token), "InvalidRequest");
         RequireToolError(await mcp.CallToolAsync("compare_benchmarks", new Dictionary<string, object?>
         {
-            ["baselineRunId"] = runId, ["candidateRunId"] = Guid.NewGuid()
+            ["baselineRunId"] = runId,
+            ["candidateRunId"] = Guid.NewGuid()
         }, cancellationToken: token), "RunNotFound");
         RequireToolError(await mcp.CallToolAsync("get_test_case", new Dictionary<string, object?>
         {
-            ["datasetId"] = "session-dialogue.hu.v2", ["caseId"] = "unknown-case"
+            ["datasetId"] = "session-dialogue.hu.v2",
+            ["caseId"] = "unknown-case"
         }, cancellationToken: token), "InvalidRequest");
         RequireToolError(await mcp.CallToolAsync("start_benchmark", new Dictionary<string, object?>
         {
-            ["profileId"] = unknownProfile, ["requestId"] = runId
+            ["profileId"] = unknownProfile,
+            ["requestId"] = runId
         }, cancellationToken: token), "InvalidProfile");
         Assert.IsFalse(Directory.Exists(Path.Combine(data.Paths.BenchmarkDirectory, runId.ToString("N"))));
     }
@@ -324,8 +339,10 @@ public sealed class BenchmarkMcpTests(TestContext context)
         {
             RuntimeRevision = new ChatRuntimeRevisionDto(ClothingSearchModule.ModuleId, connection, "Synthetic", model, false, null, 5, 5)
             {
-                PromptSha256 = new string('A', 64), Catalog = new ClothingCatalogRevisionDto("synthetic-index", catalog.MaximumSequenceNumber),
-                CatalogIndexName = catalog.IndexName, CatalogSeedFingerprint = catalog.SeedFingerprint,
+                PromptSha256 = new string('A', 64),
+                Catalog = new ClothingCatalogRevisionDto("synthetic-index", catalog.MaximumSequenceNumber),
+                CatalogIndexName = catalog.IndexName,
+                CatalogSeedFingerprint = catalog.SeedFingerprint,
                 BenchmarkPolicy = new(ClothingSearchModule.ContextPolicyRevision, window, window - 5, 5, tariff, null)
             }
         };
@@ -343,7 +360,8 @@ public sealed class BenchmarkMcpTests(TestContext context)
         };
         await store.AppendAsync(runId, start with
         {
-            Outcome = BenchmarkOutcome.Succeeded, Score = BenchmarkScore.Incorrect,
+            Outcome = BenchmarkOutcome.Succeeded,
+            Score = BenchmarkScore.Incorrect,
             Turns = [new BenchmarkTurnResultDto(1, BenchmarkOutcome.Succeeded, 10, false, evidence, null, target.RuntimeRevision.PromptSha256)]
         }, token);
         await store.PublishRunAsync(run, token);

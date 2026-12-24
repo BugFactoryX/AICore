@@ -132,7 +132,7 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
         var request = work.Case.ExpectedExtraction is null && evaluator is not null
             ? evaluator.CreateRequest(work.Case) : new ChatRequestDto(work.Case.Prompt);
         var started = Stopwatch.GetTimestamp();
-        ChatResponseDto? response;
+        ChatResponseDto response;
         try
         {
             response = await client.ChatAsync(connection, request with { ModuleId = target.ModuleId }, deadline.Token);
@@ -155,19 +155,26 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
         }
         catch (BenchmarkRunException exception) when (exception.Error == BenchmarkError.TargetUnavailable)
         {
-            response = null;
+            return (work.Checkpoint with
+            {
+                Outcome = BenchmarkOutcome.Uncertain,
+                DurationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds
+            }, false);
         }
 
         var sample = work.Checkpoint with { DurationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds };
-        if (response is { ErrorCode: null } && response.RuntimeRevision != target.RuntimeRevision)
+        if (response.ErrorCode is null && response.RuntimeRevision != target.RuntimeRevision)
         {
             return (sample with { Outcome = BenchmarkOutcome.Failed }, true);
         }
 
-        if (response is not { ErrorCode: null } || string.IsNullOrWhiteSpace(response.Text))
+        if (response.ErrorCode is not null || string.IsNullOrWhiteSpace(response.Text))
         {
-            return (sample with { Outcome = response?.ErrorCode == ChatErrorCode.ProviderTimeout
-                ? BenchmarkOutcome.ProviderTimeout : BenchmarkOutcome.Failed }, false);
+            return (sample with
+            {
+                Outcome = response.ErrorCode == ChatErrorCode.ProviderTimeout
+                ? BenchmarkOutcome.ProviderTimeout : BenchmarkOutcome.Failed
+            }, false);
         }
 
         sample = sample with { Outcome = BenchmarkOutcome.Succeeded };
@@ -236,7 +243,10 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
                 var branch = fixture.History == BenchmarkHistoryAction.Branch;
                 var request = new ChatRequestDto(fixture.Prompt)
                 {
-                    SessionId = sessionId, HistoryId = history, RequestId = Guid.NewGuid(), ModuleId = target.ModuleId,
+                    SessionId = sessionId,
+                    HistoryId = history,
+                    RequestId = Guid.NewGuid(),
+                    ModuleId = target.ModuleId,
                     Branch = branch ? new HistoryBranchDto(HistoryPurpose.Task, $"benchmark-{index + 1}") : null
                 };
                 var (measured, receipt, changed) = await MeasureTurnAsync(connection, request, fixture, index + 1, branch ? null : criteria,
@@ -277,8 +287,13 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
         var score = outcome != BenchmarkOutcome.Succeeded || checkpoint.Warmup || observations.Count != turns.Length
             || observations.Any(turn => turn.Correct is null) ? BenchmarkScore.Unscored
             : observations.All(turn => turn.Correct == true) ? BenchmarkScore.Correct : BenchmarkScore.Incorrect;
-        return (checkpoint with { Outcome = outcome, Score = score, DurationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-            Turns = observations.ToArray() }, targetChanged);
+        return (checkpoint with
+        {
+            Outcome = outcome,
+            Score = score,
+            DurationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            Turns = observations.ToArray()
+        }, targetChanged);
     }
 
     private async Task<(BenchmarkTurnResultDto Result, ChatTurnReceiptDto? Receipt, bool TargetChanged)> MeasureTurnAsync(HubConnection connection,
@@ -376,8 +391,14 @@ internal sealed class BenchmarkRunner(BenchmarkApiClient client, BenchmarkResult
         var actual = response.RuntimeRevision;
         return actual is { PromptSha256.Length: BenchmarkLimits.Sha256HexLength }
             && actual.ContextWindowTokens == policy.ContextWindowTokens && actual.MaxTokens == policy.MaxOutputTokens
-            && (actual with { PromptSha256 = actual.PromptTemplateSha256, PromptTemplateSha256 = null, ContextWindowTokens = planned.ContextWindowTokens,
-                MaxTokens = planned.MaxTokens, CatalogSeedFingerprint = planned.CatalogSeedFingerprint }) == planned;
+            && (actual with
+            {
+                PromptSha256 = actual.PromptTemplateSha256,
+                PromptTemplateSha256 = null,
+                ContextWindowTokens = planned.ContextWindowTokens,
+                MaxTokens = planned.MaxTokens,
+                CatalogSeedFingerprint = planned.CatalogSeedFingerprint
+            }) == planned;
     }
 
     private static BenchmarkTurnUsageDto? ReadUsage(SessionUsageDto? usage, int? contextWindow)

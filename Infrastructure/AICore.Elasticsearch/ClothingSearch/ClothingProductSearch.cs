@@ -117,8 +117,7 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
         var (response, revision) = await SearchAsync<ClothingProductFamily>(request, nameof(FindAdvancedAsync), cancellationToken,
             query.ExpectedCatalog);
         var total = ExactTotal(response.HitsMetadata.Total);
-        if (response.Shards is not { Total: > 0, Failed: 0 } || response.Shards.Total != response.Shards.Successful
-            || response.Hits.Count != Math.Min(ClothingSearchCriteria.PageSize, Math.Max(total - query.Offset, 0)))
+        if (response.Hits.Count != Math.Min(ClothingSearchCriteria.PageSize, Math.Max(total - query.Offset, 0)))
         {
             throw new HttpRequestException("Elasticsearch did not return a complete advanced clothing page.");
         }
@@ -202,6 +201,11 @@ public sealed class ClothingProductSearch(ElasticsearchClient client, string clo
                 }
 
                 throw new HttpRequestException("The clothing catalog changed during the search.");
+            }
+
+            if (response.Shards is not { Total: > 0, Failed: 0 } shards || shards.Successful != shards.Total)
+            {
+                throw new HttpRequestException("Elasticsearch did not return a complete clothing search response.");
             }
 
             return (response, revision);

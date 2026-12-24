@@ -6,7 +6,10 @@ internal sealed class SqliteSessionStore(LocalDataPaths paths, SessionsOptions o
     private const string CountedTokens = """
         CASE WHEN c.reported_input IS NOT NULL AND c.reported_output IS NOT NULL
             THEN max(coalesce(c.reported_total, 0), c.reported_input + c.reported_output)
-            ELSE coalesce(c.reported_total, c.estimated_total) END
+            WHEN c.reported_total IS NOT NULL OR c.estimated_total IS NOT NULL
+            THEN max(coalesce(c.reported_total, c.estimated_total),
+                max(coalesce(c.reported_input, 0), coalesce(c.reported_cached, 0) + coalesce(c.reported_cache_write, 0))
+                + max(coalesce(c.reported_output, 0), coalesce(c.reported_reasoning, 0))) END
         """;
     private const string UsageFilter = """
         FROM model_calls c JOIN turns t ON t.session_id = c.session_id AND t.request_id = c.request_id

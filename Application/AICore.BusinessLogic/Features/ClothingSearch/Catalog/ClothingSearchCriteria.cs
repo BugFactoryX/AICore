@@ -24,8 +24,11 @@ public static class ClothingSearchCriteria
         var field = condition.Field;
         if (field is ClothingSearchField.Availability or ClothingSearchField.IsOnSale)
         {
-            return condition is { Match: ClothingSearchMatch.Boolean, Flag: not null, Values: null, Minimum: null, Maximum: null,
-                MinimumExclusive: false, MaximumExclusive: false } ? condition : null;
+            return condition is
+            {
+                Match: ClothingSearchMatch.Boolean, Flag: not null, Values: null, Minimum: null, Maximum: null,
+                MinimumExclusive: false, MaximumExclusive: false
+            } ? condition : null;
         }
 
         if (field is ClothingSearchField.Rating or ClothingSearchField.ReviewCount or ClothingSearchField.Price
@@ -34,8 +37,11 @@ public static class ClothingSearchCriteria
             return ValidRange(condition) ? condition : null;
         }
 
-        if (condition is not { Flag: null, Minimum: null, Maximum: null, MinimumExclusive: false, MaximumExclusive: false,
-                Values: { Length: > 0 and <= MaximumAlternatives } values })
+        if (condition is not
+            {
+                Flag: null, Minimum: null, Maximum: null, MinimumExclusive: false, MaximumExclusive: false,
+                Values: { Length: > 0 and <= MaximumAlternatives } values
+            })
         {
             return null;
         }

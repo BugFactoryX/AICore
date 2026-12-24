@@ -116,10 +116,21 @@ public sealed class BenchmarkFixtureTests(TestContext context)
             BenchmarkRunState.Completed, EvaluatorRevision: "clothing-search/3");
         await store.SaveRunAsync(run, token);
         var path = Path.Combine(data.Paths.BenchmarkDirectory, id.ToString("N"), "cases.jsonl");
-        await File.WriteAllTextAsync(path, """
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Options = FileOptions.Asynchronous };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        await using (var file = new FileStream(path, options))
+        await using (var writer = new StreamWriter(file))
+        {
+            await writer.WriteAsync(("""
             {"sequence":0,"caseId":"black-nike-xl","repetition":1,"warmup":false,"outcome":"started","score":"unscored"}
             {"sequence":0,"caseId":"black-nike-xl","repetition":1,"warmup":false,"outcome":"succeeded","durationMs":10,"score":"correct"}
-            """ + "\n", token);
+            """ + "\n").AsMemory(), token);
+        }
+
         var saved = await store.ReadRunAsync(id, token);
         Assert.IsNotNull(saved);
         var samples = await store.ReadCasesAsync(id, token);
@@ -127,6 +138,167 @@ public sealed class BenchmarkFixtureTests(TestContext context)
         Assert.AreEqual(1, report.Status.Counts.Correct);
         Assert.IsNull(report.Dialogue);
         Assert.IsNull(report.Status.Plan);
+    }
+
+    [TestMethod]
+    public async Task StoreCreatesPrivateFilesForLeasesJournalAndPublication()
+    {
+        var token = context.CancellationToken;
+        using var data = new PrivateSessionTestData();
+        var store = new BenchmarkResultStore(new Lazy<LocalDataPaths>(() => data.Paths));
+        var scenario = await new BenchmarkScenarioLoader().LoadAsync("clothing-smoke", token);
+        var id = Guid.NewGuid();
+        var run = new BenchmarkRunSnapshot(new(id, scenario.Profile.Id, "black-nike-xl"), scenario.Fingerprint, DateTimeOffset.UtcNow, 1,
+            BenchmarkRunState.Starting, EvaluatorRevision: "clothing-search/3");
+        using (store.AcquireSlot())
+        using (store.AcquireRun(id))
+        {
+            await store.SaveRunAsync(run, token);
+            var checkpoint = new BenchmarkCaseCheckpoint(0, "black-nike-xl", 1, Warmup: false);
+            await store.AppendAsync(id, checkpoint, token);
+            await store.AppendAsync(id, checkpoint with
+            {
+                Outcome = BenchmarkOutcome.Succeeded,
+                Score = BenchmarkScore.Correct,
+                DurationMs = 10
+            }, token);
+            await store.PublishRunAsync(run with { State = BenchmarkRunState.Completed }, token);
+        }
+
+        var files = Directory.GetFiles(data.Paths.BenchmarkDirectory, "*", SearchOption.AllDirectories);
+        Assert.HasCount(7, files);
+        foreach (var file in files)
+        {
+            LocalDataAccess.ValidateFile(file);
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file), file);
+            }
+        }
+
+        Assert.AreEqual(BenchmarkRunState.Completed, (await store.ReadRunAsync(id, token))?.State);
+        Assert.AreEqual(BenchmarkScore.Correct, (await store.ReadCasesAsync(id, token)).Values.Single().Score);
+    }
+
+    [TestMethod]
+    public void WrongIntentCountsAllApplicableMissingFields()
+    {
+        var criteria = new ClothingSearchCriteriaDto(
+        [
+            new(ClothingSearchField.Price, ExtractionConditionKind.Required, ClothingSearchMatch.Range, Maximum: 5000),
+            new(ClothingSearchField.Color, ExtractionConditionKind.Preferred, ClothingSearchMatch.ExactMatch, ["fekete"]),
+            new(ClothingSearchField.Brand, ExtractionConditionKind.Excluded, ClothingSearchMatch.ExactMatch, ["maple verge"])
+        ], ClothingSearchSort.Relevance);
+        var expected = new BenchmarkSearchExpectationDto(BenchmarkSearchIntent.Search, criteria, [], Total: 0);
+        var response = new ChatResponseDto("Clarification") { ClothingSearchOutcome = ClothingSearchOutcome.Clarification };
+        var evaluation = AdvancedClothingEvaluator.Evaluate(expected, null, response, null, null);
+
+        Assert.IsNotNull(evaluation);
+        Assert.IsFalse(evaluation.Intent);
+        Assert.AreEqual(false, evaluation.Required);
+        Assert.AreEqual(false, evaluation.Preferred);
+        Assert.AreEqual(false, evaluation.Excluded);
+        Assert.AreEqual(false, evaluation.NumericRange);
+        Assert.IsNotNull(evaluation.Differences);
+        Assert.HasCount(3, evaluation.Differences);
+        var withoutFilters = expected with { Criteria = criteria with { Conditions = [] } };
+        var browsing = AdvancedClothingEvaluator.Evaluate(withoutFilters, null, response, null, null);
+        Assert.IsNotNull(browsing);
+        Assert.IsNull(browsing.Required);
+        Assert.IsNull(browsing.NumericRange);
+        Assert.IsNull(AdvancedClothingEvaluator.Evaluate(expected, null, new ChatResponseDto("Unknown"), null, null));
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    public async Task PreviousEvaluatorCanOnlyRecoverFullyRecordedReports(bool complete, bool lastAttemptStarted)
+    {
+        const string profileId = "clothing-search-v2";
+        const string caseId = "basic-shirt";
+        var token = context.CancellationToken;
+        using var data = new PrivateSessionTestData();
+        using var settings = new ConfigurationManager();
+        settings.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"{LocalDataOptions.SectionName}:{nameof(LocalDataOptions.RootPath)}"] = data.Paths.RootPath
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddBenchmark(settings);
+        await using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<BenchmarkRunService>();
+        var store = provider.GetRequiredService<BenchmarkResultStore>();
+        var scenario = await new BenchmarkScenarioLoader().LoadAsync(profileId, token);
+        var plan = await runner.GetProfilePlanAsync(profileId, token);
+        Assert.IsNotNull(plan);
+        var previous = plan with
+        {
+            MeasuredTurns = 2,
+            MeasuredModelCalls = 2,
+            EvaluatorRevision = AdvancedClothingEvaluator.PreviousRevision
+        };
+        var id = Guid.NewGuid();
+        var run = new BenchmarkRunSnapshot(new(id, profileId, caseId), scenario.Fingerprint, DateTimeOffset.UtcNow, 2,
+            BenchmarkRunState.Interrupted, EvaluatorRevision: previous.EvaluatorRevision, Plan: previous);
+        using (store.AcquireSlot())
+        using (store.AcquireRun(id))
+        {
+            await store.SaveRunAsync(run, token);
+            const int workItems = 3;
+            for (var sequence = 0; sequence < workItems; sequence++)
+            {
+                var checkpoint = new BenchmarkCaseCheckpoint(sequence, caseId, Math.Max(1, sequence), sequence == 0);
+                if (sequence == workItems - 1 && !complete && !lastAttemptStarted)
+                {
+                    break;
+                }
+
+                await store.AppendAsync(id, checkpoint, token);
+                if (sequence == workItems - 1 && lastAttemptStarted)
+                {
+                    break;
+                }
+
+                await store.AppendAsync(id, checkpoint with
+                {
+                    Outcome = BenchmarkOutcome.Succeeded,
+                    Score = sequence == 0 ? BenchmarkScore.Unscored : BenchmarkScore.Correct,
+                    DurationMs = 10
+                }, token);
+            }
+        }
+
+        if (!complete)
+        {
+            var journal = Path.Combine(data.Paths.BenchmarkDirectory, id.ToString("N"), "cases.jsonl");
+            await File.AppendAllTextAsync(journal, "partial", token);
+            var original = await File.ReadAllBytesAsync(journal, token);
+            var error = await Assert.ThrowsExactlyAsync<BenchmarkRunException>(() => runner.ResumeBenchmarkAsync(id, token));
+            Assert.AreEqual(BenchmarkError.IncompatibleRun, error.Error);
+            CollectionAssert.AreEqual(original, await File.ReadAllBytesAsync(journal, token));
+            return;
+        }
+
+        var recovered = await runner.ResumeBenchmarkAsync(id, token);
+        Assert.AreEqual(previous, recovered.Plan);
+        var result = await runner.WaitForResultAsync(id, token);
+        Assert.AreEqual(BenchmarkRunState.Completed, result.Status.State);
+        Assert.AreEqual(2, result.Status.Counts.Correct);
+        Assert.AreEqual(previous, result.Status.Plan);
+        var saved = await store.ReadRunAsync(id, token);
+        Assert.IsNotNull(saved);
+        var samples = (await store.ReadCasesAsync(id, token)).Values;
+        var candidate = saved with
+        {
+            EvaluatorRevision = AdvancedClothingEvaluator.Revision,
+            Plan = previous with
+            { EvaluatorRevision = AdvancedClothingEvaluator.Revision }
+        };
+        var comparison = BenchmarkReport.Compare(saved, samples, candidate, samples);
+        Assert.AreEqual("incompatible", comparison.Comparability);
+        CollectionAssert.Contains(comparison.Conditions, "evaluatorMismatch");
     }
 
     internal static AdvancedClothingQueryTests.MatchingFamily[] Search(IReadOnlyList<ClothingProductFamily> catalog, ClothingSearchCriteriaDto criteria)

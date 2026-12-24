@@ -21,16 +21,9 @@ public sealed class LocalDataPaths
             throw new InvalidDataException("LocalData:RootPath contains an invalid directory path.");
         }
 
-        for (var directory = root.Parent; directory is not null; directory = directory.Parent)
-        {
-            if (directory.Exists)
-            {
-                LocalDataAccess.EnsureOutsideRepository(directory);
-            }
-        }
-
         if (!root.Exists && initializeDefault && settings.RootPath is null)
         {
+            LocalDataAccess.ValidateAncestors(root);
             LocalDataAccess.CreatePrivateDirectory(root.FullName);
             root.Refresh();
         }

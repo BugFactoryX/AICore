@@ -7,8 +7,8 @@ internal static class OllamaMapper
         OllamaChatMessage[] messages =
         [
             new("system", request.SystemPrompt),
-            .. request.History.Select(message => new OllamaChatMessage(message.Role == HistoryEntryRole.User ? "user" : "assistant", message.Text)),
-            new("user", request.UserPrompt)
+            .. request.History.Select(message => new OllamaChatMessage(message.Role == HistoryEntryRole.User ? LlmWireValues.UserRole : LlmWireValues.AssistantRole, message.Text)),
+            new(LlmWireValues.UserRole, request.UserPrompt)
         ];
 
         return new OllamaChatRequest(configuration.ModelId, messages, Stream: false, Think: false,

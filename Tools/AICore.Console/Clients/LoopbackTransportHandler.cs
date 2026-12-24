@@ -6,6 +6,8 @@ internal sealed class LoopbackTransportHandler(InteractiveSessionKey? sessionKey
     UseProxy = false
 })
 {
+    private const string BearerScheme = "Bearer";
+
     public static async ValueTask<WebSocket> ConnectWebSocketAsync(WebSocketConnectionContext context, string sessionKey,
         CancellationToken cancellationToken)
     {
@@ -14,7 +16,7 @@ internal sealed class LoopbackTransportHandler(InteractiveSessionKey? sessionKey
         var socket = new ClientWebSocket();
         try
         {
-            socket.Options.SetRequestHeader("Authorization", new AuthenticationHeaderValue("Bearer", sessionKey).ToString());
+            socket.Options.SetRequestHeader("Authorization", new AuthenticationHeaderValue(BearerScheme, sessionKey).ToString());
             socket.Options.SetRequestHeader(ApiEndpoints.SessionScopeHeader, InteractiveSessionKey.Scope);
             await socket.ConnectAsync(context.Uri, invoker, cancellationToken);
             return socket;
@@ -31,7 +33,7 @@ internal sealed class LoopbackTransportHandler(InteractiveSessionKey? sessionKey
         RequireLoopback(request.RequestUri);
         if (sessionKey is not null)
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sessionKey.Value);
+            request.Headers.Authorization = new AuthenticationHeaderValue(BearerScheme, sessionKey.Value);
             request.Headers.Add(ApiEndpoints.SessionScopeHeader, InteractiveSessionKey.Scope);
         }
 

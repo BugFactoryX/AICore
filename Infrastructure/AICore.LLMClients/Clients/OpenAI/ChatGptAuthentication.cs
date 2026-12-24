@@ -2,14 +2,17 @@ namespace AICore.LLMClients.Clients.OpenAI;
 
 public sealed class ChatGptAuthentication : IDisposable
 {
-    internal const string Resource = "https://api.openai.com/v1";
-    private const string Issuer = "https://auth.openai.com";
-    private const string DynamicClientId = "dynamic_agent_client";
-    private const string RequestedScope = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
+    private const int MaxAuthorizationAttempts = 2;
+    private const int MaxRevocationAttempts = 2;
+    private const int RandomValueBytes = 32;
+    private const int ServerErrorStatusStart = 500;
 
     public static readonly TimeSpan HttpTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan SignInTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan FinalizationTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan RefreshMargin = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan IdentityClockSkew = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan RevocationRetryDelay = TimeSpan.FromMilliseconds(500);
 
     private readonly HttpClient _httpClient;
     private readonly ChatGptSessionStore _store;
@@ -63,7 +66,7 @@ public sealed class ChatGptAuthentication : IDisposable
         {
             var (identity, tokens) = await AuthorizeAsync(hostId, session, useDifferentAccount, requestPlanConsent, signInDeadline.Token);
             var scope = tokens.Scope;
-            var credentials = HasPlanPermission(scope) ? CreateCredentials(tokens, scope) : null;
+            var credentials = ChatGptOAuthProtocol.HasPlanPermission(scope) ? CreateCredentials(tokens, scope) : null;
             session = session with { Registration = identity, PendingClientId = null, Credentials = credentials };
             await SaveFinalizedSessionAsync(session);
             cancellationToken.ThrowIfCancellationRequested();
@@ -115,7 +118,7 @@ public sealed class ChatGptAuthentication : IDisposable
             throw new ChatGptAuthenticationException(ChatGptAuthenticationError.SignInRequired);
         }
 
-        if (session.Credentials.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
+        if (session.Credentials.ExpiresAt > DateTimeOffset.UtcNow.Add(RefreshMargin))
         {
             return session.Credentials.AccessToken;
         }
@@ -127,7 +130,7 @@ public sealed class ChatGptAuthentication : IDisposable
             var discovery = await GetDiscoveryAsync(cancellationToken);
             using var request = new HttpRequestMessage(HttpMethod.Post, discovery.TokenEndpoint)
             {
-                Content = new ChatGptRefreshTokenRequest(session.Registration.ClientId, session.Credentials.RefreshToken, Resource).ToFormContent()
+                Content = new ChatGptRefreshTokenRequest(session.Registration.ClientId, session.Credentials.RefreshToken).ToFormContent()
             };
             cancellationToken.ThrowIfCancellationRequested();
             // The token may rotate before headers arrive. Preserve a bounded window for both exchange and local save.
@@ -136,7 +139,7 @@ public sealed class ChatGptAuthentication : IDisposable
             finalization.CancelAfter(FinalizationTimeout);
             var tokens = await ReadTokensAsync(response, finalization.Token, refresh: true);
             var scope = tokens.Scope ?? session.Credentials.Scope;
-            var credentials = !IsUnusableRefreshToken(tokens.Error) && HasPlanPermission(scope)
+            var credentials = !IsUnusableRefreshToken(tokens.Error) && ChatGptOAuthProtocol.HasPlanPermission(scope)
                 ? CreateCredentials(tokens, scope, session.Credentials)
                 : null;
             await _store.SaveAsync(session with { Credentials = credentials }, finalization.Token);
@@ -164,12 +167,12 @@ public sealed class ChatGptAuthentication : IDisposable
             registration = null;
         }
 
-        for (var attempt = 0; attempt < 2; attempt++)
+        for (var attempt = 0; attempt < MaxAuthorizationAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var state = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
-            var nonce = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
-            var verifier = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+            var state = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(RandomValueBytes));
+            var nonce = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(RandomValueBytes));
+            var verifier = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(RandomValueBytes));
             using var callback = new ChatGptLoopback();
             var authorizationUrl = BuildAuthorizationUrl(discovery, hostId, clientId, registration?.Email,
                 callback.RedirectUri, state, nonce, verifier, requestPlanConsent && registration is not null);
@@ -183,7 +186,7 @@ public sealed class ChatGptAuthentication : IDisposable
             }
 
             clientId ??= result.ClientId;
-            if (string.IsNullOrWhiteSpace(result.Code) || string.IsNullOrWhiteSpace(clientId) || clientId == DynamicClientId
+            if (string.IsNullOrWhiteSpace(result.Code) || string.IsNullOrWhiteSpace(clientId) || clientId == ChatGptOAuthProtocol.DynamicClientId
                 || (result.ClientId is not null && !string.Equals(result.ClientId, clientId, StringComparison.Ordinal)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -197,10 +200,10 @@ public sealed class ChatGptAuthentication : IDisposable
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            using var form = new ChatGptAuthorizationCodeRequest(clientId, result.Code, verifier, callback.RedirectUri, Resource).ToFormContent();
+            using var form = new ChatGptAuthorizationCodeRequest(clientId, result.Code, verifier, callback.RedirectUri).ToFormContent();
             using var response = await _httpClient.PostAsync(discovery.TokenEndpoint, form, cancellationToken);
             var tokens = await ReadTokensAsync(response, cancellationToken);
-            if (tokens.Error == "invalid_grant")
+            if (tokens.Error == ChatGptOAuthProtocol.InvalidGrant)
             {
                 continue;
             }
@@ -232,25 +235,13 @@ public sealed class ChatGptAuthentication : IDisposable
         }
     }
 
-    private static bool HasPlanPermission([NotNullWhen(true)] string? scope)
-    {
-        if (scope is null)
-        {
-            return false;
-        }
-
-        var scopes = scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return Array.IndexOf(scopes, "chatgpt.tokens.use.direct") >= 0
-            && Array.IndexOf(scopes, "resource.invoke") >= 0;
-    }
-
     private static ChatGptCredentials CreateCredentials(ChatGptTokenResponse tokens, string scope, ChatGptCredentials? previous = null)
     {
         var idToken = previous?.IdToken ?? tokens.IdToken;
         if (string.IsNullOrWhiteSpace(tokens.AccessToken)
             || string.IsNullOrWhiteSpace(tokens.RefreshToken)
             || string.IsNullOrWhiteSpace(idToken)
-            || !string.Equals(tokens.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(tokens.TokenType, LlmWireValues.BearerScheme, StringComparison.OrdinalIgnoreCase)
             || tokens.ExpiresIn <= 0)
         {
             throw new InvalidOperationException("The OpenAI OAuth token response was incomplete.");
@@ -260,10 +251,20 @@ public sealed class ChatGptAuthentication : IDisposable
             DateTimeOffset.UtcNow.AddSeconds(tokens.ExpiresIn));
     }
 
-    private async Task<ChatGptDiscovery> GetDiscoveryAsync(CancellationToken cancellationToken)
+    private async Task<ChatGptDiscoveryDocument> GetDiscoveryAsync(CancellationToken cancellationToken)
     {
-        var discovery = await _httpClient.GetFromJsonAsync<ChatGptDiscovery>($"{Issuer}/.well-known/openid-configuration", cancellationToken);
-        if (discovery is null || discovery.Issuer != Issuer || !IsOpenAiAuthEndpoint(discovery.AuthorizationEndpoint)
+        ChatGptDiscoveryDocument? discovery;
+        try
+        {
+            discovery = await _httpClient.GetFromJsonAsync<ChatGptDiscoveryDocument>(
+                ChatGptOAuthProtocol.DiscoveryUrl, ChatGptOAuthProtocol.ResponseOptions, cancellationToken);
+        }
+        catch (JsonException)
+        {
+            throw new InvalidOperationException("The OpenAI discovery document is invalid.");
+        }
+
+        if (discovery is null || discovery.Issuer != ChatGptOAuthProtocol.Issuer || !IsOpenAiAuthEndpoint(discovery.AuthorizationEndpoint)
             || !IsOpenAiAuthEndpoint(discovery.TokenEndpoint) || !IsOpenAiAuthEndpoint(discovery.RevocationEndpoint)
             || !IsOpenAiAuthEndpoint(discovery.JwksUri))
         {
@@ -280,12 +281,18 @@ public sealed class ChatGptAuthentication : IDisposable
         {
             try
             {
-                return await response.Content.ReadFromJsonAsync<ChatGptTokenResponse>(cancellationToken)
-                    ?? throw new InvalidOperationException("OpenAI returned an empty OAuth response.");
+                var tokens = await response.Content.ReadFromJsonAsync<ChatGptTokenResponse>(
+                    ChatGptOAuthProtocol.ResponseOptions, cancellationToken);
+                if (tokens is null || tokens.Error is not null)
+                {
+                    throw new InvalidOperationException("OpenAI returned an invalid OAuth token response.");
+                }
+
+                return tokens;
             }
-            catch (JsonException exception)
+            catch (JsonException)
             {
-                throw new InvalidOperationException("OpenAI returned an invalid OAuth token response.", exception);
+                throw new InvalidOperationException("OpenAI returned an invalid OAuth token response.");
             }
         }
 
@@ -293,8 +300,8 @@ public sealed class ChatGptAuthentication : IDisposable
         {
             try
             {
-                var error = await response.Content.ReadFromJsonAsync<ChatGptTokenResponse>(cancellationToken);
-                if (error is not null && (error.Error == "invalid_grant" || (refresh && IsUnusableRefreshToken(error.Error))))
+                var error = await response.Content.ReadFromJsonAsync<ChatGptTokenResponse>(ChatGptOAuthProtocol.ResponseOptions, cancellationToken);
+                if (error is not null && (error.Error == ChatGptOAuthProtocol.InvalidGrant || (refresh && IsUnusableRefreshToken(error.Error))))
                 {
                     return error;
                 }
@@ -309,11 +316,11 @@ public sealed class ChatGptAuthentication : IDisposable
         throw new InvalidOperationException("The OpenAI OAuth token request failed.");
     }
 
-    private static bool IsUnusableRefreshToken(string? error) => error is "invalid_grant" or "invalid_refresh_token"
-        or "token_expired" or "refresh_token_expired" or "refresh_token_invalidated" or "refresh_token_reused";
+    private static bool IsUnusableRefreshToken(string? error) => error is ChatGptOAuthProtocol.InvalidGrant or ChatGptOAuthProtocol.InvalidRefreshToken
+        or ChatGptOAuthProtocol.TokenExpired or ChatGptOAuthProtocol.RefreshTokenExpired or ChatGptOAuthProtocol.RefreshTokenInvalidated or ChatGptOAuthProtocol.RefreshTokenReused;
 
     private async Task<ChatGptRegistration> ValidateIdentityAsync(
-        ChatGptDiscovery discovery, string? idToken, string clientId, string nonce, CancellationToken cancellationToken)
+        ChatGptDiscoveryDocument discovery, string? idToken, string clientId, string nonce, CancellationToken cancellationToken)
     {
         var handler = new JsonWebTokenHandler();
         if (string.IsNullOrWhiteSpace(idToken) || !handler.CanReadToken(idToken))
@@ -322,6 +329,7 @@ public sealed class ChatGptAuthentication : IDisposable
         }
 
         var keys = new JsonWebKeySet(await _httpClient.GetStringAsync(discovery.JwksUri, cancellationToken));
+        cancellationToken.ThrowIfCancellationRequested();
         var result = await handler.ValidateTokenAsync(idToken, new TokenValidationParameters
         {
             ValidIssuer = discovery.Issuer,
@@ -331,29 +339,30 @@ public sealed class ChatGptAuthentication : IDisposable
             ValidateIssuerSigningKey = true,
             ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
             TryAllIssuerSigningKeys = false,
-            ClockSkew = TimeSpan.FromSeconds(30)
+            ClockSkew = IdentityClockSkew
         });
 
+        cancellationToken.ThrowIfCancellationRequested();
         if (!result.IsValid || result.SecurityToken is not JsonWebToken token
             || string.IsNullOrWhiteSpace(token.Kid) || string.IsNullOrWhiteSpace(token.Subject)
-            || !token.TryGetPayloadValue<long>("iat", out _)
-            || !token.TryGetPayloadValue<string>("nonce", out var returnedNonce) || returnedNonce != nonce
-            || (token.Audiences.Skip(1).Any() && (!token.TryGetPayloadValue<string>("azp", out var presenter) || presenter != clientId)))
+            || !token.TryGetPayloadValue<long>(ChatGptOAuthProtocol.IssuedAt, out _)
+            || !token.TryGetPayloadValue<string>(ChatGptOAuthProtocol.Nonce, out var returnedNonce) || returnedNonce != nonce
+            || (token.Audiences.Skip(1).Any() && (!token.TryGetPayloadValue<string>(ChatGptOAuthProtocol.AuthorizedParty, out var presenter) || presenter != clientId)))
         {
             throw new InvalidOperationException("The OpenAI identity token could not be verified.");
         }
 
-        token.TryGetPayloadValue<string>("email", out var email);
+        token.TryGetPayloadValue<string>(ChatGptOAuthProtocol.Email, out var email);
         return new ChatGptRegistration(clientId, token.Subject, email);
     }
 
     private async Task<bool> RevokeAsync(string clientId, string refreshToken, CancellationToken cancellationToken)
     {
-        for (var attempt = 0; attempt < 2; attempt++)
+        for (var attempt = 0; attempt < MaxRevocationAttempts; attempt++)
         {
             if (attempt != 0)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
+                await Task.Delay(RevocationRetryDelay, cancellationToken);
             }
 
             try
@@ -361,7 +370,7 @@ public sealed class ChatGptAuthentication : IDisposable
                 var discovery = await GetDiscoveryAsync(cancellationToken);
                 using var form = new ChatGptRevocationRequest(clientId, refreshToken).ToFormContent();
                 using var response = await _httpClient.PostAsync(discovery.RevocationEndpoint, form, cancellationToken);
-                if ((int)response.StatusCode < 500)
+                if ((int)response.StatusCode < ServerErrorStatusStart)
                 {
                     return response.StatusCode == HttpStatusCode.OK;
                 }
@@ -383,33 +392,33 @@ public sealed class ChatGptAuthentication : IDisposable
         return false;
     }
 
-    private static Uri BuildAuthorizationUrl(ChatGptDiscovery discovery, string hostId, string? clientId, string? loginHint,
+    private static Uri BuildAuthorizationUrl(ChatGptDiscoveryDocument discovery, string hostId, string? clientId, string? loginHint,
         Uri redirectUri, string state, string nonce, string verifier, bool requestPlanConsent)
     {
         var query = HttpUtility.ParseQueryString(string.Empty);
-        query["client_id"] = clientId ?? DynamicClientId;
-        query["ext_agent_host_id"] = hostId;
-        query["redirect_uri"] = redirectUri.AbsoluteUri;
-        query["response_type"] = "code";
-        query["scope"] = RequestedScope;
-        query["resource"] = Resource;
-        query["state"] = state;
-        query["nonce"] = nonce;
-        query["code_challenge_method"] = "S256";
-        query["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+        query[ChatGptOAuthProtocol.ClientId] = clientId ?? ChatGptOAuthProtocol.DynamicClientId;
+        query[ChatGptOAuthProtocol.HostId] = hostId;
+        query[ChatGptOAuthProtocol.RedirectUri] = redirectUri.AbsoluteUri;
+        query[ChatGptOAuthProtocol.ResponseType] = ChatGptOAuthProtocol.Code;
+        query[ChatGptOAuthProtocol.Scope] = ChatGptOAuthProtocol.RequestedScope;
+        query[ChatGptOAuthProtocol.ResourceParameter] = ChatGptOAuthProtocol.Resource;
+        query[ChatGptOAuthProtocol.State] = state;
+        query[ChatGptOAuthProtocol.Nonce] = nonce;
+        query[ChatGptOAuthProtocol.CodeChallengeMethod] = ChatGptOAuthProtocol.ChallengeMethod;
+        query[ChatGptOAuthProtocol.CodeChallenge] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
 
         if (clientId is null)
         {
-            query["agent_name_hint"] = "AICore";
+            query[ChatGptOAuthProtocol.AgentNameHint] = ChatGptOAuthProtocol.AgentName;
         }
         if (requestPlanConsent)
         {
-            query["prompt"] = "consent";
+            query[ChatGptOAuthProtocol.Prompt] = ChatGptOAuthProtocol.Consent;
         }
 
         if (!string.IsNullOrWhiteSpace(loginHint))
         {
-            query["login_hint"] = loginHint;
+            query[ChatGptOAuthProtocol.LoginHint] = loginHint;
         }
 
         return new UriBuilder(discovery.AuthorizationEndpoint) { Query = query.ToString() }.Uri;
@@ -418,7 +427,7 @@ public sealed class ChatGptAuthentication : IDisposable
     private static bool IsOpenAiAuthEndpoint(string? address)
     {
         return Uri.TryCreate(address, UriKind.Absolute, out var uri)
-            && uri.Scheme == "https" && uri.IdnHost == "auth.openai.com" && uri.IsDefaultPort
+            && uri.Scheme == Uri.UriSchemeHttps && uri.IdnHost == ChatGptOAuthProtocol.IssuerHost && uri.IsDefaultPort
             && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0;
     }
 

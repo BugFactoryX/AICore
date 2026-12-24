@@ -18,7 +18,8 @@ public sealed class BenchmarkTools(BenchmarkRunService benchmark)
             var plan = await ToToolResponseAsync(benchmark.GetProfilePlanAsync(profile.Id, cancellationToken));
             results[index] = new BenchmarkProfileDto(profile.Id, profile.ModuleId, profile.DatasetId,
                 profile.MaxParallelism, profile.WarmupRequests, profile.Repetitions, profile.ConnectionTimeoutSeconds,
-                profile.CaseTimeoutSeconds, profile.RunTimeoutSeconds) { Plan = plan };
+                profile.CaseTimeoutSeconds, profile.RunTimeoutSeconds)
+            { Plan = plan };
         }
 
         return new BenchmarkProfilesDto(results);

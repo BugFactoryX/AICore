@@ -23,6 +23,58 @@ public sealed class ClothingSeedTransportTests(TestContext context)
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task LegacySeedVerifiesAConcurrentDocumentWithoutOverwritingIt(bool different)
+    {
+        using var data = new PrivateSessionTestData();
+        var expected = new ClothingProduct("DEMO-01", "Nike", "póló", "férfi", "fekete", "XL");
+        var concurrent = different ? expected with { Brand = "Other brand" } : expected;
+        using var index = new SyntheticClothingIndex(SeedGenerator.ClothingIndexName)
+        {
+            AllowLocalSeed = true,
+            ConcurrentLegacyProduct = concurrent
+        };
+        var seed = CreateLocalGenerator(data, index);
+        if (different)
+        {
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(() => seed.SeedAsync(context.CancellationToken));
+        }
+        else
+        {
+            await seed.SeedAsync(context.CancellationToken);
+        }
+
+        Assert.HasCount(5, index.Documents);
+        Assert.AreEqual(concurrent, index.Documents[concurrent.ProductId].Deserialize<ClothingProduct>(JsonSerializerOptions.Web));
+        Assert.HasCount(1, index.Requests.Where(request => request.Path.EndsWith("/_bulk", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    public async Task LegacySearchRejectsAnIncompleteShardResponse(int failedShards)
+    {
+        using var index = new SyntheticClothingIndex(SeedGenerator.ClothingIndexName)
+        {
+            SearchReply = _ => new
+            {
+                took = 1,
+                timed_out = false,
+                _shards = new { total = 2, successful = 1, failed = failedShards },
+                hits = new { hits = Array.Empty<object>() }
+            }
+        };
+        var search = new ClothingProductSearch(index.CreateClient(), SeedGenerator.ClothingIndexName, SyntheticClothingIndex.ClusterName,
+            SyntheticClothingIndex.ClusterUuid, true, NullLogger<ClothingProductSearch>.Instance);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => search.FindAsync([], context.CancellationToken));
+
+        index.SearchReply = null;
+        Assert.IsEmpty(await search.FindAsync([], context.CancellationToken));
+    }
+
+    [TestMethod]
     public async Task UnacknowledgedLocalCreationReadsTheOwnedIndexWithoutIssuingAnotherCreate()
     {
         using var data = new PrivateSessionTestData();

@@ -4,6 +4,8 @@
 
 ## Development governance
 
+The [root precedence](../AGENTS.md#rule-precedence) determines authority. [Workflow modes](#workflow-modes) govern planning, approval and review. [Technical enforcement](#technical-enforcement-status) identifies executable checks and the decisions that require human review.
+
 ### Greenfield development policy
 
 - **GOV-001 — Compliance from the start.** Apply the current governance to all new and modified code from the first implementation step, including early in greenfield development. This includes the applicable Clean Architecture, C# engineering, DTO, mapping, external client, and configuration rules. Avoid interim designs that violate the architecture and rely on a later refactor. Avoid knowingly adding unnecessary technical debt.
@@ -239,7 +241,7 @@ Use the regression cases for the affected contract after approval. Include exact
 
 Application Modules owns prompt behavior and the application contract. Infrastructure LLMClients owns provider transport and configuration. See the [provider capabilities](ai/llm-providers.md#provider-capabilities-in-aicore) for the adapters shipped in this checkout.
 
-- **AI-001 — Interpretation and authority.** Use the Markdown system prompt for semantic instructions and the model's decision process. Qwen interprets natural-language intent and proposes structured values. An approved Semantic Kernel integration supplies typed Tool Calling through its tool descriptions and schema. The backend supplies known identifiers and owns deterministic business rules, catalog validation, authorization, and session state. Resolve catalog facts from the verified Elasticsearch index or the authoritative product or part catalog. Apply [SEC-006 and SEC-007](#security-credentials--ai-data-governance) to structured outputs and tool arguments.
+- **AI-001 — Interpretation and authority.** Use the Markdown system prompt for semantic instructions and the model's decision process. Qwen interprets natural-language intent and proposes structured values. Where a Semantic Kernel integration is approved and present, it supplies typed Tool Calling through its tool descriptions and schema. The backend supplies known identifiers and owns deterministic business rules, catalog validation, authorization, and session state. Resolve catalog facts from the verified Elasticsearch index or the authoritative product or part catalog. Apply [SEC-006 and SEC-007](#security-credentials--ai-data-governance) to structured outputs and tool arguments.
 - **AI-002 — Natural-language regressions.** Investigate interpretation errors with the effective prompt and the active output or tool contract. Prohibit compensating for those errors with new parallel C# intent parsing, natural-language regexes, grammar suffix lists, language keywords, manufacturer or model special cases, or reprocessing text the model already interpreted. Deterministic normalization and validation of structured catalog values belong in the backend. Apply [ARCH-005](#clean-architecture) and [CLIENT-008](#external-clients) to proposed abstractions and fallbacks. Replace an existing regression guard only after demonstrating equivalent protection on positive and negative cases.
 
 ### Markdown Master
@@ -343,6 +345,6 @@ For a vehicle result, resolve the returned MD5 in authoritative data and verify 
 | --- | --- |
 | Runtime access and validation | Options validation in API startup, local data file checks, session scope authentication, and validation of catalog and model responses are implemented in code. |
 | Benchmark execution | The [MCP host](benchmarking.md#mcp-server) checks approved run and profile IDs for start and resume. The run service limits profiles, cases, concurrency, and duration. |
-| Repository policy | The checkout contains the compiler configuration and test project. The documented instruction chain, protected-tree and stored procedure rules, dependency policy beyond compilation, and search approval rely on review. No repository CI workflow or hook enforcing those policies is configured here. Remote merge rules have not been verified. |
+| Repository policy | The checkout contains the compiler configuration, test project and [solution validation workflow](../.github/workflows/validate.yml). The workflow defines Windows and Linux restore, Release build, test and committed-diff checks. The documented instruction chain, protected-tree and stored procedure rules, dependency policy beyond compilation, and search approval rely on review. No repository hook enforcing those policies is configured here. Remote workflow execution and merge rules have not been verified. |
 
-A protected-path guard, an independent CI diff check, automated dependency checks, or an enforced approval workflow requires the separate approval in [GOV-004](#incremental-governance).
+Adding a protected-path guard, automated dependency checks or an enforced approval workflow requires the separate approval in [GOV-004](#incremental-governance). The approved committed-diff check runs against the PR base or the previous push revision. Local review includes untracked files.

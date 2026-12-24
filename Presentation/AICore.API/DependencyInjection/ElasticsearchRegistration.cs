@@ -36,8 +36,10 @@ internal static class ElasticsearchRegistration
             })
             .Validate(settings => catalog is null || settings.Enabled, "The selected catalog requires Elasticsearch to be enabled.")
             .Validate(settings => settings.Endpoint is
-                { IsAbsoluteUri: true, IsLoopback: true, Scheme: "http" or "https", Port: > 0,
-                    AbsolutePath: "/", UserInfo: "", Query: "", Fragment: "" } endpoint
+            {
+                IsAbsoluteUri: true, IsLoopback: true, Scheme: "http" or "https", Port: > 0,
+                AbsolutePath: "/", UserInfo: "", Query: "", Fragment: ""
+            } endpoint
                 && (endpoint.IdnHost == "localhost" || endpoint.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6),
                 "Elasticsearch:Endpoint must be a loopback HTTP(S) address without credentials or a path.")
             .Validate(settings => !settings.Enabled || IsLocalDevelopment(settings)
@@ -46,8 +48,11 @@ internal static class ElasticsearchRegistration
                     && settings.CertificateSha256 is { Length: Sha256HexLength } pin && pin.All(char.IsAsciiHexDigit)),
                 "Protected Elasticsearch requires dedicated loopback HTTPS, an index-scoped API key and a SHA-256 fingerprint.")
             .Validate(settings => !settings.Enabled || !IsLocalDevelopment(settings)
-                || (settings is { ClusterName: "", ClusterUuid: "", CertificateSha256: "", AuthenticationType: "",
-                    CatalogSearchProfile: CatalogSeedProfile.Legacy, CatalogSeedProfile: CatalogSeedProfile.Legacy or CatalogSeedProfile.Disabled }),
+                || (settings is
+                {
+                    ClusterName: "", ClusterUuid: "", CertificateSha256: "", AuthenticationType: "",
+                    CatalogSearchProfile: CatalogSeedProfile.Legacy, CatalogSeedProfile: CatalogSeedProfile.Legacy or CatalogSeedProfile.Disabled
+                }),
                 "Loopback HTTP supports only the local Legacy catalog without protected connection settings.")
             .Validate(settings => settings.RequestTimeoutSeconds is > 0 and <= int.MaxValue / 1000,
                 "Elasticsearch:RequestTimeoutSeconds must be positive and within the HTTP client limit.")

@@ -1,4 +1,4 @@
-namespace AICore.Console.Clients;
+namespace AICore.Console.Chat;
 
 internal sealed class ChatHubClient(HubConnection connection, ILogger<ChatHubClient> logger)
 {

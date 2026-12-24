@@ -183,13 +183,21 @@ public sealed class BenchmarkRunService : IHostedService
                 var evaluatorRevision = scenario.Catalog is not null ? AdvancedClothingEvaluator.Revision
                     : scenario.Cases[0].ExpectedExtraction is not null ? StructuredExtractionEvaluator.Revision : evaluator?.Revision ?? UnscoredRevision;
                 var plan = CreateDialoguePlan(scenario, work, evaluatorRevision);
-                if (existing is not null && (existing.Fingerprint != scenario.Fingerprint || existing.PlannedCases != plannedCases || existing.Plan != plan))
+                var previousEvaluator = plan is not null && existing?.EvaluatorRevision == AdvancedClothingEvaluator.PreviousRevision
+                    && existing.Plan == (plan with { EvaluatorRevision = AdvancedClothingEvaluator.PreviousRevision });
+                if (existing is not null && (existing.Fingerprint != scenario.Fingerprint || existing.PlannedCases != plannedCases
+                    || (existing.Plan != plan && !previousEvaluator)))
                 {
                     throw new BenchmarkRunException(BenchmarkError.IncompatibleRun);
                 }
 
                 lease = _store.AcquireRun(runId);
-                var cases = await _store.ReadCasesAsync(runId, cancellationToken, work);
+                var cases = await _store.ReadCasesAsync(runId, cancellationToken, work, repairTail: !previousEvaluator);
+                if (previousEvaluator && (cases.Count != work.Length || cases.Values.Any(item => item.Outcome == BenchmarkOutcome.Started)))
+                {
+                    throw new BenchmarkRunException(BenchmarkError.IncompatibleRun);
+                }
+
                 if (cases.Count != 0)
                 {
                     if (existing is null)

@@ -62,7 +62,8 @@ internal sealed class BenchmarkScenarioLoader
         var testCase = dataset.Cases.FirstOrDefault(item => item.Id == caseId)
             ?? throw new BenchmarkRunException(BenchmarkError.InvalidRequest);
         return new BenchmarkTestCaseDto(datasetId, dataset.Version, fingerprint, caseId, testCase.Turns?[0].Prompt ?? testCase.Prompt,
-            testCase.ExpectedIds, testCase.ExpectedExtraction) { Turns = testCase.Turns, Catalog = dataset.Catalog };
+            testCase.ExpectedIds, testCase.ExpectedExtraction)
+        { Turns = testCase.Turns, Catalog = dataset.Catalog };
     }
 
     private static async Task<(BenchmarkDataset Dataset, byte[] Bytes)> ReadDatasetAsync(string datasetId,
@@ -115,7 +116,7 @@ internal sealed class BenchmarkScenarioLoader
     };
 
     private static bool ValidDialogueCase(BenchmarkCase testCase) => testCase is
-        { Prompt: "", ExpectedIds: null, ExpectedExtraction: null, Turns: { Length: 1 or >= 3 and <= BenchmarkLimits.MaxDialogueTurns } turns }
+    { Prompt: "", ExpectedIds: null, ExpectedExtraction: null, Turns: { Length: 1 or >= 3 and <= BenchmarkLimits.MaxDialogueTurns } turns }
         && turns[0] is { IsPageRequest: false, Reopen: false, History: BenchmarkHistoryAction.Continue }
         && turns.All(turn => turn is not null && ValidPrompt(turn.Prompt) && Enum.IsDefined(turn.History) && ValidExpectation(turn.Expected)
             && (!turn.IsPageRequest || turn.Expected.Intent is BenchmarkSearchIntent.Search or BenchmarkSearchIntent.PageUnavailable));
@@ -132,8 +133,11 @@ internal sealed class BenchmarkScenarioLoader
             return value is { Criteria: null, Products: null, Total: null, Offset: 0 };
         }
 
-        return value is { Criteria: { Conditions.Length: <= MaxExpectedIds } criteria, Products: { Length: <= BenchmarkLimits.MaxResultPageSize } products,
-                Total: >= 0 and <= MaxRequests, Offset: >= 0 } && Enum.IsDefined(criteria.Sort)
+        return value is
+        {
+            Criteria: { Conditions.Length: <= MaxExpectedIds } criteria, Products: { Length: <= BenchmarkLimits.MaxResultPageSize } products,
+            Total: >= 0 and <= MaxRequests, Offset: >= 0
+        } && Enum.IsDefined(criteria.Sort)
             && criteria.Conditions.All(condition => condition is not null && Enum.IsDefined(condition.Field) && Enum.IsDefined(condition.Kind)
                 && Enum.IsDefined(condition.Match) && (condition.Values is null || condition.Values.All(ValidPrompt)))
             && criteria.Conditions.Select(condition => (condition.Field, condition.Kind)).Distinct().Count() == criteria.Conditions.Length
@@ -145,7 +149,7 @@ internal sealed class BenchmarkScenarioLoader
     }
 
     private static bool IsValidCatalog(BenchmarkCatalogDto? catalog) => catalog is
-        { IndexName: ElasticsearchOptions.BenchmarkClothingIndexName, MaximumSequenceNumber: >= 0, SeedFingerprint.Length: BenchmarkLimits.Sha256HexLength }
+    { IndexName: ElasticsearchOptions.BenchmarkClothingIndexName, MaximumSequenceNumber: >= 0, SeedFingerprint.Length: BenchmarkLimits.Sha256HexLength }
         && catalog.SeedFingerprint.All(char.IsAsciiHexDigit);
 
     private static bool ValidPrompt(string? prompt) => !string.IsNullOrWhiteSpace(prompt) && prompt.Length <= MaxPromptLength;

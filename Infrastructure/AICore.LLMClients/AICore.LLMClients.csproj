@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="AICore.Tests" />
     <ProjectReference Include="../../Application/AICore.Modules/AICore.Modules.csproj" />
     <ProjectReference Include="../../Common/AICore.Configurations/AICore.Configurations.csproj" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" />

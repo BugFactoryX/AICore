@@ -17,7 +17,7 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
 
     public static bool IsPlanEndpoint(Uri? endpoint) =>
         endpoint is { IsAbsoluteUri: true }
-        && (endpoint.AbsoluteUri == ChatGptAuthentication.Resource || endpoint.AbsoluteUri == ChatGptAuthentication.Resource + "/");
+        && (endpoint.AbsoluteUri == ChatGptOAuthProtocol.Resource || endpoint.AbsoluteUri == ChatGptOAuthProtocol.Resource + "/");
 
     public async Task<LlmResponseDto> ChatAsync(LlmRequestDto request, CancellationToken cancellationToken)
     {
@@ -111,7 +111,7 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
 
         if (key.Length > 0)
         {
-            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            message.Headers.Authorization = new AuthenticationHeaderValue(LlmWireValues.BearerScheme, key);
         }
 
         var response = await httpClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -255,17 +255,8 @@ public sealed class OpenAiClient(HttpClient httpClient, LlmConnectionOptions con
             "server_error" or "overloaded" or "subscription_sharing_user_unavailable" => ChatErrorCode.ProviderUnavailable,
             "timeout" => ChatErrorCode.ProviderTimeout,
             "content_filter" => ChatErrorCode.Refusal,
-            _ => status switch
-            {
-                HttpStatusCode.Unauthorized => ChatErrorCode.AuthenticationRequired,
-                HttpStatusCode.Forbidden => ChatErrorCode.PermissionDenied,
-                HttpStatusCode.NotFound => ChatErrorCode.ModelNotFound,
-                HttpStatusCode.TooManyRequests => ChatErrorCode.RateLimit,
-                HttpStatusCode.RequestTimeout or HttpStatusCode.GatewayTimeout => ChatErrorCode.ProviderTimeout,
-                >= HttpStatusCode.InternalServerError => ChatErrorCode.ProviderUnavailable,
-                null when type is null => ChatErrorCode.NetworkError,
-                _ => ChatErrorCode.InvalidProviderResponse
-            }
+            _ when status is null && type is not null => ChatErrorCode.InvalidProviderResponse,
+            _ => LlmHttpErrorClassifier.Classify(status)
         };
     }
 

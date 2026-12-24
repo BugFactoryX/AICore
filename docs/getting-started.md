@@ -149,7 +149,7 @@ Run the session tests from the solution root with the .NET 10 SDK and ASP.NET Co
 dotnet test .\AICore.sln -c Release
 ```
 
-The tests use owner-only temporary SQLite databases, synthetic keys and provider payloads, and real loopback HTTP and SignalR. They cover multi-turn context, branch isolation, concurrent budget reservations, provider usage, schema migration, restart recovery, backup restoration, and request replay. The Console tests exercise the saved-session workflow, paging, sub-histories, cancellation, local limits, and Spectre rendering with scripted input. `ClothingSessionTests` checks that follow-up filters can use earlier user evidence and cannot use assistant messages as evidence. [Console tests](../Tests/AICore.Tests/Sessions/ConsoleSessionTests.cs) · [Clothing session regression](../Tests/AICore.Tests/Sessions/ClothingSessionTests.cs)
+The tests use owner-only temporary SQLite databases, synthetic keys and provider payloads, and real loopback HTTP and SignalR. They cover multi-turn context, branch isolation, concurrent budget reservations, provider usage, schema migration, restart recovery, backup restoration, and request replay. The Console tests exercise the saved-session workflow, paging, sub-histories, cancellation, local limits, and Spectre rendering with scripted input. `ClothingSessionTests` checks that follow-up filters can use earlier user evidence and cannot use assistant messages as evidence. [Console tests](../Tests/AICore.Tests/ConsoleClient/ConsoleSessionTests.cs) · [Clothing session regression](../Tests/AICore.Tests/Sessions/ClothingSessionTests.cs)
 
 ## Benchmark the chat path
 

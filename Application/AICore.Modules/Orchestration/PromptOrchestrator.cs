@@ -117,7 +117,8 @@ public sealed class PromptOrchestrator(IReadOnlyList<IChatModule> modules, Sessi
         ChatTurnStatus.Pending => ChatErrorCode.SessionTurnPending,
         ChatTurnStatus.Cancelled or ChatTurnStatus.Interrupted => ChatErrorCode.SessionTurnInterrupted,
         _ => ChatErrorCode.RequestFailed
-    })) with { Turn = turn.Receipt };
+    })) with
+    { Turn = turn.Receipt };
 
     private static ChatResponseDto Failure(ChatErrorCode code) => new(string.Empty) { ErrorCode = code };
 

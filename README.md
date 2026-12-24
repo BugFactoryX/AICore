@@ -114,6 +114,8 @@ dotnet test AICore.sln -c Release
 
 The tests use synthetic providers and isolated test data.
 
+The [solution validation workflow](.github/workflows/validate.yml) runs restore, Release build, tests and committed-diff checks on Windows and Linux with the .NET 10 SDK.
+
 ## Benchmark and MCP
 
 List the packaged profiles and build the MCP server to discover and inspect benchmark evidence.

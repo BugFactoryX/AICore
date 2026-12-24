@@ -4,8 +4,8 @@ internal static class OpenAiMapper
 {
     public static OpenAiChatRequest ToOpenAiRequest(this LlmRequestDto request, LlmConnectionOptions configuration) =>
         new(configuration.ModelId, request.SystemPrompt,
-            [.. request.History.Select(message => new OpenAiInputMessage(message.Role == HistoryEntryRole.User ? "user" : "assistant",
-                message.Text)), new OpenAiInputMessage("user", request.UserPrompt)],
+            [.. request.History.Select(message => new OpenAiInputMessage(message.Role == HistoryEntryRole.User ? LlmWireValues.UserRole : LlmWireValues.AssistantRole,
+                message.Text)), new OpenAiInputMessage(LlmWireValues.UserRole, request.UserPrompt)],
             Store: false, Stream: true, MaxOutputTokens: configuration.UseChatGPT ? null : request.MaxOutputTokens ?? configuration.MaxTokens,
             Temperature: configuration.UseChatGPT ? null : configuration.Temperature,
             ServiceTier: !configuration.UseChatGPT && request.ContextWindowTokens.HasValue ? "default" : null);

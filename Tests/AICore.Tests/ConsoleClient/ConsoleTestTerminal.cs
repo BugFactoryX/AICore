@@ -1,4 +1,4 @@
-namespace AICore.Tests.Sessions;
+namespace AICore.Tests.ConsoleClient;
 
 internal sealed class ConsoleTestTerminal : IAnsiConsole, IAnsiConsoleInput, IDisposable
 {

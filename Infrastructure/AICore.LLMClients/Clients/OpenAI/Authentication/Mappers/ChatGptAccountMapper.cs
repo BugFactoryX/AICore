@@ -1,6 +1,6 @@
-namespace AICore.LLMClients.Clients.OpenAI.Mappers;
+namespace AICore.LLMClients.Clients.OpenAI.Authentication.Mappers;
 
-internal static class ChatGptMapper
+internal static class ChatGptAccountMapper
 {
     public static ChatGptAccountDto ToDto(this ChatGptSession session)
     {

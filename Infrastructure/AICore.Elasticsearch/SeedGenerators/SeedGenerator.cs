@@ -159,6 +159,11 @@ public sealed class SeedGenerator(ElasticsearchClient client, string clothingInd
         await VerifyWriteTargetAsync(instance, cancellationToken);
         await CreateProductsAsync(products, product => product.ProductId, cancellationToken);
         var visible = await WaitForVisibleSeedAsync(products.Count, cancellationToken);
+        if (!await CheckSeedProductsAsync(products, cancellationToken))
+        {
+            throw new InvalidDataException("The clothing catalog did not contain the approved demo documents after seeding.");
+        }
+
         logger.LogInformation("The clothing catalog has {DocumentCount} searchable documents.", visible);
     }
 

@@ -144,8 +144,10 @@ internal static class BenchmarkReport
             ExtractionMetrics(baseline, baseSamples), ExtractionMetrics(candidate, candidateSamples),
             improved.ToArray(), regressed.ToArray())
         {
-            BaselineDialogue = baselineResult.Dialogue, CandidateDialogue = candidateResult.Dialogue,
-            BaselineTarget = isDialogue ? baseline.Target : null, CandidateTarget = isDialogue ? candidate.Target : null
+            BaselineDialogue = baselineResult.Dialogue,
+            CandidateDialogue = candidateResult.Dialogue,
+            BaselineTarget = isDialogue ? baseline.Target : null,
+            CandidateTarget = isDialogue ? candidate.Target : null
         };
     }
 

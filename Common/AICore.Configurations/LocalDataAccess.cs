@@ -32,6 +32,8 @@ public static class LocalDataAccess
 
     public static void ValidateDirectory(string path)
     {
+        var directory = new DirectoryInfo(path);
+        ValidateAncestors(directory);
         if (GetAttributes(path) is not { } attributes)
         {
             return;
@@ -42,7 +44,6 @@ public static class LocalDataAccess
             throw new InvalidDataException("The local data directory path must be a directory.");
         }
 
-        var directory = new DirectoryInfo(path);
         EnsureOutsideRepository(directory);
         EnsurePrivate(directory, PrivateDirectoryMode);
     }
@@ -66,7 +67,18 @@ public static class LocalDataAccess
         ? exception.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021)
         : exception.HResult == (OperatingSystem.IsLinux() ? 11 : 35);
 
-    internal static void EnsureOutsideRepository(DirectoryInfo directory)
+    internal static void ValidateAncestors(DirectoryInfo root)
+    {
+        for (var directory = root.Parent; directory is not null; directory = directory.Parent)
+        {
+            if (directory.Exists)
+            {
+                EnsureOutsideRepository(directory);
+            }
+        }
+    }
+
+    private static void EnsureOutsideRepository(DirectoryInfo directory)
     {
         var gitMarker = Path.Combine(directory.FullName, ".git");
         if (directory.Attributes.HasFlag(FileAttributes.ReparsePoint) || File.Exists(gitMarker) || Directory.Exists(gitMarker))

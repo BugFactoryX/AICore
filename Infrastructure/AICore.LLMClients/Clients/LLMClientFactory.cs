@@ -32,14 +32,22 @@ public sealed class LLMClientFactory(IHttpClientFactory httpClients, IOptionsMon
     {
         var connection = GetConnection(connectionId);
         var httpClient = httpClients.CreateClient(GetHttpClientName(connection.Id));
-        ILLMClient client = connection switch
+        try
         {
-            _ when LlmConnectionValidation.IsOpenAi(connection) => ActivatorUtilities.CreateInstance<OpenAiClient>(services, httpClient, connection),
-            _ when LlmConnectionValidation.IsOllama(connection) => ActivatorUtilities.CreateInstance<OllamaClient>(services, httpClient, connection),
-            _ => throw new InvalidOperationException("The selected LLM provider is not supported.")
-        };
-        logger.LogInformation("Resolved LLM connection {ConnectionId} for {Provider} model {ModelId}.",
-            connection.Id, connection.Provider, connection.ModelId);
-        return client;
+            ILLMClient client = connection switch
+            {
+                _ when LlmConnectionValidation.IsOpenAi(connection) => ActivatorUtilities.CreateInstance<OpenAiClient>(services, httpClient, connection),
+                _ when LlmConnectionValidation.IsOllama(connection) => ActivatorUtilities.CreateInstance<OllamaClient>(services, httpClient, connection),
+                _ => throw new InvalidOperationException("The selected LLM provider is not supported.")
+            };
+            logger.LogInformation("Resolved LLM connection {ConnectionId} for {Provider} model {ModelId}.",
+                connection.Id, connection.Provider, connection.ModelId);
+            return client;
+        }
+        catch
+        {
+            httpClient.Dispose();
+            throw;
+        }
     }
 }

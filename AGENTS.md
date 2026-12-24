@@ -40,6 +40,20 @@ For prompt or extraction evidence, follow [MCP usage] for saved runs and live-ru
 - Inspect the working tree and index before editing. Preserve staged and unstaged work and keep the diff focused. Stage, commit, or use `git reset`, `git restore`, `git clean`, or `git revert` only with explicit permission.
 - Update the existing canonical documentation affected by the change and report the checks actually run. [verification]
 
+## Build and completion
+
+Run the applicable checks from the repository root with the .NET 10 SDK. The [solution workflow](.github/workflows/validate.yml) runs the Release checks on Windows and Linux.
+
+```powershell
+dotnet restore AICore.sln
+dotnet build AICore.sln -c Release --no-restore
+dotnet test AICore.sln -c Release --no-build --no-restore
+dotnet format AICore.sln --verify-no-changes --no-restore
+git diff --check
+```
+
+Use [verification] to check affected behavior, untracked files, references and documentation. Record actual results, unresolved risks and approvals. Submit STRICT changes for independent review and developer sign-off under [GOV].
+
 ## STOP_REQUIRED
 
 Pause the affected action when:

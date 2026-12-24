@@ -1,11 +1,11 @@
 namespace AICore.Tests.Sessions;
 
-internal sealed class ConsoleSessionFixture : IAsyncDisposable
+internal sealed class LocalSessionApiFixture : IAsyncDisposable
 {
     private readonly PrivateSessionTestData data = new();
     private WebApplication? app;
 
-    public ConsoleSessionFixture(SessionDataScope keyScope = SessionDataScope.Interactive)
+    public LocalSessionApiFixture(SessionDataScope keyScope = SessionDataScope.Interactive)
     {
         Key = data.CreateKey(keyScope);
     }
