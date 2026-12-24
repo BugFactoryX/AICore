@@ -1,10 +1,10 @@
-# Project review and refactoring report
+# Historical project review and refactoring report
 
-Review period 2026-12-21 to 2026-12-24. Starting revision `c7b5f46` (`Update Goverment`).
+This report records the review from 2026-12-21 to 2026-12-24, starting at revision `c7b5f46`. The findings, test totals and profile counts describe that review. See the [benchmark guide](benchmarking.md#profile-and-dataset) for the current profiles.
 
 This report records the requested repository-wide STRICT review. The normative rules remain in [AGENTS.md](../AGENTS.md) and the [engineering guidelines](engineering-guidelines.md). The three attached governance research reports were consulted for their recommendations on scoped instructions, risk-based review and technical enforcement. The repository instructions and the developer's request govern execution. The examples and commands in the PDFs serve as research material.
 
-**Executive summary.** The local `main` and `origin/main` point to `9d05f23`. The review covered the entire solution, resolved 16 findings, and reorganized authentication, session handling and related tests. The approved search, accounting and evaluator fixes have regression coverage. Windows Debug, Windows Release and Linux Release each passed all 169 tests. Section 9 records the remaining approval and live environment requirements.
+**Executive summary.** At the time of the review, local `main` and `origin/main` pointed to `9d05f23`. The review covered the entire solution, resolved 16 findings, and reorganized authentication, session handling and related tests. The approved search, accounting and evaluator fixes have regression coverage. Windows Debug, Windows Release and Linux Release each passed all 169 tests. Section 9 records the remaining approval and live environment requirements.
 
 ## 1. Initial project state
 
@@ -12,7 +12,7 @@ This report records the requested repository-wide STRICT review. The normative r
 - The solution targets .NET 10 across 14 projects. The initial SDK was 11.0.100 with .NET 10.0.15 runtimes. The developer confirmed the active checkout as the project root.
 - There were 278 tracked files, including 220 C# files. Source, project references, runtime JSON and packaged fixtures were inventoried before source changes. The executable paths use local data, loopback HTTP/SignalR, a selected Elasticsearch index and an explicitly configured provider.
 - The sandboxed .NET CLI could not initialize its telemetry registry access or MSBuild server. With approved execution outside that restriction, `dotnet restore AICore.sln --disable-build-servers -m:1` succeeded and `dotnet test AICore.sln -c Release --no-restore --disable-build-servers -m:1` built the solution and passed all 121 tests. No test was skipped.
-- The checkout has no stored procedure files or generated Unix DataAccess project. `LocalDataAccess.cs` is the project's own private-file validation component. The external data roots, credentials, real catalog instances, `.git`, `.codex`, and generated build output are outside the source-edit scope.
+- `LocalDataAccess.cs` validates private files for AICore. The external data roots, credentials, real catalog instances, `.git`, `.codex`, and generated build output are outside the source-edit scope.
 
 ## 2. Execution plan and approvals
 
@@ -76,7 +76,7 @@ The full inventory includes 230 current C# files across 85 source directories, a
 
 ## 5. Pull request and remote state
 
-The developer confirmed `C:\git\AICore` as the working checkout for `BugFactoryX/AICore`. GitHub returned zero open and zero closed PRs, including merged PRs. The remote advertised only main and no PR heads. The commit history showed one upstream change, 9d05f23, which improved README accessibility and related-project navigation. There was no PR or merge conflict to resolve.
+The review used the local checkout of `BugFactoryX/AICore`. GitHub returned zero open and zero closed PRs, including merged PRs. The remote advertised only main and no PR heads. The commit history showed one upstream change, 9d05f23, which improved README accessibility and related-project navigation. There was no PR or merge conflict to resolve.
 
 An approved fast-forward of main from c7b5f46 to 9d05f23 integrated the remote README. The local CI paragraph was saved separately, reapplied and checked against the new base. All 70 other affected paths matched their pre-update state byte for byte. The index was empty and main matched origin/main after the update.
 

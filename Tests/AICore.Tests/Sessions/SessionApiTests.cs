@@ -27,6 +27,7 @@ public sealed class SessionApiTests(TestContext context)
         builder.Logging.ClearProviders();
         ServiceRegistration.Register(builder, settings, backend, ApiCommand.Parse([]));
         await using var app = builder.Build();
+        app.MapOpenApi();
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
@@ -40,6 +41,13 @@ public sealed class SessionApiTests(TestContext context)
             using var modules = await client.GetAsync(ApiEndpoints.ActiveModules, CancellationToken);
             Assert.AreEqual(HttpStatusCode.OK, modules.StatusCode);
             Assert.IsTrue(app.Services.GetRequiredService<IReadOnlyList<IChatModule>>().Any());
+            using var openApi = await client.GetAsync("/openapi/v1.json", CancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, openApi.StatusCode);
+            using var document = JsonDocument.Parse(await openApi.Content.ReadAsByteArrayAsync(CancellationToken));
+            var paths = document.RootElement.GetProperty("paths");
+            Assert.IsTrue(paths.TryGetProperty(ApiEndpoints.Health, out _));
+            Assert.IsTrue(paths.TryGetProperty(ApiEndpoints.ActiveModules, out _));
+            Assert.IsTrue(paths.TryGetProperty(ApiEndpoints.Sessions, out _));
         }
         finally
         {

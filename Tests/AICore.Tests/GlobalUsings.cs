@@ -30,6 +30,7 @@ global using AICore.API.Hubs;
 global using AICore.API.Sessions;
 global using AICore.API.Startup;
 global using AICore.Benchmark.Benchmarks;
+global using AICore.Benchmark.Benchmarks.Datasets;
 global using AICore.Benchmark.Clients;
 global using AICore.Benchmark.Contracts.DTOs;
 global using AICore.Benchmark.Contracts.DTOs.Execution;

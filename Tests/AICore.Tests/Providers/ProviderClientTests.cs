@@ -3,6 +3,7 @@ namespace AICore.Tests.Providers;
 [TestClass]
 public sealed class ProviderClientTests(TestContext context)
 {
+    private const string SyntheticApiKey = "synthetic-provider-key";
     private static readonly LlmRequestDto Request = new("current", "policy")
     {
         History = [new(HistoryEntryRole.User, "prior"), new(HistoryEntryRole.Assistant, "answer")],
@@ -25,8 +26,11 @@ public sealed class ProviderClientTests(TestContext context)
         using var handler = new ProviderHandler(events + "\n", "text/event-stream");
         using var http = CreateHttpClient(handler);
         using var authentication = new ChatGptAuthentication(http, data.Paths.ChatGptDirectory);
-        using var client = new OpenAiClient(http, Connection(), authentication, NullLogger<OpenAiClient>.Instance);
+        var connection = Connection();
+        connection.ApiKey = SyntheticApiKey;
+        using var client = new OpenAiClient(http, connection, authentication, NullLogger<OpenAiClient>.Instance);
         var response = await client.ChatAsync(Request, context.CancellationToken);
+        Assert.AreEqual(new AuthenticationHeaderValue("Bearer", SyntheticApiKey), handler.Authorization);
         Assert.AreEqual("answer", response.Text);
         Assert.AreEqual("test-openai", response.ModelId);
         Assert.AreEqual(new ModelTokensDto(31, 12, 43, 9, 7, 4), response.Usage);
@@ -38,6 +42,42 @@ public sealed class ProviderClientTests(TestContext context)
         Assert.AreEqual(32, request.RootElement.GetProperty("max_output_tokens").GetInt32());
         Assert.IsFalse(request.RootElement.GetProperty("store").GetBoolean());
         Assert.AreEqual(1, handler.RequestCount);
+    }
+
+    [TestMethod]
+    public async Task OpenAiRejectsInvalidApiKeyWithoutRetrying()
+    {
+        using var data = new PrivateSessionTestData();
+        using var handler = new ProviderHandler("""{"error":{"code":"invalid_api_key"}}""", "application/json", HttpStatusCode.Unauthorized);
+        using var http = CreateHttpClient(handler);
+        using var authentication = new ChatGptAuthentication(http, data.Paths.ChatGptDirectory);
+        var connection = Connection();
+        connection.ApiKey = SyntheticApiKey;
+        using var client = new OpenAiClient(http, connection, authentication, NullLogger<OpenAiClient>.Instance);
+
+        var failure = await Assert.ThrowsExactlyAsync<LlmClientException>(() => client.ChatAsync(Request, context.CancellationToken));
+
+        Assert.AreEqual(ChatErrorCode.InvalidApiKey, failure.Code);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, failure.StatusCode);
+        Assert.AreEqual(1, handler.RequestCount);
+    }
+
+    [TestMethod]
+    public void ConnectionValidationRejectsCredentialsOverRemoteHttpAndMixedAuthentication()
+    {
+        var connection = Connection();
+        connection.Id = "synthetic";
+        connection.Provider = LlmConnectionValidation.OpenAiProvider;
+        connection.ApiKey = SyntheticApiKey;
+        Assert.IsNull(LlmConnectionValidation.FindError([connection]));
+        connection.Endpoint = new Uri("http://synthetic.invalid/");
+        Assert.IsNotNull(LlmConnectionValidation.FindError([connection]));
+        connection.Endpoint = new Uri("https://api.openai.com/v1/");
+        connection.MaxTokens = null;
+        connection.UseChatGPT = true;
+        Assert.IsNotNull(LlmConnectionValidation.FindError([connection]));
+        connection.ApiKey = string.Empty;
+        Assert.IsNull(LlmConnectionValidation.FindError([connection]));
     }
 
     [TestMethod]
@@ -135,11 +175,13 @@ public sealed class ProviderClientTests(TestContext context)
     private sealed class ProviderHandler(string payload, string mediaType, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         public string? Body { get; private set; }
+        public AuthenticationHeaderValue? Authorization { get; private set; }
         public int RequestCount { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             RequestCount++;
+            Authorization = request.Headers.Authorization;
             Body = request.Content is { } content ? await content.ReadAsStringAsync(cancellationToken) : null;
             return new HttpResponseMessage(status) { Content = new StringContent(payload, Encoding.UTF8, mediaType) };
         }

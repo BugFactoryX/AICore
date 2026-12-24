@@ -12,10 +12,10 @@ From the repository root, list the packaged profiles.
 dotnet run --project Tools/AICore.Benchmark -- list
 ```
 
-For an approved live smoke run, start the API with the selected model and the Legacy catalog. Follow [MCP-004](engineering-guidelines.md#mcp-usage) for authorization of the target and budget. This command selects one case and one worker.
+For an approved structured extraction run, start the API with the selected model and the Legacy catalog. Follow [MCP-004](engineering-guidelines.md#mcp-usage) for authorization of the target and budget. This command selects one case and one worker for one warmup and two measured requests.
 
 ```sh
-dotnet run --project Tools/AICore.Benchmark -- run clothing-smoke --case black-nike-xl --parallelism 1
+dotnet run --project Tools/AICore.Benchmark -- run clothing-extraction --case exact-shirt --parallelism 1
 ```
 
 The CLI prints a run ID when it admits the run. Ctrl+C requests cancellation. Replace `YOUR_RUN_ID` with the UUID from the CLI to inspect a run or resume an eligible run.
@@ -28,7 +28,7 @@ dotnet run --project Tools/AICore.Benchmark -- resume YOUR_RUN_ID
 
 ## Profile and dataset
 
-The read-only `catalog` command resolves the exact target from the same shipped profile and dataset used at run admission. It prints `Legacy` for the two v1 profiles and `Benchmark` for the two v2 profiles.
+The read-only `catalog` command resolves the exact target from the same shipped profile and dataset used at run admission. It prints `Legacy` for `clothing-extraction` and `Benchmark` for the two v2 profiles.
 
 ```sh
 dotnet run --project Tools/AICore.Benchmark -- catalog clothing-search-v2
@@ -36,11 +36,7 @@ dotnet run --project Tools/AICore.Benchmark -- catalog clothing-search-v2
 
 Use the printed value as the API's `--benchmark-catalog` argument. V1 also accepts the default Legacy API. The runner verifies the concrete catalog before dispatching cases and rejects an unknown or mismatched target.
 
-The [`clothing-smoke` profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-smoke.json) uses the [six-case Hungarian dataset](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-search.hu.v1.json). It runs one warmup request and two repetitions per selected case, with one worker by default and a limit of two. It allows five seconds each for metadata and connection setup, 60 seconds per case, and 600 seconds per run. Both entry points load the shipped fixtures from `Benchmarks/Profiles` and `Benchmarks/Datasets` beside the executable.
-
-The smoke evaluator sends prompts through `/extract` and scores the ordered `matchedIds` array. It leaves malformed or uncertain results unscored. A response with empty IDs and only unsupported required-field issues can be scored against the fixture's expected IDs. This records the evaluated outcome for that fixture. To establish a catalog absence, check the exact criteria in the authoritative catalog. The current smoke evaluator revision is `clothing-search/3`. Saved runs retain their recorded evaluator revision and scores. [Clothing Search evaluator](../Tools/AICore.Benchmark/Execution/Evaluation/ClothingSearchEvaluator.cs) · [Outcome attribution](engineering-guidelines.md#ai-and-search-regression-testing)
-
-The [structured profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-extraction.json) uses the [fixed extraction dataset](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-extraction.hu.v1.json). The two v1 profiles exercise the stateless `/extract <request>` command and retain all twelve Legacy fixtures. [Benchmark runner](../Tools/AICore.Benchmark/Execution/BenchmarkRunner.cs)
+Both entry points load fixtures from `Benchmarks/Profiles` and `Benchmarks/Datasets` beside the executable. The [clothing-extraction profile](../Tools/AICore.Benchmark/Benchmarks/Profiles/clothing-extraction.json) exercises stateless `/extract <request>` with [six Hungarian cases](../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-extraction.hu.v1.json). A full run makes one warmup and twelve measured requests, with one worker by default and a limit of two. It allows five seconds each for metadata and connection setup, 60 seconds per case, and 600 seconds per run. [Benchmark runner](../Tools/AICore.Benchmark/Execution/BenchmarkRunner.cs)
 
 The structured evaluator compares the versioned response with the extraction fixture. The response carries `conditions`, `matchedIds`, and `issues` separately. [Clothing Search rules and fields](ai/modules.md#clothing-search) · [Structured evaluator](../Tools/AICore.Benchmark/Execution/Evaluation/StructuredExtractionEvaluator.cs)
 
@@ -100,7 +96,11 @@ Results live in `Benchmark/<run-id>` under the configured [local data root](conf
 
 The result store creates leases, journals and report files with owner read and write permissions on Unix, independently of a permissive process umask. On both platforms, an existing artifact with weaker permissions is rejected with `StorageFailure`.
 
+The host that owns a run reports `cancelling` while a local cancellation is pending. The service checks the saved run snapshot before and after each journal read. If finalization or resume changes the snapshot, it reads the journal again against the new state. For a resumable terminal state or a run whose owner has exited, the service also checks the journal length. This catches new checkpoints even when the saved snapshot is unchanged. A query returns `Busy` if the observation changes on all four attempts.
+
 The journal records each attempt before dispatch. If the chat invocation loses its response, the attempt is uncertain because the client cannot establish its execution outcome. A cancelled, interrupted, or storage-failed run can resume with missing sequence numbers when its recorded runtime, evaluator, profile, and dataset match. Recorded attempts, including uncertain ones, stay in the journal and are skipped. A legacy partial run without a verified revision remains readable and returns an incompatibility error on resume. A fully recorded run eligible for recovery can regenerate its reports from stored outcomes and scores.
+
+The CLI and MCP can read saved results from retired profiles. Use MCP's `compare_benchmarks` to compare those runs using the recorded fingerprints, evaluator revisions, and scores. To resume an interrupted run or regenerate its reports, use the release containing the original profile and dataset. Publish to a fresh directory so that discovery sees only the profiles shipped with that release.
 
 For new publications, the terminal `run.json`, `summary.json`, and `report.md` become visible together in `Benchmark/<run-id>/published/` by a same-volume directory rename. In-progress snapshots and the journal stay in the run directory. Older runs with reports in the run directory remain readable. CLI and MCP results read the committed snapshot and journal.
 
@@ -113,7 +113,7 @@ For new publications, the terminal `run.json`, `summary.json`, and `report.md` b
 | Accuracy | Correct answers divided by scored responses. |
 | Evaluation coverage | Scored responses divided by planned measured calls. |
 
-Structured evaluation compares required, preferred, and excluded fields separately. Field accuracy uses evaluated field slots present in the expectation or response. An invalid extraction with expected fields contributes failed field slots and counts as a failed full structured response. Full structured accuracy and catalog-match accuracy use evaluated attempts as their denominator and are reported separately. Evaluation coverage uses planned attempts, so transport failures are visible even when no response could be evaluated. Structured checkpoint details accompany results from the new profile. Older checkpoints retain their previous scores and have no field details.
+Structured evaluation compares required, preferred, and excluded fields separately. Field accuracy uses evaluated field slots present in the expectation or response. An invalid extraction with expected fields contributes failed field slots and counts as a failed full structured response. Full structured accuracy and catalog-match accuracy use evaluated attempts as their denominator and are reported separately. Evaluation coverage uses planned attempts, so transport failures are visible even when no response could be evaluated. Structured checkpoint details accompany results from the extraction profile. Older checkpoints retain their previous scores and have no field details.
 
 The run records fingerprints for the profile and dataset, the evaluator revision, and the API's runtime revision. A new WebSocket and each successful chat response must agree with the recorded target. The runtime revision covers the connection, provider, model, generation settings, effective system prompt SHA-256, and the concrete catalog index UUID and sequence number. Record the build and applicable tool schema or output contract separately under [BENCH-002](engineering-guidelines.md#benchmark-runs). Account for any provider defaults or changes the application cannot observe when comparing runs.
 

@@ -24,7 +24,9 @@ dotnet build AICore.sln
 
 Compose provides a loopback Elasticsearch instance for the synthetic **Legacy** catalog. The API seeds five demo products into a fresh catalog. For V2 search or benchmarks, prepare a [dedicated catalog](docs/getting-started.md#prepare-the-dedicated-elasticsearch-instance).
 
-Choose a [model connection](#llm-providers). For saved conversations in the Console, set `Sessions.Enabled` to `true` in the [shared settings file](Common/AICore.Configurations/Configurations/appsettings.json) before starting the API.
+Choose a [model connection](#llm-providers). To use the Console, add `"Enabled": true` to the existing `Sessions` object in [appsettings.json](Common/AICore.Configurations/Configurations/appsettings.json). Keep its `Models` list and run the API and Console as the same OS user.
+
+<a name="chatgpt-oauth-quick-start"></a>
 
 If you use the default **ChatGPT OAuth** connection, sign in with an eligible account.
 
@@ -63,18 +65,15 @@ The Console shows the active module and model and opens new or saved conversatio
 </p>
 
 <details>
-<summary>See a search and an isolated benchmark result</summary>
+<summary>See a saved catalog search</summary>
 
 <p align="center">
   <img src="docs/assets/console/chat-example.png" alt="AICore Console conversation finding DEMO-01 in the demo catalog" width="800">
-  <img src="docs/assets/console/benchmark-results.png" alt="AICore benchmark CLI results from a single demo case" width="800">
 </p>
 
-The chat capture reopens a saved search. Both examples use the running application, a seeded test catalog, and a deterministic local model fixture.
+The saved conversation shows the matching product ID and the catalog fields used to render the result.
 
 </details>
-
-<a name="chatgpt-oauth-quick-start"></a>
 
 ## LLM Providers
 
@@ -118,14 +117,14 @@ The [solution validation workflow](.github/workflows/validate.yml) runs restore,
 
 ## Benchmark and MCP
 
-List the packaged profiles and build the MCP server to discover and inspect benchmark evidence.
+List the three packaged profiles and publish the MCP server to inspect test cases and saved runs.
 
 ```bash
 dotnet run --project Tools/AICore.Benchmark -- list
 dotnet publish Tools/AICore.MCP -c Release -o .artifacts/AICore.MCP
 ```
 
-Open a new Codex session in the project and call `list_benchmarks` to check discovery. The [benchmark guide](docs/benchmarking.md) covers a single-case Legacy smoke run, V2 setup, MCP permissions, and saved results. Live runs use the configured model and require [approval for the target and budget](docs/engineering-guidelines.md#mcp-usage).
+Open a new Codex session in the project and call `list_benchmarks` to check discovery. The [benchmark guide](docs/benchmarking.md) covers structured extraction, single-turn searches, multi-turn conversations, MCP permissions, and saved results. Live runs use the configured model and require [approval for the target and budget](docs/engineering-guidelines.md#mcp-usage).
 
 ## Documentation
 

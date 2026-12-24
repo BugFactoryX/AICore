@@ -120,7 +120,7 @@ When reusing an older output copy, update any `LLMConnections` entry that still 
 
 For API-key mode, set `UseChatGPT` to `false`. In the protected `Secrets/secrets.json`, set the `ApiKey` property on the connection object under `LLMConnections`. For the supplied OpenAI connection the path is `LLMConnections:OpenAI:ApiKey`. The environment variable `LLMConnections__OpenAI__ApiKey` can override it. The same lookup applies to Ollama. Keep the key outside the repository and shell command history. Restart the API after changing a key. An empty effective key with `UseChatGPT` set to `false` sends requests without an authorization header.
 
-To switch models, update `ModelId` to a model available at the selected provider endpoint. To keep both configurations, add a connection with a unique ID to the existing `LLMConnections` array and set that ID on the module's `ConnectionId`. After restarting the API, use [active-module metadata](api-reference.md#rest-endpoints) to confirm the provider and model.
+To switch models, update `ModelId` to a model available at the selected provider endpoint. To keep both configurations, add a connection with a unique ID to the existing `LLMConnections` array and set that ID on the module's `ConnectionId`. For stateful calls, update the matching entry in `Sessions.Models` or add one for the new connection. Match `ConnectionId` and `Provider` case-insensitively and use the exact, case-sensitive `ModelId`. Set `ContextWindowTokens` and `MaxOutputTokens` for the selected model. After restarting the API, use [active-module metadata](api-reference.md#rest-endpoints) to confirm the provider and model.
 
 ### OpenAI with ChatGPT OAuth
 

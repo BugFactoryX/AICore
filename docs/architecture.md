@@ -89,4 +89,4 @@ On restart, SQLite recovery marks pending turns as interrupted and outstanding r
 
 ## Tooling boundaries
 
-The benchmark uses the public API from a separate process. Its run service owns scheduling, evaluation, local result storage, and shutdown. Legacy profiles use stateless `/extract`. V2 profiles use stateful turns with isolated Benchmark sessions for one-turn searches and follow-up conversations. The MCP host exposes the same run service over stdio for profile discovery, execution, and saved results. [Benchmark profiles and run lifecycle](benchmarking.md)
+The benchmark uses the public API from a separate process. Its run service owns scheduling, evaluation, local result storage, and shutdown. The Legacy extraction profile uses stateless `/extract`. V2 profiles use stateful turns with isolated Benchmark sessions for one-turn searches and follow-up conversations. The MCP host exposes the same run service over stdio for profile discovery, execution, and saved results. [Benchmark profiles and run lifecycle](benchmarking.md)

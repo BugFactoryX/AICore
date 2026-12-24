@@ -1,6 +1,7 @@
 namespace AICore.Benchmark.Results;
 
-internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
+internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths, Func<CancellationToken, Task>? beforeJournalRead = null,
+    Func<CancellationToken, Task>? afterJournalRead = null)
 {
     private const int MaxResultBytes = 1024 * 1024;
     private const int WindowsReplaceRetries = 8;
@@ -8,6 +9,7 @@ internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
     private const int WindowsSharingViolation = unchecked((int)0x80070020);
     private const string PublishedDirectory = "published";
     private const string RunSnapshot = "run.json";
+    private const string CaseJournal = "cases.jsonl";
     private const string MarkdownReport = "report.md";
     private const string JsonReport = "summary.json";
     private static readonly TimeSpan ReplaceRetryDelay = TimeSpan.FromMilliseconds(25);
@@ -73,15 +75,37 @@ internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
         WriteAtomicAsync(Path.Combine(RunDirectory(run.Request.RequestId), RunSnapshot),
             JsonSerializer.SerializeToUtf8Bytes(run, ReportOptions), cancellationToken);
 
-    public async Task<Dictionary<int, BenchmarkCaseCheckpoint>> ReadCasesAsync(Guid runId, CancellationToken cancellationToken,
-        BenchmarkCaseWork[]? expectedWork = null, bool repairTail = true)
+    public long GetJournalLength(Guid runId)
     {
-        var path = Path.Combine(RunDirectory(runId), "cases.jsonl");
+        var path = Path.Combine(RunDirectory(runId), CaseJournal);
+        LocalDataAccess.ValidateFile(path);
+        var journal = new FileInfo(path);
+        return journal.Exists ? journal.Length : 0;
+    }
+
+    public async Task<Dictionary<int, BenchmarkCaseCheckpoint>> ReadCasesAsync(Guid runId, CancellationToken cancellationToken,
+        BenchmarkCaseWork[]? expectedWork = null, bool repairTail = true) =>
+        (await ReadJournalAsync(runId, cancellationToken, expectedWork, repairTail)).Cases;
+
+    public async Task<(Dictionary<int, BenchmarkCaseCheckpoint> Cases, int ByteCount)> ReadJournalAsync(Guid runId,
+        CancellationToken cancellationToken, BenchmarkCaseWork[]? expectedWork = null, bool repairTail = true)
+    {
+        var path = Path.Combine(RunDirectory(runId), CaseJournal);
         var checkpoints = new Dictionary<int, BenchmarkCaseCheckpoint>();
+        if (beforeJournalRead is not null)
+        {
+            await beforeJournalRead(cancellationToken);
+        }
+
         var bytes = await ReadSharedAsync(path, cancellationToken);
+        if (afterJournalRead is not null)
+        {
+            await afterJournalRead(cancellationToken);
+        }
+
         if (bytes is null)
         {
-            return checkpoints;
+            return (checkpoints, 0);
         }
 
         var validLength = Array.LastIndexOf(bytes, (byte)'\n') + 1;
@@ -127,12 +151,12 @@ internal sealed class BenchmarkResultStore(Lazy<LocalDataPaths> paths)
             await file.FlushAsync(cancellationToken);
         }
 
-        return checkpoints;
+        return (checkpoints, bytes.Length);
     }
 
     public async Task AppendAsync(Guid runId, BenchmarkCaseCheckpoint checkpoint, CancellationToken cancellationToken)
     {
-        var path = Path.Combine(RunDirectory(runId), "cases.jsonl");
+        var path = Path.Combine(RunDirectory(runId), CaseJournal);
         LocalDataAccess.ValidateFile(path);
         await using var file = OpenPrivateFile(path, FileMode.Append, FileAccess.Write, FileShare.Read,
             FileOptions.Asynchronous | FileOptions.WriteThrough);

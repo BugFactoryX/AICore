@@ -86,6 +86,12 @@ public sealed class StatefulBenchmarkTests(TestContext context)
     }
 
     [TestMethod]
+    public Task StatusReflectsCancellationCompletedDuringJournalRead() => ObserveLifecycleChangeAsync(resume: false);
+
+    [TestMethod]
+    public Task StatusReflectsResumeDuringJournalRead() => ObserveLifecycleChangeAsync(resume: true);
+
+    [TestMethod]
     public async Task ResumesOnlyUnstartedWorkAndRejectsADifferentCatalogRevision()
     {
         var token = context.CancellationToken;
@@ -179,7 +185,7 @@ public sealed class StatefulBenchmarkTests(TestContext context)
         var run = new Dictionary<string, object?> { ["runId"] = runId };
         BenchmarkMcpTests.RequireToolError(await owner.CallToolAsync("start_benchmark", new Dictionary<string, object?>(start)
         {
-            ["profileId"] = "clothing-smoke"
+            ["profileId"] = "clothing-extraction"
         }, cancellationToken: token), "OperatorApprovalRequired");
         BenchmarkMcpTests.RequireToolError(await owner.CallToolAsync("start_benchmark", new Dictionary<string, object?>(start)
         {
@@ -208,6 +214,7 @@ public sealed class StatefulBenchmarkTests(TestContext context)
         Assert.AreEqual("running", partial.GetProperty("status").GetProperty("state").GetString());
         var cancel = BenchmarkMcpTests.Read(await owner.CallToolAsync("cancel_benchmark", run, cancellationToken: token));
         Assert.AreEqual(runId, cancel.GetProperty("runId").GetGuid());
+        Assert.IsTrue(cancel.GetProperty("state").GetString() is "cancelling" or "cancelled");
         var slot = Path.Combine(api.Paths.BenchmarkDirectory, "active.lock");
         var cancelled = await WaitForMcpFinalizationAsync(owner, run, "cancelled", slot, token);
         Assert.AreEqual(1, cancelled.GetProperty("counts").GetProperty("cancelled").GetInt32());
@@ -236,15 +243,129 @@ public sealed class StatefulBenchmarkTests(TestContext context)
         Assert.HasCount(3, provider.Requests);
     }
 
+    private async Task ObserveLifecycleChangeAsync(bool resume)
+    {
+        var token = context.CancellationToken;
+        var scenario = await new BenchmarkScenarioLoader().LoadAsync("clothing-search-v2", token);
+        var fixture = scenario.Cases.Single(item => item.Id == "basic-shirt").Turns;
+        Assert.IsNotNull(fixture);
+        using var index = CreateIndex(AdvancedClothingSeed.Generate(CatalogSeedProfile.Benchmark, token), fixture, 2);
+        var inFlight = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resumedCase = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishResumedCase = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var provider = new SyntheticChat.Provider(async (request, cancellationToken) =>
+        {
+            var call = Interlocked.Increment(ref calls);
+            if (call == 2)
+            {
+                inFlight.SetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+            else if (call == 3)
+            {
+                resumedCase.SetResult();
+                await finishResumedCase.Task.WaitAsync(cancellationToken);
+            }
+
+            return Reply(request, fixture);
+        });
+        await using var host = new LocalSessionApiFixture(SessionDataScope.Benchmark);
+        await StartApiAsync(host, index, provider, token);
+        using var configuration = host.CreateSettings("en");
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddBenchmark(configuration);
+        var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pauseNextRead = 0;
+        services.AddSingleton(new BenchmarkResultStore(new Lazy<LocalDataPaths>(() => host.Paths), async cancellationToken =>
+        {
+            if (Interlocked.Exchange(ref pauseNextRead, 0) == 1)
+            {
+                reading.SetResult();
+                await release.Task.WaitAsync(cancellationToken);
+            }
+        }));
+        await using var owned = services.BuildServiceProvider();
+        var runner = owned.GetRequiredService<BenchmarkRunService>();
+        var runId = Guid.NewGuid();
+        await runner.StartBenchmarkAsync(new(runId, "clothing-search-v2", "basic-shirt", 1), token);
+        try
+        {
+            await inFlight.Task.WaitAsync(TimeSpan.FromSeconds(15), token);
+            Assert.AreEqual(BenchmarkRunState.Running, (await runner.GetStatusAsync(runId, token)).State);
+            if (resume)
+            {
+                await runner.CancelBenchmarkAsync(runId, token);
+                var cancelled = await runner.WaitForResultAsync(runId, token);
+                Assert.AreEqual(BenchmarkRunState.Cancelled, cancelled.Status.State);
+                Assert.AreEqual(0, cancelled.Status.Counts.Uncertain);
+            }
+
+            Interlocked.Exchange(ref pauseNextRead, 1);
+            var pending = runner.GetStatusAsync(runId, token);
+            BenchmarkRunStatusDto observed;
+            try
+            {
+                await reading.Task.WaitAsync(TimeSpan.FromSeconds(15), token);
+                if (resume)
+                {
+                    await runner.ResumeBenchmarkAsync(runId, token);
+                    await resumedCase.Task.WaitAsync(TimeSpan.FromSeconds(15), token);
+                }
+                else
+                {
+                    var cancellation = await runner.CancelBenchmarkAsync(runId, token);
+                    Assert.IsTrue(cancellation.State is BenchmarkRunState.Cancelling or BenchmarkRunState.Cancelled);
+                    await runner.WaitForResultAsync(runId, token);
+                }
+            }
+            finally
+            {
+                release.SetResult();
+                observed = await pending;
+            }
+
+            Assert.AreEqual(resume ? BenchmarkRunState.Running : BenchmarkRunState.Cancelled, observed.State);
+            Assert.AreEqual(0, observed.Counts.Uncertain);
+            Assert.AreEqual(1, observed.Counts.Cancelled);
+            Assert.AreEqual((await runner.GetStatusAsync(runId, token)).Counts, observed.Counts);
+            if (resume)
+            {
+                finishResumedCase.SetResult();
+                var result = await runner.WaitForResultAsync(runId, token);
+                Assert.AreEqual(BenchmarkRunState.Completed, result.Status.State);
+                Assert.AreEqual(1, result.Status.Counts.Correct);
+            }
+        }
+        finally
+        {
+            await ((IHostedService)runner).StopAsync(token);
+        }
+    }
+
     private static async Task<JsonElement> WaitForMcpFinalizationAsync(McpClient client, Dictionary<string, object?> run,
         string state, string slot, CancellationToken token)
     {
         while (true)
         {
             var status = BenchmarkMcpTests.Read(await client.CallToolAsync("get_benchmark_status", run, cancellationToken: token));
-            if (status.GetProperty("state").GetString() == state && IsSlotReleased(slot))
+            var observed = status.GetProperty("state").GetString();
+            if (observed is "starting" or "running" or "cancelling")
             {
-                return status;
+                if (state == "cancelled")
+                {
+                    Assert.AreEqual("cancelling", observed, "The run returned to an earlier state after cancellation.");
+                }
+            }
+            else
+            {
+                Assert.AreEqual(state, observed, $"Unexpected terminal status: {status}");
+                if (IsSlotReleased(slot))
+                {
+                    return status;
+                }
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(50), token);

@@ -289,9 +289,7 @@ public sealed class ClothingSeedTransportTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("clothing-search.hu.v1.json")]
-    [DataRow("clothing-extraction.hu.v1.json")]
-    public async Task PreservesTheFiveV1DocumentsAndAllExistingFixtureExpectations(string file)
+    public async Task PreservesTheFiveV1DocumentsAndAllExtractionExpectations()
     {
         var token = context.CancellationToken;
         using var data = new PrivateSessionTestData();
@@ -306,43 +304,35 @@ public sealed class ClothingSeedTransportTests(TestContext context)
 
         var catalog = new ClothingProductSearch(client, SeedGenerator.ClothingIndexName, SyntheticClothingIndex.ClusterName,
             SyntheticClothingIndex.ClusterUuid, true, NullLogger<ClothingProductSearch>.Instance);
-        var content = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "BenchmarkFixtures", file), token);
-        using var dataset = JsonDocument.Parse(content);
-        var cases = dataset.RootElement.GetProperty("Cases");
-        Assert.AreEqual(6, cases.GetArrayLength());
-        foreach (var item in cases.EnumerateArray())
+        var scenario = await new BenchmarkScenarioLoader().LoadAsync("clothing-extraction", token);
+        Assert.HasCount(6, scenario.Cases);
+        foreach (var testCase in scenario.Cases)
         {
-            var id = item.GetProperty("Id").GetString() ?? throw new JsonException("Fixture ID is missing.");
-            var conditions = ReadFixtureConditions(item, id);
-            var expected = item.TryGetProperty("ExpectedExtraction", out var extraction)
-                ? extraction.GetProperty("MatchedIds") : item.GetProperty("ExpectedIds");
-            var matched = await catalog.FindAsync(conditions, token);
-            CollectionAssert.AreEqual(expected.EnumerateArray().Select(entry => entry.GetString()).ToArray(),
-                matched.Select(product => product.ProductId).ToArray(), id);
+            var expected = testCase.ExpectedExtraction;
+            Assert.IsNotNull(expected);
+            var matched = await catalog.FindAsync(expected.Conditions, token);
+            CollectionAssert.AreEqual(expected.MatchedIds, matched.Select(product => product.ProductId).ToArray(), testCase.Id);
         }
 
         Assert.HasCount(6, index.Requests.Where(request => request == (HttpMethod.Post, $"/{SeedGenerator.ClothingIndexName}/_search")));
     }
 
-    private static IReadOnlyList<ExtractionConditionDto> ReadFixtureConditions(JsonElement item, string id)
+    [TestMethod]
+    [DataRow("Nike", "póló", "fekete", "XL", new[] { "DEMO-01" })]
+    [DataRow("Nike", "póló", "fekete", "L", new[] { "DEMO-02" })]
+    [DataRow("Adidas", "póló", "fekete", "XL", new[] { "DEMO-03" })]
+    [DataRow("Nike", "kapucnis pulóver", "fekete", "XL", new[] { "DEMO-04" })]
+    [DataRow("Nike", "póló", null, "XL", new[] { "DEMO-01", "DEMO-05" })]
+    [DataRow("Nike", "póló", "narancssárga", "XL", new string[0])]
+    public async Task LegacyCatalogReturnsExactOrderedIds(string brand, string productType, string? color, string size, string[] expectedIds)
     {
-        if (item.TryGetProperty("ExpectedExtraction", out var extraction))
-        {
-            return extraction.GetProperty("Conditions").EnumerateArray().Select(condition => new ExtractionConditionDto(
-                Enum.Parse<ExtractionConditionKind>(condition.GetProperty("Kind").GetString()!, ignoreCase: true),
-                condition.GetProperty("Field").GetString()!, condition.GetProperty("Value").GetString()!)).ToArray();
-        }
-
-        var (brand, productType, color, size) = id switch
-        {
-            "black-nike-xl" => ("Nike", "póló", "fekete", "XL"),
-            "black-nike-l" => ("Nike", "póló", "fekete", "L"),
-            "black-adidas-xl" => ("Adidas", "póló", "fekete", "XL"),
-            "nike-hoodie-xl" => ("Nike", "kapucnis pulóver", "fekete", "XL"),
-            "nike-xl-any-color" => ("Nike", "póló", null, "XL"),
-            "no-orange-xl" => ("Nike", "póló", "narancssárga", "XL"),
-            _ => throw new AssertFailedException($"Missing synthetic conditions for fixture {id}.")
-        };
+        var token = context.CancellationToken;
+        using var data = new PrivateSessionTestData();
+        using var index = new SyntheticClothingIndex(SeedGenerator.ClothingIndexName);
+        var client = index.CreateClient();
+        await CreateGenerator(data, client, CatalogSeedProfile.Legacy).SeedAsync(token);
+        var catalog = new ClothingProductSearch(client, SeedGenerator.ClothingIndexName, SyntheticClothingIndex.ClusterName,
+            SyntheticClothingIndex.ClusterUuid, true, NullLogger<ClothingProductSearch>.Instance);
         var conditions = new List<ExtractionConditionDto>
         {
             new(ExtractionConditionKind.Required, ClothingFields.Brand, brand),
@@ -355,7 +345,9 @@ public sealed class ClothingSeedTransportTests(TestContext context)
             conditions.Add(new ExtractionConditionDto(ExtractionConditionKind.Required, ClothingFields.Color, color));
         }
 
-        return conditions;
+        var matched = await catalog.FindAsync(conditions, token);
+        CollectionAssert.AreEqual(expectedIds, matched.Select(product => product.ProductId).ToArray());
+        Assert.HasCount(1, index.Requests.Where(request => request == (HttpMethod.Post, $"/{SeedGenerator.ClothingIndexName}/_search")));
     }
 
     private static IHost CreateHost(PrivateSessionTestData data, ElasticsearchClient client, CatalogSeedProfile profile,

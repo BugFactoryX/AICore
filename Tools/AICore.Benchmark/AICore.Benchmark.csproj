@@ -9,8 +9,6 @@
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Http" />
-    <None Update="Benchmarks/Profiles/clothing-smoke.json;Benchmarks/Datasets/clothing-search.hu.v1.json"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Benchmarks/Profiles/clothing-extraction.json;Benchmarks/Datasets/clothing-extraction.hu.v1.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Benchmarks/Profiles/clothing-search-v2.json;Benchmarks/Profiles/session-dialogue-v2.json;

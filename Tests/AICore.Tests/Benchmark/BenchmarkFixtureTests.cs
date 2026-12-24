@@ -94,27 +94,198 @@ public sealed class BenchmarkFixtureTests(TestContext context)
     }
 
     [TestMethod]
-    public async Task ReadsLegacyProfilesAndALegacyJournalWithoutDialogueMetadata()
+    public async Task LoadsAllStructuredExtractionCasesWithoutDialogueMetadata()
+    {
+        var extraction = await new BenchmarkScenarioLoader().LoadAsync("clothing-extraction", context.CancellationToken);
+        Assert.HasCount(6, extraction.Cases);
+        Assert.IsNull(extraction.Catalog);
+        Assert.IsTrue(extraction.Cases.All(item => item.ExpectedExtraction is not null && item.Turns is null && item.ExpectedIds is null));
+    }
+
+    [TestMethod]
+    public void LegacyIdScoringPreservesOrderingAndDistinguishesUnsupportedConditionsFromInvalidResponses()
+    {
+        var evaluator = new ClothingSearchEvaluator();
+        var testCase = new BenchmarkCase("ordered", "XL", ExpectedIds: ["DEMO-01", "DEMO-05"]);
+        Assert.AreEqual("/extract XL", evaluator.CreateRequest(testCase).Prompt);
+        var answer = new ExtractionResponseDto(ExtractionResponseDto.CurrentVersion, [], ["demo-01", "demo-05"], []);
+        Assert.AreEqual(BenchmarkScore.Correct, evaluator.Evaluate(testCase, JsonSerializer.Serialize(answer, JsonSerializerOptions.Web)));
+        var reversed = answer with { MatchedIds = ["DEMO-05", "DEMO-01"] };
+        Assert.AreEqual(BenchmarkScore.Incorrect, evaluator.Evaluate(testCase, JsonSerializer.Serialize(reversed, JsonSerializerOptions.Web)));
+        Assert.AreEqual(BenchmarkScore.Unscored, evaluator.Evaluate(testCase, "invalid response"));
+        var unsupported = answer with
+        {
+            MatchedIds = [],
+            Issues = [new(ExtractionIssueCode.UnsupportedCondition, ClothingFields.Color, ExtractionConditionKind.Required)]
+        };
+        var empty = testCase with { ExpectedIds = [] };
+        Assert.AreEqual(BenchmarkScore.Correct, evaluator.Evaluate(empty, JsonSerializer.Serialize(unsupported, JsonSerializerOptions.Web)));
+    }
+
+    [TestMethod]
+    public async Task RechecksJournalWhenOwnerExitsWithoutPublishing()
     {
         var token = context.CancellationToken;
-        var loader = new BenchmarkScenarioLoader();
-        var smoke = await loader.LoadAsync("clothing-smoke", token);
-        var extraction = await loader.LoadAsync("clothing-extraction", token);
-        Assert.HasCount(6, smoke.Cases);
-        Assert.HasCount(6, extraction.Cases);
-        Assert.IsNull(smoke.Catalog);
-        Assert.IsNull(extraction.Catalog);
-        Assert.IsTrue(smoke.Cases.All(item => item.ExpectedIds is not null && item.Turns is null));
-        Assert.IsTrue(extraction.Cases.All(item => item.ExpectedExtraction is not null && item.Turns is null));
-
         using var data = new PrivateSessionTestData();
-        var store = new BenchmarkResultStore(new Lazy<LocalDataPaths>(() => data.Paths));
+        using var settings = new ConfigurationManager();
+        settings.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"{LocalDataOptions.SectionName}:{nameof(LocalDataOptions.RootPath)}"] = data.Paths.RootPath
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddBenchmark(settings);
         var id = Guid.NewGuid();
-        using var slot = store.AcquireSlot();
-        using var lease = store.AcquireRun(id);
-        var run = new BenchmarkRunSnapshot(new(id, smoke.Profile.Id, "black-nike-xl", 1), smoke.Fingerprint, DateTimeOffset.UtcNow, 1,
-            BenchmarkRunState.Completed, EvaluatorRevision: "clothing-search/3");
-        await store.SaveRunAsync(run, token);
+        var paths = new Lazy<LocalDataPaths>(() => data.Paths);
+        var writer = new BenchmarkResultStore(paths);
+        var run = new BenchmarkRunSnapshot(new(id, "clothing-extraction", "exact-shirt"), "test", DateTimeOffset.UtcNow, 2,
+            BenchmarkRunState.Running);
+        var attempt = new BenchmarkCaseCheckpoint(0, "exact-shirt", 1, Warmup: false);
+        using var slot = writer.AcquireSlot();
+        using var lease = writer.AcquireRun(id);
+        await writer.SaveRunAsync(run, token);
+        await writer.AppendAsync(id, attempt, token);
+        services.AddSingleton(new BenchmarkResultStore(paths, afterJournalRead: async cancellationToken =>
+        {
+            if (lease.CanRead)
+            {
+                await writer.AppendAsync(id, attempt with { Outcome = BenchmarkOutcome.Cancelled }, cancellationToken);
+                lease.Dispose();
+                slot.Dispose();
+            }
+        }));
+        await using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<BenchmarkRunService>();
+        var status = await runner.GetStatusAsync(id, token);
+        Assert.AreEqual(BenchmarkRunState.Interrupted, status.State);
+        Assert.AreEqual(0, status.Counts.Uncertain);
+        Assert.AreEqual(1, status.Counts.Cancelled);
+    }
+
+    [TestMethod]
+    public async Task DetectsJournalGrowthBetweenEqualCancelledSnapshots()
+    {
+        var token = context.CancellationToken;
+        using var data = new PrivateSessionTestData();
+        using var settings = new ConfigurationManager();
+        settings.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"{LocalDataOptions.SectionName}:{nameof(LocalDataOptions.RootPath)}"] = data.Paths.RootPath
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddBenchmark(settings);
+        var id = Guid.NewGuid();
+        var paths = new Lazy<LocalDataPaths>(() => data.Paths);
+        var writer = new BenchmarkResultStore(paths);
+        var run = new BenchmarkRunSnapshot(new(id, "clothing-extraction", "exact-shirt"), "test", DateTimeOffset.UtcNow, 2,
+            BenchmarkRunState.Cancelled, MeasuredSeconds: null);
+        var first = new BenchmarkCaseCheckpoint(0, "exact-shirt", 1, Warmup: false);
+        var second = new BenchmarkCaseCheckpoint(1, "exact-shirt", 2, Warmup: false);
+        using var slot = writer.AcquireSlot();
+        using var lease = writer.AcquireRun(id);
+        await writer.AppendAsync(id, first, token);
+        await writer.AppendAsync(id, first with { Outcome = BenchmarkOutcome.Cancelled }, token);
+        await writer.SaveRunAsync(run, token);
+        var resumed = false;
+        var finished = false;
+        services.AddSingleton(new BenchmarkResultStore(paths,
+            beforeJournalRead: async cancellationToken =>
+            {
+                if (!resumed)
+                {
+                    resumed = true;
+                    await writer.SaveRunAsync(run with { State = BenchmarkRunState.Running }, cancellationToken);
+                    await writer.AppendAsync(id, second, cancellationToken);
+                }
+            },
+            afterJournalRead: async cancellationToken =>
+            {
+                if (!finished)
+                {
+                    finished = true;
+                    await writer.AppendAsync(id, second with { Outcome = BenchmarkOutcome.Cancelled }, cancellationToken);
+                    await writer.SaveRunAsync(run, cancellationToken);
+                }
+            }));
+        await using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<BenchmarkRunService>();
+        var status = await runner.GetStatusAsync(id, token);
+        Assert.AreEqual(BenchmarkRunState.Cancelled, status.State);
+        Assert.AreEqual(0, status.Counts.Uncertain);
+        Assert.AreEqual(2, status.Counts.Cancelled);
+    }
+
+    [TestMethod]
+    public async Task BoundsObservationWhenSnapshotKeepsChanging()
+    {
+        const int maxReads = 4;
+        var token = context.CancellationToken;
+        using var data = new PrivateSessionTestData();
+        using var settings = new ConfigurationManager();
+        settings.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"{LocalDataOptions.SectionName}:{nameof(LocalDataOptions.RootPath)}"] = data.Paths.RootPath
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddBenchmark(settings);
+        var id = Guid.NewGuid();
+        var paths = new Lazy<LocalDataPaths>(() => data.Paths);
+        var writer = new BenchmarkResultStore(paths);
+        var run = new BenchmarkRunSnapshot(new(id, "clothing-extraction", "exact-shirt"), "test", DateTimeOffset.UtcNow, 2,
+            BenchmarkRunState.Starting);
+        using var slot = writer.AcquireSlot();
+        using var lease = writer.AcquireRun(id);
+        await writer.SaveRunAsync(run, token);
+        var reads = 0;
+        services.AddSingleton(new BenchmarkResultStore(paths, async cancellationToken =>
+        {
+            reads++;
+            Assert.IsTrue(reads <= maxReads);
+            run = run with { State = run.State == BenchmarkRunState.Starting ? BenchmarkRunState.Running : BenchmarkRunState.Starting };
+            await writer.SaveRunAsync(run, cancellationToken);
+        }));
+        await using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<BenchmarkRunService>();
+        var error = await Assert.ThrowsExactlyAsync<BenchmarkRunException>(() => runner.GetStatusAsync(id, token));
+        Assert.AreEqual(BenchmarkError.Busy, error.Error);
+        Assert.AreEqual(maxReads, reads);
+    }
+
+    [TestMethod]
+    public async Task ReadsAndComparesHistoricalJournalWithoutItsOriginalProfile()
+    {
+        const string profileId = "historical-search";
+        const string fingerprint = "971E1872706ED90C5D0BC09136C4985B9730770A3B4D0AC58BAC8E1030AA31D5:479B891A810AF1E19447F39B41826E4FB6C50091F1090A907655D5A06D42D96E";
+        var token = context.CancellationToken;
+        using var data = new PrivateSessionTestData();
+        using var settings = new ConfigurationManager();
+        settings.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"{LocalDataOptions.SectionName}:{nameof(LocalDataOptions.RootPath)}"] = data.Paths.RootPath
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddBenchmark(settings);
+        await using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<BenchmarkRunService>();
+        var store = provider.GetRequiredService<BenchmarkResultStore>();
+        var id = Guid.NewGuid();
+        var runtime = new ChatRuntimeRevisionDto(ClothingSearchModule.ModuleId, "test", "Synthetic", "example", false, null, null, 30)
+        {
+            Catalog = new ClothingCatalogRevisionDto("recorded-index", 4),
+            PromptSha256 = new string('A', 64)
+        };
+        var target = new ActiveModuleDto(runtime.ModuleId, runtime.Provider, runtime.ModelId) { RuntimeRevision = runtime };
+        var run = new BenchmarkRunSnapshot(new(id, profileId, "black-nike-xl", 1), fingerprint, DateTimeOffset.UtcNow, 1,
+            BenchmarkRunState.Completed, target, EvaluatorRevision: "clothing-search/3");
+        using (store.AcquireSlot())
+        using (store.AcquireRun(id))
+        {
+            await store.SaveRunAsync(run, token);
+        }
+
         var path = Path.Combine(data.Paths.BenchmarkDirectory, id.ToString("N"), "cases.jsonl");
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Options = FileOptions.Asynchronous };
         if (!OperatingSystem.IsWindows())
@@ -131,13 +302,25 @@ public sealed class BenchmarkFixtureTests(TestContext context)
             """ + "\n").AsMemory(), token);
         }
 
-        var saved = await store.ReadRunAsync(id, token);
-        Assert.IsNotNull(saved);
-        var samples = await store.ReadCasesAsync(id, token);
-        var report = BenchmarkReport.Create(saved, samples.Values);
+        var report = await runner.GetResultsAsync(id, token);
+        Assert.AreEqual(fingerprint, report.Status.ScenarioFingerprint);
         Assert.AreEqual(1, report.Status.Counts.Correct);
+        Assert.AreEqual(1d, report.Metrics.AnswerAccuracy);
+        Assert.AreEqual("comparable", (await runner.CompareBenchmarksAsync(id, id, token)).Comparability);
         Assert.IsNull(report.Dialogue);
         Assert.IsNull(report.Status.Plan);
+
+        using (store.AcquireSlot())
+        using (store.AcquireRun(id))
+        {
+            await store.SaveRunAsync(run with { State = BenchmarkRunState.Interrupted }, token);
+        }
+
+        var original = await File.ReadAllBytesAsync(path, token);
+        var error = await Assert.ThrowsExactlyAsync<BenchmarkRunException>(() => runner.ResumeBenchmarkAsync(id, token));
+        Assert.AreEqual(BenchmarkError.InvalidProfile, error.Error);
+        CollectionAssert.AreEqual(original, await File.ReadAllBytesAsync(path, token));
+        Assert.AreEqual(BenchmarkRunState.Interrupted, (await runner.GetStatusAsync(id, token)).State);
     }
 
     [TestMethod]
@@ -146,20 +329,26 @@ public sealed class BenchmarkFixtureTests(TestContext context)
         var token = context.CancellationToken;
         using var data = new PrivateSessionTestData();
         var store = new BenchmarkResultStore(new Lazy<LocalDataPaths>(() => data.Paths));
-        var scenario = await new BenchmarkScenarioLoader().LoadAsync("clothing-smoke", token);
+        var scenario = await new BenchmarkScenarioLoader().LoadAsync("clothing-extraction", token);
         var id = Guid.NewGuid();
-        var run = new BenchmarkRunSnapshot(new(id, scenario.Profile.Id, "black-nike-xl"), scenario.Fingerprint, DateTimeOffset.UtcNow, 1,
-            BenchmarkRunState.Starting, EvaluatorRevision: "clothing-search/3");
+        var testCase = scenario.Cases.Single(item => item.Id == "exact-shirt");
+        var expected = testCase.ExpectedExtraction;
+        Assert.IsNotNull(expected);
+        var answer = new ExtractionResponseDto(ExtractionResponseDto.CurrentVersion, expected.Conditions, expected.MatchedIds, []);
+        var evaluation = StructuredExtractionEvaluator.Evaluate(expected, JsonSerializer.Serialize(answer, JsonSerializerOptions.Web));
+        var run = new BenchmarkRunSnapshot(new(id, scenario.Profile.Id, testCase.Id), scenario.Fingerprint, DateTimeOffset.UtcNow, 1,
+            BenchmarkRunState.Starting, EvaluatorRevision: StructuredExtractionEvaluator.Revision);
         using (store.AcquireSlot())
         using (store.AcquireRun(id))
         {
             await store.SaveRunAsync(run, token);
-            var checkpoint = new BenchmarkCaseCheckpoint(0, "black-nike-xl", 1, Warmup: false);
+            var checkpoint = new BenchmarkCaseCheckpoint(0, testCase.Id, 1, Warmup: false);
             await store.AppendAsync(id, checkpoint, token);
             await store.AppendAsync(id, checkpoint with
             {
                 Outcome = BenchmarkOutcome.Succeeded,
                 Score = BenchmarkScore.Correct,
+                Extraction = evaluation,
                 DurationMs = 10
             }, token);
             await store.PublishRunAsync(run with { State = BenchmarkRunState.Completed }, token);

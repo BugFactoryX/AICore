@@ -3,6 +3,8 @@ namespace AICore.Benchmark.Execution;
 public sealed class BenchmarkRunService : IHostedService
 {
     private const string UnscoredRevision = "unscored";
+    // A resumed run can move from Cancelled through Starting and Running to a terminal state.
+    private const int MaxObservationAttempts = 4;
 
     private readonly BenchmarkScenarioLoader _scenarios;
     private readonly BenchmarkResultStore _store;
@@ -451,25 +453,39 @@ public sealed class BenchmarkRunService : IHostedService
         try
         {
             var run = knownRun ?? await ReadSnapshotAsync(runId, cancellationToken) ?? throw new BenchmarkRunException(BenchmarkError.RunNotFound);
-            if (run.IsActive() && !_store.IsRunOwned(runId))
+            for (var attempt = 0; attempt < MaxObservationAttempts; attempt++)
             {
-                run = await ReadSnapshotAsync(runId, cancellationToken) ?? run;
-                if (run.IsActive())
+                var journal = await _store.ReadJournalAsync(runId, cancellationToken);
+                bool cancelling;
+                lock (_lifecycle)
+                {
+                    cancelling = run.IsActive() && _active is { } active && active.Id == runId && active.Cancellation.IsCancellationRequested;
+                }
+
+                var interrupted = run.IsActive() && !_store.IsRunOwned(runId);
+                // A publication or resume can change the state while the journal is being read.
+                var latest = await ReadSnapshotAsync(runId, cancellationToken) ?? throw new BenchmarkRunException(BenchmarkError.RunNotFound);
+                // A resumed run can publish an identical snapshot, or an owner can exit without publishing.
+                var checkLength = interrupted || (!run.IsActive() && run.State != BenchmarkRunState.Completed);
+                if (latest != run || (checkLength && _store.GetJournalLength(runId) != journal.ByteCount))
+                {
+                    run = latest;
+                    continue;
+                }
+
+                if (interrupted)
                 {
                     run = run with { State = BenchmarkRunState.Interrupted, MeasuredSeconds = null };
                 }
-            }
-
-            var cases = await _store.ReadCasesAsync(runId, cancellationToken);
-            lock (_lifecycle)
-            {
-                if (run.IsActive() && _active is { } active && active.Id == runId && active.Cancellation.IsCancellationRequested)
+                else if (cancelling)
                 {
                     run = run with { State = BenchmarkRunState.Cancelling };
                 }
+
+                return (run, journal.Cases.Values);
             }
 
-            return (run, cases.Values);
+            throw new BenchmarkRunException(BenchmarkError.Busy);
         }
         catch (Exception exception) when (IsStorageException(exception))
         {

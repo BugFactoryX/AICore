@@ -48,7 +48,8 @@ public sealed class BenchmarkMcpTests(TestContext context)
 
         var list = Read(await mcp.CallToolAsync("list_benchmarks", cancellationToken: token));
         var profiles = list.GetProperty("profiles").EnumerateArray().ToArray();
-        Assert.HasCount(4, profiles);
+        CollectionAssert.AreEquivalent(new[] { "clothing-extraction", "clothing-search-v2", "session-dialogue-v2" },
+            profiles.Select(profile => profile.GetProperty("id").GetString()).ToArray());
         var search = profiles.Single(profile => profile.GetProperty("id").GetString() == "clothing-search-v2");
         Assert.AreEqual(80, search.GetProperty("plan").GetProperty("measuredModelCalls").GetInt32());
         Assert.AreEqual(1, search.GetProperty("plan").GetProperty("warmupModelCalls").GetInt32());
@@ -117,10 +118,10 @@ public sealed class BenchmarkMcpTests(TestContext context)
         using var data = new PrivateSessionTestData();
         var root = Path.Combine(data.Paths.RootPath, "missing-root");
         var runId = Guid.NewGuid();
-        const string profileId = "clothing-smoke";
+        const string profileId = "clothing-extraction";
         await using var mcp = await OpenMcpAsync(root, token, approvedRunId: runId, approvedProfile: profileId);
         Assert.HasCount(9, await mcp.ListToolsAsync(cancellationToken: token));
-        Assert.AreEqual(4, Read(await mcp.CallToolAsync("list_benchmarks", cancellationToken: token)).GetProperty("profiles").GetArrayLength());
+        Assert.AreEqual(3, Read(await mcp.CallToolAsync("list_benchmarks", cancellationToken: token)).GetProperty("profiles").GetArrayLength());
         var fixture = Read(await mcp.CallToolAsync("get_test_case", new Dictionary<string, object?>
         {
             ["datasetId"] = "session-dialogue.hu.v2",

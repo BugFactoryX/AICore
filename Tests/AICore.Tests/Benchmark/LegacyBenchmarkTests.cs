@@ -13,7 +13,14 @@ public sealed class LegacyBenchmarkTests(TestContext context)
             Catalog = new ClothingCatalogRevisionDto("synthetic-catalog", 4),
             CatalogIndexName = SeedGenerator.ClothingIndexName
         };
-        var target = new SyntheticLegacyTarget(new ActiveModuleDto(runtime.ModuleId, runtime.Provider, runtime.ModelId) { RuntimeRevision = runtime });
+        const string profileId = "clothing-extraction";
+        const string caseId = "exact-shirt";
+        var scenario = await new BenchmarkScenarioLoader().LoadAsync(profileId, token);
+        var testCase = scenario.Cases.Single(item => item.Id == caseId);
+        Assert.IsNotNull(testCase.ExpectedExtraction);
+        var target = new SyntheticLegacyTarget(new ActiveModuleDto(runtime.ModuleId, runtime.Provider, runtime.ModelId) { RuntimeRevision = runtime },
+            testCase.Prompt, new ExtractionResponseDto(ExtractionResponseDto.CurrentVersion, testCase.ExpectedExtraction.Conditions,
+                testCase.ExpectedExtraction.MatchedIds, []));
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0));
@@ -38,7 +45,7 @@ public sealed class LegacyBenchmarkTests(TestContext context)
         await using var owned = services.BuildServiceProvider();
         var runner = owned.GetRequiredService<BenchmarkRunService>();
         var id = Guid.NewGuid();
-        var started = await runner.StartBenchmarkAsync(new(id, "clothing-smoke", "black-nike-xl"), token);
+        var started = await runner.StartBenchmarkAsync(new(id, profileId, caseId), token);
         Assert.AreEqual(id, started.RunId);
 
         var result = await runner.WaitForResultAsync(id, token);
@@ -50,6 +57,8 @@ public sealed class LegacyBenchmarkTests(TestContext context)
         Assert.AreEqual(3, target.Calls);
         var failure = (await runner.GetFailedCasesAsync(id, null, 0, 5, token)).Cases.Single();
         Assert.AreEqual(BenchmarkOutcome.Uncertain.ToString(), failure.Outcome);
+        Assert.AreEqual(1, failure.Repetition);
+        Assert.AreEqual(caseId, failure.CaseId);
         Assert.AreEqual("incomplete", (await runner.CompareBenchmarksAsync(id, id, token)).Comparability);
     }
 
@@ -59,7 +68,7 @@ public sealed class LegacyBenchmarkTests(TestContext context)
         public ChatResponseDto Chat(ChatRequestDto request) => target.Reply(request);
     }
 
-    public sealed class SyntheticLegacyTarget(ActiveModuleDto module)
+    public sealed class SyntheticLegacyTarget(ActiveModuleDto module, string prompt, ExtractionResponseDto extraction)
     {
         private int _calls;
 
@@ -69,12 +78,12 @@ public sealed class LegacyBenchmarkTests(TestContext context)
         public ChatResponseDto Reply(ChatRequestDto request)
         {
             Assert.AreEqual(Module.ModuleId, request.ModuleId);
+            Assert.AreEqual(prompt, request.Prompt);
             if (Interlocked.Increment(ref _calls) == 2)
             {
                 throw new HubException("Synthetic response loss.");
             }
 
-            var extraction = new ExtractionResponseDto(ExtractionResponseDto.CurrentVersion, [], ["DEMO-01"], []);
             return new ChatResponseDto(JsonSerializer.Serialize(extraction, JsonSerializerOptions.Web)) { RuntimeRevision = Module.RuntimeRevision };
         }
     }

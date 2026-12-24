@@ -14,11 +14,6 @@
     <PackageReference Include="MSTest.TestAdapter" />
     <PackageReference Include="MSTest.TestFramework" />
   </ItemGroup>
-  <ItemGroup>
-    <Content Include="../../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-extraction.hu.v1.json;
-                      ../../Tools/AICore.Benchmark/Benchmarks/Datasets/clothing-search.hu.v1.json"
-             Link="BenchmarkFixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
   <Target Name="PublishMcpTestHost" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(DesignTimeBuild)' != 'true'">
     <ItemGroup>
       <_McpHostProject Include="@(ProjectReference)" Condition="'%(ProjectReference.Filename)' == 'AICore.MCP'" />
